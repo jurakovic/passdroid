@@ -23,14 +23,36 @@
     android:paddingTop="12dip"
     android:paddingBottom="12dip">
 
-    <TextView
-      android:id="@+id/title"
-      android:singleLine="true"
-      android:ellipsize="end"
-      android:textColor="@color/panel_text"
-      android:textSize="15sp"
+    <!-- The pin is at the end of the row, which a compound drawable of the
+         title would not be -->
+    <LinearLayout
+      tools:ignore="UseCompoundDrawables"
       android:layout_width="fill_parent"
-      android:layout_height="wrap_content"/>
+      android:layout_height="wrap_content"
+      android:orientation="horizontal"
+      android:gravity="center_vertical">
+
+      <TextView
+        android:id="@+id/title"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:textColor="@color/panel_text"
+        android:textSize="15sp"
+        android:layout_width="0dip"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"/>
+
+      <!-- Shown for a pinned entry -->
+      <ImageView
+        android:id="@+id/pin"
+        android:visibility="gone"
+        android:src="@drawable/ic_pin"
+        android:tint="@color/panel_text_secondary"
+        android:contentDescription="@string/pinned"
+        android:layout_width="16dip"
+        android:layout_height="16dip"
+        android:layout_marginStart="10dip"/>
+    </LinearLayout>
 
     <LinearLayout
       android:layout_width="fill_parent"

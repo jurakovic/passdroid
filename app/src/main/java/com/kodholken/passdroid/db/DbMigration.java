@@ -145,6 +145,12 @@ public class DbMigration {
             db.execSQL("ALTER TABLE data ADD COLUMN totp TEXT");
             db.execSQL("ALTER TABLE data ADD COLUMN date TEXT");
         }
+
+        if (oldVersion < 4 && newVersion >= 4 && hasTable(db, "data")) {
+            Utils.debug("Adding table column 'pinned' due to version upgrade " +
+                        "from " + oldVersion + " to " + newVersion);
+            db.execSQL("ALTER TABLE data ADD COLUMN pinned TEXT");
+        }
     }
 
     private static boolean hasTable(SQLiteDatabase db, String table) {

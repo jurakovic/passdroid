@@ -35,7 +35,7 @@ public class PasswordData extends SQLiteOpenHelper {
      */
     public static final String [] COLUMNS = {
         "id", "system", "username", "password", "note", "url", "email", "totp",
-        "date"
+        "date", "pinned"
     };
 
     public PasswordData(Context ctx) {
@@ -46,7 +46,7 @@ public class PasswordData extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE data (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                    "system TEXT NOT NULL, username TEXT, password TEXT, note TEXT, url TEXT, " +
-                   "email TEXT, totp TEXT, date TEXT)");
+                   "email TEXT, totp TEXT, date TEXT, pinned TEXT)");
     }
 
     /**
@@ -63,6 +63,7 @@ public class PasswordData extends SQLiteOpenHelper {
         entry.setEncEmail(cur.getString(6));
         entry.setEncTotp(cur.getString(7));
         entry.setEncDate(cur.getString(8));
+        entry.setEncPinned(cur.getString(9));
         return entry;
     }
 
@@ -79,7 +80,31 @@ public class PasswordData extends SQLiteOpenHelper {
         values.put("email",    entry.getEncEmail());
         values.put("totp",     entry.getEncTotp());
         values.put("date",     entry.getEncDate());
+        values.put("pinned",   entry.getEncPinned());
         return values;
+    }
+
+    /**
+     * Write the pin of an entry, and nothing else.
+     *
+     * @param encPinned the encrypted value, see PasswordEntry.encryptPinned().
+     * @return true if exactly one row was changed.
+     * @throws SQLException if the database can't be written, e.g. because the
+     *         storage is full.
+     */
+    public boolean setPinned(long id, String encPinned) {
+        ContentValues values = new ContentValues();
+        values.put("pinned", encPinned);
+
+        SQLiteDatabase db = null;
+        try {
+            db = getWritableDatabase();
+            return db.update("data", values, "id=" + id, null) == 1;
+        } finally {
+            if (db != null) {
+                db.close();
+            }
+        }
     }
     
     /**

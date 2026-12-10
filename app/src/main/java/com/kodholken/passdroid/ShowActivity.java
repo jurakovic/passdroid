@@ -47,8 +47,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Activity that displays a password entry and let the user choose to edit or
- * delete the entry.
+ * Activity that displays a password entry and let the user choose to edit,
+ * delete or pin the entry. A pinned entry is first in the lists.
  *
  * The password and the 2FA secret are only decrypted when they are shown or
  * copied, and the 2FA secret once more for the live code, of which only the
@@ -59,6 +59,9 @@ public class ShowActivity extends SherlockTimeoutActivity {
     public static final String EXTRA_ID = "id";
 
     private static final int REQUEST_EDIT = 1;
+
+    // Id of the menu item that pins and unpins the entry
+    private static final int MENU_PIN = 1;
 
     private PasswordEntry entry;  // With the fields of the list decrypted
     // A stored field can't be decrypted. The entry can't be edited, since
@@ -242,7 +245,13 @@ public class ShowActivity extends SherlockTimeoutActivity {
         menu.add("Delete")
             .setIcon(R.drawable.ic_menu_delete) 
             .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM | MenuItem.SHOW_AS_ACTION_WITH_TEXT);
-    
+
+        // In the overflow menu. A damaged entry can be pinned too: only the
+        // pin is written.
+        menu.add(Menu.NONE, MENU_PIN, Menu.NONE,
+                 entry != null && entry.isPinned() ? R.string.unpin_entry :
+                                                     R.string.pin_entry);
+
         return super.onCreateOptionsMenu(menu);
     }
     
@@ -254,7 +263,12 @@ public class ShowActivity extends SherlockTimeoutActivity {
             overridePendingTransition(0, 0);
             return true;
         }
-        
+
+        if (item.getItemId() == MENU_PIN) {
+            togglePinned();
+            return true;
+        }
+
         String option = item.getTitle().toString();
         
         if (option.equals("Edit")) {
@@ -492,6 +506,63 @@ public class ShowActivity extends SherlockTimeoutActivity {
     private void showNotDeleted(String reason) {
         Utils.alertDialog(this, getString(R.string.failure),
                           getString(R.string.entry_not_deleted, reason));
+    }
+
+    /**
+     * Pin the entry to the top of the lists, or unpin it, by writing its pin
+     * and nothing else, or show why it failed. The entry list shows the
+     * change at once, through the model's listener, the 2FA codes screen when
+     * it is in front again.
+     */
+    private void togglePinned() {
+        byte [] key = Session.getInstance().getKey();
+        if (!Session.getInstance().isLoggedIn() || key == null) {
+            showNotPinned(getString(R.string.error_logged_out));
+            return;
+        }
+
+        boolean pinned = !entry.isPinned();
+        String encrypted = PasswordEntry.encryptPinned(key, pinned);
+        if (encrypted == null) {
+            showNotPinned(getString(R.string.error_not_encrypted));
+            return;
+        }
+
+        boolean written;
+        try {
+            written = new PasswordData(this).setPinned(entry.getId(), encrypted);
+        } catch (SQLException ex) {
+            ex.printStackTrace();
+            showNotPinned(Utils.describeWriteError(this, ex));
+            return;
+        }
+
+        if (!written) {
+            showNotPinned(getString(R.string.error_entry_not_found));
+            return;
+        }
+
+        // Loads the entries again, which updates the list in the background
+        Session.getInstance().setNeedReload(true);
+        entry = PasswordModel.getInstance(this).getById(entry.getId());
+        if (entry == null) {
+            finish();
+            return;
+        }
+
+        // Writing the pin repairs a damaged one, which may have been the
+        // only damaged field. The menu follows the pin and the damage.
+        damaged = !entry.canDecrypt(key);
+        findViewById(R.id.damaged_notice).setVisibility(damaged ? View.VISIBLE :
+                                                                  View.GONE);
+        invalidateOptionsMenu();
+        Toast.makeText(this, pinned ? R.string.entry_pinned : R.string.entry_unpinned,
+                       Toast.LENGTH_SHORT).show();
+    }
+
+    private void showNotPinned(String reason) {
+        Utils.alertDialog(this, getString(R.string.failure),
+                          getString(R.string.pin_not_saved, reason));
     }
     
     // Only called before Android 13. Later versions use the default back

@@ -45,6 +45,11 @@ public class FileExportImportTest {
         return entry;
     }
 
+    private static PasswordEntry pinned(PasswordEntry entry) {
+        entry.setPinned(true);
+        return entry;
+    }
+
     private static PasswordEntry [] createEntries() {
         return new PasswordEntry [] {
             createEntry("Mail", "user@example.com", "secret", "", ""),
@@ -53,9 +58,9 @@ public class FileExportImportTest {
             createEntry("CDATA", "]]>", "]]]]>>", "x]]>y]]>", "]]"),
             createEntry("Unicode åäö", "ü", "€ß",
                         "", ""),
-            createEntry("All fields", "alice@example.com", "alice", "pw",
-                        "JBSW Y3DP EHPK 3PXP", "note", "https://example.com",
-                        "2026-10-25T14:30"),
+            pinned(createEntry("All fields", "alice@example.com", "alice", "pw",
+                               "JBSW Y3DP EHPK 3PXP", "note", "https://example.com",
+                               "2026-10-25T14:30")),
             createEntry("Special <&>", "a]]>b@example.com", "", "",
                         "otpauth://totp/A:b?secret=JBSWY3DPEHPK3PXP&issuer=A",
                         "", "", "2001-02-03T04:05"),
@@ -77,6 +82,8 @@ public class FileExportImportTest {
             assertEquals(expected[i].getDecEmail(), actual[i].getDecEmail());
             assertEquals(expected[i].getDecTotp(), actual[i].getDecTotp());
             assertEquals(expected[i].getDecDate(), actual[i].getDecDate());
+            assertEquals(expected[i].getDecSystem(), expected[i].isPinned(),
+                         actual[i].isPinned());
         }
     }
 
@@ -222,6 +229,61 @@ public class FileExportImportTest {
 
         // The current settings are kept
         assertNull(importer.getSettings());
+    }
+
+    private static int count(String text, String part) {
+        return (text.length() - text.replace(part, "").length()) / part.length();
+    }
+
+    @Test
+    public void exportCarriesThePins() throws Exception {
+        PasswordEntry [] entries = {
+            pinned(createEntry("First", "alice", "secret", "", "")),
+            createEntry("Second", "bob", "secret", "", ""),
+            pinned(createEntry("Third", "carol", "secret", "", ""))
+        };
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        new FileExporter(output, APP_VERSION).exportCleartext(entries);
+
+        // Only a pinned entry has the element, which an unpinned one leaves out
+        String xml = output.toString("UTF-8");
+        assertEquals(2, count(xml, "<pinned><![CDATA[true]]></pinned>"));
+        assertEquals(2, count(xml, "<pinned>"));
+        FileImporter importer = new FileImporter(output.toByteArray());
+        importer.parse();
+        assertEntriesEqual(entries, importer.getPasswordEntries());
+        assertTrue(importer.getPasswordEntries()[0].isPinned());
+        assertFalse(importer.getPasswordEntries()[1].isPinned());
+    }
+
+    @Test
+    public void fileOfAnEarlierFormatImportsUnpinned() throws Exception {
+        // Format 3, written before the pin existed, and a pin that isn't
+        // "true", which doesn't pin
+        String xml =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+            "<passdroid version=\"3\" app-version=\"3.2.0\">\n" +
+            "  <system name=\"Mail\">\n" +
+            "    <password><![CDATA[secret]]></password>\n" +
+            "  </system>\n" +
+            "  <system name=\"Bank\">\n" +
+            "    <password><![CDATA[secret]]></password>\n" +
+            "    <pinned><![CDATA[false]]></pinned>\n" +
+            "  </system>\n" +
+            "  <system name=\"Forum\">\n" +
+            "    <password><![CDATA[secret]]></password>\n" +
+            "    <pinned><![CDATA[1]]></pinned>\n" +
+            "  </system>\n" +
+            "</passdroid>\n";
+
+        FileImporter importer = new FileImporter(xml.getBytes("UTF-8"));
+        importer.parse();
+
+        assertEquals(3, importer.getPasswordEntries().length);
+        for (PasswordEntry entry : importer.getPasswordEntries()) {
+            assertFalse(entry.getDecSystem(), entry.isPinned());
+        }
     }
 
     private static Map<String, String> createSettings() {
@@ -452,6 +514,7 @@ public class FileExportImportTest {
         assertEquals(3, FileImporter.getFormatVersion("2.4"));
         // The format version
         assertEquals(3, FileImporter.getFormatVersion("3"));
+        assertEquals(4, FileImporter.getFormatVersion("4"));
     }
 
     @Test
@@ -461,6 +524,7 @@ public class FileExportImportTest {
         assertImported("2.3", "Tom &amp; Jerry", "Tom & Jerry");
         assertImported("2.4", "Tom &amp; Jerry", "Tom & Jerry");
         assertImported("3", "Tom &amp; Jerry", "Tom & Jerry");
+        assertImported("4", "Tom &amp; Jerry", "Tom & Jerry");
     }
 
     @Test

@@ -19,9 +19,10 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 /**
- * Lists the current 2FA codes of the entries that have a 2FA secret. The bar
- * at the top shows how long the codes are valid. A tap copies a code, a long
- * press opens the entry.
+ * Lists the current 2FA codes of the entries that have a 2FA secret, in the
+ * order of the list of entries: the pinned entries come first, with a pin.
+ * The bar at the top shows how long the codes are valid. A tap copies a code,
+ * a long press opens the entry.
  */
 public class TotpListActivity extends SherlockTimeoutActivity {
     // Seconds of the time bar. Almost all services use 30 seconds, codes with
@@ -259,6 +260,8 @@ public class TotpListActivity extends SherlockTimeoutActivity {
             TextView codeView = (TextView) convertView.findViewById(R.id.code);
             TextView secondsView = (TextView) convertView.findViewById(R.id.seconds_left);
             ((TextView) convertView.findViewById(R.id.title)).setText(code.title);
+            convertView.findViewById(R.id.pin).setVisibility(
+                    code.entry.isPinned() ? View.VISIBLE : View.GONE);
 
             if (code.totp == null) {
                 codeView.setText(R.string.totp_invalid);
