@@ -30,6 +30,7 @@ import com.kodholken.passdroid.Version;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
+import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 
@@ -65,9 +66,10 @@ public class DbMigration {
     }
 
     /**
-     * Convert the entries to the current data version. This needs the key, so
-     * it is done after the login. If it fails, it is tried again at the next
-     * login.
+     * Convert the entries to the current data version, then fill the pins
+     * they don't have yet, see fillEmptyPins(). This needs the key, so it is
+     * done after the login, every time. If it fails, it is tried again at the
+     * next login.
      */
     public static void postLoginMigration(Context context) {
         SystemData system = new SystemData(context);
@@ -82,14 +84,94 @@ public class DbMigration {
             Utils.debug("Data version 2 to " + DATA_VERSION + " conversion: zero IV -> IV");
             result = zeroIvToIvConversion(context);
         } else {
+            // The pins are written in the current format, so not into the
+            // entries of a data version this app doesn't know
+            if (dataVersion == DATA_VERSION) {
+                fillEmptyPins(context);
+            }
             return;
         }
 
         if (result) {
             Utils.debug("Database converted successfully");
             system.setDataVersion(DATA_VERSION);
+            fillEmptyPins(context);
         } else {
             Utils.error("Database conversion failed");
+        }
+    }
+
+    /**
+     * Write the encrypted "not pinned" value into every entry that has no pin:
+     * those written before the database had the column (schema 4), and not
+     * since. Every entry written since has one, see
+     * PasswordEntry.encryptAll(), so without this a copy of the database
+     * would show which entries those are. Each value has its own random IV,
+     * and is only written where the entry still has no pin. A database
+     * without such entries costs one query.
+     *
+     * A failure, e.g. because the storage is full, is logged and leaves the
+     * rest for the next login. It never stops the login: an entry without a
+     * pin reads as not pinned.
+     */
+    private static void fillEmptyPins(Context context) {
+        byte [] key = Session.getInstance().getKey();
+        SQLiteDatabase db = null;
+        try {
+            db = new PasswordData(context).getReadableDatabase();
+            long [] ids = getIdsWithoutPin(db);
+            if (ids.length == 0) {
+                return;
+            }
+            if (key == null) {
+                Utils.error("No key to fill the empty pins with");
+                return;
+            }
+
+            Utils.debug("Filling the empty pins of " + ids.length + " entries");
+            int filled = 0;
+            ContentValues values = new ContentValues();
+            db.beginTransaction();
+            try {
+                for (long id : ids) {
+                    String pinned = PasswordEntry.encryptPinned(key, false);
+                    if (pinned == null) {
+                        Utils.error("Failed to encrypt an empty pin");
+                        break;
+                    }
+                    values.put("pinned", pinned);
+                    filled += db.update("data", values, "id=? AND pinned IS NULL",
+                                        new String [] { Long.toString(id) });
+                }
+                // Also keeps the pins written before one failed to encrypt
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+            Utils.debug("Filled " + filled + " empty pins");
+        } catch (SQLException ex) {
+            Utils.error("Failed to fill the empty pins: " + ex.getMessage());
+        } finally {
+            if (db != null) {
+                db.close();
+            }
+        }
+    }
+
+    /**
+     * @return the ids of the entries that have no pin.
+     */
+    private static long [] getIdsWithoutPin(SQLiteDatabase db) {
+        Cursor cur = db.query("data", new String [] { "id" }, "pinned IS NULL",
+                              null, null, null, null);
+        try {
+            long [] ids = new long[cur.getCount()];
+            for (int i = 0; cur.moveToNext(); i++) {
+                ids[i] = cur.getLong(0);
+            }
+            return ids;
+        } finally {
+            cur.close();
         }
     }
 
@@ -146,6 +228,7 @@ public class DbMigration {
             db.execSQL("ALTER TABLE data ADD COLUMN date TEXT");
         }
 
+        // The rows get their pins at the next login, see fillEmptyPins()
         if (oldVersion < 4 && newVersion >= 4 && hasTable(db, "data")) {
             Utils.debug("Adding table column 'pinned' due to version upgrade " +
                         "from " + oldVersion + " to " + newVersion);

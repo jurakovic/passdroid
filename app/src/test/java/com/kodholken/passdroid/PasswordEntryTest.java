@@ -387,6 +387,20 @@ public class PasswordEntryTest {
     }
 
     @Test
+    public void encryptPinnedGivesEachValueItsOwnIv() throws Exception {
+        byte [] key = randomBytes(32);
+
+        // As for the entries without a pin, which a login fills one by one
+        byte [] first = Base64.decode(PasswordEntry.encryptPinned(key, false));
+        byte [] second = Base64.decode(PasswordEntry.encryptPinned(key, false));
+
+        // Equal values would show which entries have the same pin
+        assertFalse(Arrays.equals(Arrays.copyOf(first, 16), Arrays.copyOf(second, 16)));
+        assertFalse(Arrays.equals(first, second));
+        assertEquals(first.length, second.length);
+    }
+
+    @Test
     public void aDamagedPinIsNotPinnedAndDamagesTheEntry() throws Exception {
         byte [] key = randomBytes(32);
         PasswordEntry entry = encryptedEntry(key, true);
