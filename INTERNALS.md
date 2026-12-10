@@ -1602,7 +1602,9 @@ release:
   says "Unpin" for a pinned entry and "Pin to top" otherwise, also after a
   rotation and for an entry with a damaged field. Export, change the pins
   and import the export: the exported pins are back. Change the master
-  password: the pins stay.
+  password: the pins stay. In portrait, pin an entry whose system and
+  username or email don't fit on one line: the text wraps, and the icon
+  stays at the end of the row, beside the first line.
 - Scan a setup QR code with the camera and from a screenshot.
 - Show a 2FA secret as a QR code and scan it with an authenticator app:
   same codes.
