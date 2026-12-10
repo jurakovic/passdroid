@@ -305,6 +305,26 @@ would like to transfer this entry to</string>
      that use them as statistics_entry_count -->
 <string name="statistics_reused">%1$d, in %2$s</string>
 
+<!-- Autofill in other apps, see PassdroidAutofillService. The suggestion in
+     the system's dropdown, and the title of the picker -->
+<string name="autofill_fill">Fill with Passdroid++</string>
+<!-- The header of the picker. %1$s is the site, e.g. login.example.com, or
+     the app, see autofill_app_name -->
+<string name="autofill_target">Fill a login into %1$s</string>
+<!-- An app: its label, then its package -->
+<string name="autofill_app_name">%1$s (%2$s)</string>
+<string name="autofill_web_page_in_app">The fields are on a web page inside this app, which isn\'t a browser Passdroid++ knows, so the site can\'t be checked.</string>
+<string name="autofill_show_all">Show all entries</string>
+<string name="autofill_no_entries">No entries</string>
+<!-- %1$s is the entry, %2$s the app, see autofill_app_name -->
+<string name="autofill_confirm_app">Fill \"%1$s\" into %2$s? Only fill into apps you trust.</string>
+<!-- %1$s is the entry, %2$s the site -->
+<string name="autofill_confirm_site">Fill \"%1$s\" into %2$s? Its URL doesn\'t match this site.</string>
+<string name="autofill_fill_button">Fill</string>
+<string name="autofill_password_damaged">The password of this entry can\'t be decrypted.</string>
+<string name="autofill_no_login">This entry has no username or email to fill in.</string>
+<string name="autofill_no_vault">Set up Passdroid++ before filling in logins with it.</string>
+
 <!-- QR code scanning -->
 <string name="scan_qr_code">Scan QR code</string>
 <string name="scan_with_camera">Scan with camera</string>

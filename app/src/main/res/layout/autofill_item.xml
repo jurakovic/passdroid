@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The suggestion in the system's autofill dropdown, a RemoteViews, see
+     PassdroidAutofillService: the app icon and "Fill with Passdroid++" -->
+<TextView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="fill_parent"
+  android:layout_height="wrap_content"
+  android:gravity="center_vertical"
+  android:padding="10dip"
+  android:drawableStart="@drawable/safe_icon_small"
+  android:drawablePadding="10dip"
+  android:textAppearance="?android:attr/textAppearanceMedium"
+  android:text="@string/autofill_fill"/>

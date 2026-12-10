@@ -1,0 +1,249 @@
+package com.kodholken.passdroid;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import org.junit.Test;
+
+import com.kodholken.passdroid.FieldClassifier.Field;
+import com.kodholken.passdroid.FieldClassifier.LoginFields;
+
+public class FieldClassifierTest {
+    private static final int TEXT = FieldClassifier.TYPE_CLASS_TEXT;
+    private static final int TEXT_PASSWORD =
+            TEXT | FieldClassifier.TYPE_TEXT_VARIATION_PASSWORD;
+    private static final int TEXT_EMAIL =
+            TEXT | FieldClassifier.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+
+    /** A field of a native screen. */
+    private static Field nativeField(String id, int inputType, String idEntry,
+                                     String hint, String ... hints) {
+        return new Field(id, hints.length > 0 ? hints : null, inputType, null,
+                         null, null, idEntry, hint, null);
+    }
+
+    /** A field of a web page, described by its HTML alone. */
+    private static Field webField(String id, String type, String autocomplete,
+                                  String name, String domain) {
+        return new Field(id, null, 0, "input", type, autocomplete, name, null,
+                         domain);
+    }
+
+    private static LoginFields classify(Field ... fields) {
+        return FieldClassifier.classify(new ArrayList<Field>(Arrays.asList(fields)));
+    }
+
+    @Test
+    public void nativeLoginForm() {
+        LoginFields login = classify(
+                nativeField("title", TEXT, "title", null),
+                nativeField("user", TEXT, "username_input", "Username", "username"),
+                nativeField("pass", TEXT_PASSWORD, "password_input", "Password"));
+        assertEquals("user", login.usernameId);
+        assertEquals("pass", login.passwordId);
+        assertFalse(login.email);
+        assertNull(login.webDomain);
+    }
+
+    @Test
+    public void passwordByItsHintOrInputType() {
+        assertEquals("p", classify(nativeField("p", TEXT, null, null, "password")).passwordId);
+        assertEquals("p", classify(nativeField("p", TEXT |
+                FieldClassifier.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, null, null)).passwordId);
+        assertEquals("p", classify(nativeField("p", TEXT |
+                FieldClassifier.TYPE_TEXT_VARIATION_WEB_PASSWORD, null, null)).passwordId);
+        assertEquals("p", classify(nativeField("p", FieldClassifier.TYPE_CLASS_NUMBER |
+                FieldClassifier.TYPE_NUMBER_VARIATION_PASSWORD, null, null)).passwordId);
+        assertEquals("p", classify(nativeField("p", TEXT, null, null, "Password")).passwordId);
+    }
+
+    @Test
+    public void theFirstPasswordField() {
+        LoginFields login = classify(
+                nativeField("p1", TEXT_PASSWORD, null, null),
+                nativeField("p2", TEXT_PASSWORD, null, null));
+        assertEquals("p1", login.passwordId);
+        assertNull(login.usernameId);
+    }
+
+    @Test
+    public void webFormByHtmlInfoOnly() {
+        LoginFields login = classify(
+                webField("q", "search", null, "q", "example.com"),
+                webField("user", "text", null, "login_name", "example.com"),
+                webField("pass", "password", null, "pw", "example.com"));
+        assertEquals("user", login.usernameId);
+        assertEquals("pass", login.passwordId);
+        assertFalse(login.email);
+        assertEquals("example.com", login.webDomain);
+    }
+
+    @Test
+    public void webFormByAutocomplete() {
+        LoginFields login = classify(
+                webField("other", "text", null, null, "example.com"),
+                webField("user", "text", "section-login username", null, "example.com"),
+                webField("pass", "password", "current-password", null, "example.com"));
+        assertEquals("user", login.usernameId);
+        assertEquals("pass", login.passwordId);
+        assertFalse(login.email);
+    }
+
+    @Test
+    public void emailFieldsTakeTheEmail() {
+        assertTrue(classify(nativeField("e", TEXT, null, null, "emailAddress")).email);
+        assertTrue(classify(nativeField("e", TEXT_EMAIL, null, null)).email);
+        assertTrue(classify(nativeField("e", TEXT |
+                FieldClassifier.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, null, null)).email);
+        assertTrue(classify(webField("e", "email", null, null, "example.com")).email);
+        assertTrue(classify(webField("e", "text", "email", null, "example.com")).email);
+
+        LoginFields login = classify(
+                webField("e", "email", null, null, "example.com"),
+                webField("p", "password", null, null, "example.com"));
+        assertEquals("e", login.usernameId);
+        assertTrue(login.email);
+    }
+
+    @Test
+    public void aUsernameFieldIsNoEmailField() {
+        LoginFields login = classify(
+                nativeField("u", TEXT, "email_or_username", null, "username"),
+                nativeField("p", TEXT_PASSWORD, null, null));
+        assertEquals("u", login.usernameId);
+        assertFalse(login.email);
+    }
+
+    @Test
+    public void aPasswordPageAlone() {
+        LoginFields login = classify(
+                webField("p", "password", "current-password", null, "accounts.example.com"));
+        assertNull(login.usernameId);
+        assertEquals("p", login.passwordId);
+        assertEquals("accounts.example.com", login.webDomain);
+    }
+
+    @Test
+    public void aLoginPageAlone() {
+        LoginFields login = classify(
+                webField("e", "email", "username", "identifier", "accounts.example.com"),
+                webField("next", "submit", null, null, "accounts.example.com"));
+        assertEquals("e", login.usernameId);
+        assertNull(login.passwordId);
+        assertTrue(login.email);
+        assertEquals("accounts.example.com", login.webDomain);
+    }
+
+    @Test
+    public void aNewPasswordIsSkipped() {
+        LoginFields login = classify(
+                webField("user", "text", "username", null, "example.com"),
+                webField("old", "password", "current-password", null, "example.com"),
+                webField("new", "password", "new-password", null, "example.com"),
+                webField("again", "password", "new-password", null, "example.com"));
+        assertEquals("old", login.passwordId);
+
+        // A sign-up form: only the login
+        login = classify(
+                webField("email", "email", null, null, "example.com"),
+                webField("new", "password", "new-password", null, "example.com"));
+        assertEquals("email", login.usernameId);
+        assertNull(login.passwordId);
+
+        login = classify(nativeField("new", TEXT_PASSWORD, null, null, "newPassword"));
+        assertNull(login);
+    }
+
+    @Test
+    public void theTextFieldBeforeThePassword() {
+        LoginFields login = classify(
+                nativeField("a", TEXT, "first", null),
+                nativeField("b", TEXT, "second", null),
+                nativeField("p", TEXT_PASSWORD, null, null),
+                nativeField("c", TEXT, "third", null));
+        assertEquals("b", login.usernameId);
+        assertEquals("p", login.passwordId);
+        assertFalse(login.email);
+
+        // Not a search box, nor another password field
+        login = classify(
+                nativeField("a", TEXT, "name", null),
+                nativeField("s", TEXT, "search_box", null),
+                nativeField("p", TEXT_PASSWORD, null, null));
+        assertEquals("a", login.usernameId);
+    }
+
+    @Test
+    public void anIdOrHintLikeALogin() {
+        LoginFields login = classify(nativeField("u", TEXT, "user_name", null));
+        assertEquals("u", login.usernameId);
+        assertNull(login.passwordId);
+        assertFalse(login.email);
+
+        login = classify(nativeField("l", TEXT, null, "Login"));
+        assertEquals("l", login.usernameId);
+        assertFalse(login.email);
+
+        login = classify(nativeField("m", TEXT, null, "Email or phone"));
+        assertEquals("m", login.usernameId);
+        assertTrue(login.email);
+
+        login = classify(webField("m", "text", null, "Email", "example.com"));
+        assertEquals("m", login.usernameId);
+        assertTrue(login.email);
+    }
+
+    @Test
+    public void aSearchBoxAloneMatchesNothing() {
+        assertNull(classify(nativeField("s", TEXT, "search", "Search")));
+        assertNull(classify(nativeField("s", TEXT, "search_src_text", "Search mail")));
+        assertNull(classify(webField("s", "search", null, "user", "example.com")));
+        assertNull(classify(nativeField("n", TEXT, "note", "Note")));
+    }
+
+    @Test
+    public void noFields() {
+        assertNull(classify());
+    }
+
+    @Test
+    public void theWebDomainOfTheFields() {
+        LoginFields login = classify(
+                webField("u", "text", "username", null, "login.example.com"),
+                webField("p", "password", null, null, "login.example.com"));
+        assertEquals("login.example.com", login.webDomain);
+        assertEquals("u", login.usernameId);
+    }
+
+    @Test
+    public void fieldsOnTwoSitesFillOnlyThePassword() {
+        LoginFields login = classify(
+                webField("u", "text", "username", null, "example.com"),
+                webField("p", "password", null, null, "evil.example"));
+        assertNull(login.usernameId);
+        assertEquals("p", login.passwordId);
+        assertEquals("evil.example", login.webDomain);
+
+        login = classify(
+                nativeField("u", TEXT, null, null, "username"),
+                webField("p", "password", null, null, "example.com"));
+        assertNull(login.usernameId);
+        assertEquals("example.com", login.webDomain);
+    }
+
+    @Test
+    public void theIdsAreKeptAsTheyAre() {
+        Object id = new Object();
+        List<Field> fields = new ArrayList<Field>();
+        fields.add(new Field(id, null, TEXT_PASSWORD, null, null, null, null,
+                             null, null));
+        assertSame(id, FieldClassifier.classify(fields).passwordId);
+    }
+}
