@@ -22,17 +22,32 @@ package com.kodholken.passdroid;
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.db.SystemData;
 
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
 import android.preference.Preference;
 import android.preference.Preference.OnPreferenceChangeListener;
+import android.preference.Preference.OnPreferenceClickListener;
+import android.provider.Settings;
+import android.view.autofill.AutofillManager;
+
+import androidx.annotation.RequiresApi;
 
 public class SettingsActivity extends TimeoutPreferenceActivity
                               implements OnSharedPreferenceChangeListener {
+    private static final int REQUEST_AUTOFILL_SERVICE = 1;
+
     private CheckBoxPreference biometricPreference;
+    // Whether Passdroid++ is Android's autofill service. null before
+    // Android 8.0, which has no autofill.
+    private Preference autofillPreference;
     private boolean resumed;
     // A setting was changed while another screen was in front, e.g. by an
     // import. The check boxes and lists of this screen only read their
@@ -66,6 +81,20 @@ public class SettingsActivity extends TimeoutPreferenceActivity
                 return true;
             }
         });
+
+        autofillPreference = findPreference("autofill_service");
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            getPreferenceScreen().removePreference(autofillPreference);
+            autofillPreference = null;
+        } else {
+            autofillPreference.setOnPreferenceClickListener(new OnPreferenceClickListener() {
+                @Override
+                public boolean onPreferenceClick(Preference preference) {
+                    toggleAutofill();
+                    return true;
+                }
+            });
+        }
     }
 
     @Override
@@ -88,12 +117,87 @@ public class SettingsActivity extends TimeoutPreferenceActivity
         biometricPreference.setSummary(enabled || available ?
                                        R.string.biometric_setting_summary :
                                        R.string.biometric_not_available);
+
+        // Also after Android's settings, which may have changed it
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            autofillPreference != null) {
+            updateAutofillPreference();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        // This is called before onResume() so check for timeout here as well
+        Session.clearTimeoutTimer(this);
+        if (!Session.getInstance().isLoggedIn()) {
+            finish();
+        }
+        // onResume() shows whether autofill is on now
     }
 
     @Override
     protected void onPause() {
         resumed = false;
         super.onPause();
+    }
+
+    /**
+     * Show whether Passdroid++ is the autofill service.
+     */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private void updateAutofillPreference() {
+        AutofillManager manager = getSystemService(AutofillManager.class);
+        if (manager == null || !manager.isAutofillSupported()) {
+            autofillPreference.setEnabled(false);
+            autofillPreference.setSummary(R.string.autofill_setting_not_available);
+            return;
+        }
+
+        autofillPreference.setEnabled(true);
+        autofillPreference.setSummary(manager.hasEnabledAutofillServices() ?
+                                      R.string.autofill_setting_on :
+                                      R.string.autofill_setting_off);
+    }
+
+    /**
+     * Turned off, ask Android to make Passdroid++ the autofill service, in
+     * its own dialog. Turned on, ask whether to stop it.
+     */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private void toggleAutofill() {
+        final AutofillManager manager = getSystemService(AutofillManager.class);
+        if (manager == null || !manager.isAutofillSupported()) {
+            return;
+        }
+
+        if (manager.hasEnabledAutofillServices()) {
+            new AlertDialog.Builder(this)
+                .setMessage(R.string.autofill_disable_question)
+                .setPositiveButton(R.string.autofill_disable, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        manager.disableAutofillServices();
+                        updateAutofillPreference();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+            return;
+        }
+
+        Intent intent = new Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE,
+                                   Uri.parse("package:" + getPackageName()));
+        // Android's dialog is another app's activity, like the file picker
+        Session.getInstance().setExtendedTimeout(true);
+        try {
+            startActivityForResult(intent, REQUEST_AUTOFILL_SERVICE);
+        } catch (ActivityNotFoundException ex) {
+            Session.getInstance().setExtendedTimeout(false);
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.autofill_setting_not_available));
+        }
     }
 
     private void enableBiometricUnlock() {

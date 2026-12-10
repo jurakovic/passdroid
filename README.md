@@ -120,8 +120,9 @@ on in Settings.
 - After Passdroid++ has been in the background for **5 seconds**. You can
   choose 5 or 30 seconds, 1 or 5 minutes, or turn "Log out on close" off.
 - **When the screen turns off** (a setting, on by default).
-- While the system file picker or image picker is open for Passdroid++, you
-  get at least 2 minutes.
+- While the system file picker or image picker, or Android's dialog that
+  makes Passdroid++ the autofill service, is open for Passdroid++, you get
+  at least 2 minutes.
 - Logging out forgets the key and everything that was decrypted.
 - Unsaved changes on the add or edit screen are kept, encrypted, and
   offered after the next login.
@@ -139,10 +140,15 @@ on in Settings.
 ### Autofill
 
 On Android 8.0 and later Passdroid++ can fill your logins into other apps
-and browsers. Turn it on in Android's settings: choose Passdroid++ as the
-"Autofill service" (where that setting is differs between phones). In
-Chrome, also turn on Settings → Autofill services → "Autofill using another
-service".
+and browsers. Turn it on in Settings → "Autofill service", which asks
+Android to use Passdroid++, and tap it again to turn it off. Choosing
+Passdroid++ as the autofill service in Android's settings works too. Then,
+in Chrome, tap More (⋮) → Settings → "Autofill and passwords" → "Autofill
+settings", select "Autofill using another service" and tap "Restart Chrome"
+(see [Chrome Help](https://support.google.com/chrome/answer/142893?co=GENIE.Platform%3DAndroid)).
+A browser that has its own password manager and no setting to use another
+autofill service, such as Opera, doesn't ask Passdroid++, so nothing is
+offered there.
 
 - On a login form, Passdroid++ offers "Fill with Passdroid++". Tap it, log
   in if you aren't logged in, with the master password or the fingerprint,
@@ -198,7 +204,8 @@ service".
   An encrypted export needs the master password that was current when it was
   made, and a modified file is not imported. An unencrypted export asks for
   the master password first.
-- Exports include your settings, except fingerprint unlock.
+- Exports include your settings, except fingerprint unlock and the autofill
+  service.
 - **Import** an encrypted file made with the current master password directly.
   For other encrypted files Passdroid++ asks for the master password they were
   made with. Exports of the original Passdroid can be imported.

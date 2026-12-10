@@ -152,7 +152,7 @@ longer password made of a few random words is easy to remember and hard to guess
 <string name="export_description">This will export the password database to a file of your choice.
 In combination with the import function this can be used to move the
 password database to another device or as a way to back up your data.
-The settings are exported as well, except fingerprint unlock.
+The settings are exported as well, except fingerprint unlock and the autofill service.
 If you export the file unencrypted make sure it is
 removed from the phone as quickly as possible since other applications will
 be able to read it.</string>
@@ -324,6 +324,13 @@ would like to transfer this entry to</string>
 <string name="autofill_password_damaged">The password of this entry can\'t be decrypted.</string>
 <string name="autofill_no_login">This entry has no username or email to fill in.</string>
 <string name="autofill_no_vault">Set up Passdroid++ before filling in logins with it.</string>
+<!-- The setting that turns autofill on and off -->
+<string name="autofill_setting_title">Autofill service</string>
+<string name="autofill_setting_on">On: Passdroid++ fills logins into other apps and browsers.</string>
+<string name="autofill_setting_off">Off. Turn it on to fill logins into other apps and browsers.</string>
+<string name="autofill_setting_not_available">Not available on this device.</string>
+<string name="autofill_disable_question">Stop filling logins into other apps?</string>
+<string name="autofill_disable">Turn off</string>
 
 <!-- QR code scanning -->
 <string name="scan_qr_code">Scan QR code</string>

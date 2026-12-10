@@ -139,7 +139,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Entries | `PasswordListActivity`, `PasswordAdapter`, `FullWidthLayout`, `ShowActivity`, `AddActivity`, `EditActivity`, `PasswordToggle`, `DateField`, `EntryDraft`, `StatisticsActivity`, `Statistics` |
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
-| Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity` |
+| Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
 | Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup` |
 | 2FA | `Totp`, `TotpListActivity`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
@@ -246,9 +246,10 @@ the task of another app, see [Autofill](#autofill).
   passed**. The alarm is inexact, and since Android 14 broadcasts are held
   back while the app is cached, so the check on return is what actually
   enforces the timeout.
-- While the system file or image picker, or the camera permission dialog,
-  is open for the app, `setExtendedTimeout(true)` makes the delay at least 2
-  minutes. The activity that started the picker calls `clearTimeoutTimer()`
+- While the system file or image picker, the camera permission dialog, or
+  Android's dialog that sets the autofill service, is open for the app,
+  `setExtendedTimeout(true)` makes the delay at least 2 minutes. The
+  activity that started the picker calls `clearTimeoutTimer()`
   itself in `onActivityResult()`, which runs before `onResume()`, and
   finishes if the session ended.
 - **The alarm outlives the process** that set it, which an update or
@@ -874,10 +875,28 @@ passwords in the system process.
 
 ### Turning it on
 
-The user chooses Passdroid++ as the autofill service in Android's settings,
-under "Autofill service"; where that is differs between Android versions and
-devices. Chrome asks an autofill service only with its Settings → Autofill
-services → "Autofill using another service" on.
+The user turns it on in Settings → "Autofill service" (`autofill_service`, a
+`Preference` after `biometric_unlock` that isn't persisted), or chooses
+Passdroid++ as the autofill service in Android's settings.
+`SettingsActivity`:
+
+- removes the preference below Android 8.0;
+- in `onResume()`, sets its summary from
+  `AutofillManager.hasEnabledAutofillServices()`, i.e. whether Passdroid++
+  is the autofill service now, also after a change in Android's settings, or
+  says that autofill isn't available where `isAutofillSupported()` says so;
+- turned off, a tap starts `Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE`
+  with `package:<application id>`, Android's dialog that asks to use
+  Passdroid++, for a result, after `setExtendedTimeout(true)`, with the
+  timeout check in `onActivityResult()` as the pickers have it;
+- turned on, a tap asks "Stop filling logins into other apps?" and calls
+  `disableAutofillServices()`.
+
+Chrome asks an autofill service only once the user has selected "Autofill
+using another service" in its Settings → "Autofill and passwords" →
+"Autofill settings", which needs Passdroid++ chosen as the autofill service
+first and restarts Chrome. A browser that has its own password manager and
+no setting to use another autofill service, e.g. Opera, asks none.
 `res/xml/autofill_service.xml` is an empty `<autofill-service>`, without a
 `settingsActivity`. The service is declared with `tools:targetApi="26"`, and
 Android 7.x ignores it.
@@ -1205,6 +1224,7 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `font_size` | `normal` (`small`, `large`) | `FontSetting` | yes |
 | `date_format` | `device` (`iso`) | `DateField.format()` | yes |
 | `biometric_unlock` | not persisted | `SettingsActivity` | no |
+| `autofill_service` | not persisted: whether Passdroid++ is Android's autofill service | `SettingsActivity`, see [Autofill](#autofill) | no |
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
 
 `SettingsBackup.get()` collects the exported settings (after applying the
@@ -1246,7 +1266,7 @@ Behavior that depends on the Android version, and where it is handled:
 | Android | What | Where |
 |---|---|---|
 | 7.0–7.1 | No platform PBKDF2-HMAC-SHA256 | `MasterKey.deriveKey()` fallback |
-| 8.0 | The autofill framework | `PassdroidAutofillService`, `AutofillStructure`, `AutofillActivity`, `AutofillPickerActivity` (`@RequiresApi(26)`, `tools:targetApi="26"` in the manifest) |
+| 8.0 | The autofill framework | `PassdroidAutofillService`, `AutofillStructure`, `AutofillActivity`, `AutofillPickerActivity` (`@RequiresApi(26)`, `tools:targetApi="26"` in the manifest); `SettingsActivity`, which shows the "Autofill service" setting only from 8.0 on |
 | 9 | `clearPrimaryClip()`, `hasSigningCertificate()` | `ClipboardClearReceiver`, `TrustedBrowsers` |
 | 9–10 | Biometric availability checks | `BiometricUnlock.isAvailable()` |
 | 10 | No clipboard reads in the background | `ClipboardClearReceiver` |
@@ -1407,7 +1427,8 @@ passphrase is out of reach.
   key record, never the one of the file.
 - Exports have a file format version. A newer format is refused, so an older
   app doesn't import a file and leave out what it doesn't know.
-- The settings are included in exports, except fingerprint unlock. Imported
+- The settings are included in exports, except fingerprint unlock and the
+  autofill service, which is Android's setting. Imported
   settings are checked against the known settings and their allowed values.
   The import lists every setting it changed, so turning off "Log out on
   close", the screen off logout or the clipboard clearing doesn't go
@@ -2000,8 +2021,8 @@ release:
 - The home screen and the About screen show Passdroid++ and the version.
 - Autofill, on emulators with Android 8.0 (API 26), 11 (API 30) and 15 or
   later, with a test vault. Chrome needs a Google Play image; Firefox
-  installs from its APK. Choose Passdroid++ as the autofill service in
-  Android's settings:
+  installs from its APK. Turn it on in Settings → "Autofill service", whose
+  summary follows; choosing Passdroid++ in Android's settings works too:
   - In Firefox, on a login page whose host is under an entry's URL, "Fill
     with Passdroid++" appears. Tapping it opens the login screen. The
     password and the fingerprint both unlock, the picker lists the entry
@@ -2021,6 +2042,8 @@ release:
   - Passdroid++'s own add screen and login screen get no offer. A screenshot
     of the picker is refused.
   - On Android 8.0 everything above works, except Chrome.
+  - Turning it off in Settings asks first; afterwards no login form offers
+    "Fill with Passdroid++". The setting isn't shown on Android 7.x.
 - `aapt2 dump xmltree --file AndroidManifest.xml
   app/build/outputs/apk/release/app-release-unsigned.apk` shows the autofill
   service with its permission, the autofill activities not exported, and the
