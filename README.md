@@ -63,13 +63,18 @@ Each entry has a **system** (the name of the service, required), **email**,
 in that order. The note comes last and can have several lines. Every field
 is encrypted.
 
-- The list is sorted by system and shows the username, or the email if there
-  is no username, unless "Display username" is off. Search matches the
-  system, username and email, and the x in the search field clears it.
+- The list is sorted by system, with the pinned entries first, and shows the
+  username, or the email if there is no username, unless "Display username"
+  is off. Search matches the system, username and email, and the x in the
+  search field clears it.
+- **Pin to top** in the menu of the entry screen pins an entry, e.g. a
+  service you use often. A pinned entry has a pin icon and comes first in
+  the list and on the 2FA codes screen. **Unpin** puts it back in its place.
 - A long press on an entry in the list asks whether to copy its password.
 - **Statistics** in the list menu counts the entries, how many have each
-  field, how many different emails and usernames they have, and how many
-  passwords are used by more than one entry.
+  field, how many different emails and usernames they have, how many
+  passwords are used by more than one entry, and how many entries are
+  pinned.
 - On the entry screen a tap on the system, email, username or note copies
   it. The password and the 2FA secret are hidden behind an eye button and ask
   before they are copied. The URL opens in the browser. With "Tap to copy"
@@ -136,7 +141,8 @@ on in Settings.
 - The **2FA codes screen** (the clock icon in the list) shows the codes of
   all entries, with a bar that shows how long they are valid. A tap copies a
   code, a long press opens the entry. Like the list, it shows the username
-  or email next to the system unless "Display username" is off.
+  or email next to the system unless "Display username" is off, and it lists
+  the pinned entries first.
 - **Scan a setup QR code** with the camera, or read it from an image such as
   a screenshot. Empty system, email and username fields are filled in from
   the QR code. The camera permission is asked for when the scanner is first
@@ -312,6 +318,7 @@ of Passdroid++.
 - 2FA codes on the entry and on their own screen, scanning of setup QR codes,
   and showing a secret as a QR code.
 - Search also matches the username and the email, not only the system.
+- Pin entries to the top of the lists, e.g. the ones you use often.
 - Dark theme and a theme setting, a monospace font option and a font size
   setting.
 - Copy values with a tap, and an eye button for the password and the 2FA

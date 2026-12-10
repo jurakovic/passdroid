@@ -18,10 +18,10 @@ import javax.crypto.spec.SecretKeySpec;
  * list has them, see PasswordModel.getPasswords(). Only the numbers are
  * kept: no reference to the entries or to their values.
  *
- * The email and username are the decrypted list fields. The password, 2FA
- * secret, note, URL and date are checked with PasswordEntry.hasTotp() etc.
- * and passwordMac(), which decrypt into byte arrays and wipe them, so none
- * of them becomes a string. Passwords are compared by their MACs, with a
+ * The email, username and pin are the decrypted list fields. The password,
+ * 2FA secret, note, URL and date are checked with PasswordEntry.hasTotp()
+ * etc. and passwordMac(), which decrypt into byte arrays and wipe them, so
+ * none of them becomes a string. Passwords are compared by their MACs, with a
  * random key made for each count, and the MACs are wiped once counted.
  *
  * A field counts when it has a value that isn't empty or only spaces. A
@@ -49,12 +49,14 @@ public final class Statistics {
     public final int withNote;
     public final int withUrl;
     public final int withDate;
+    /** Entries that are pinned to the top of the lists. */
+    public final int pinned;
 
     private Statistics(int entries, int withEmail, int differentEmails,
                        int withUsername, int differentUsernames,
                        int withPassword, int reusedPasswords,
                        int entriesWithReusedPassword, int withTotp,
-                       int withNote, int withUrl, int withDate) {
+                       int withNote, int withUrl, int withDate, int pinned) {
         this.entries = entries;
         this.withEmail = withEmail;
         this.differentEmails = differentEmails;
@@ -67,6 +69,7 @@ public final class Statistics {
         this.withNote = withNote;
         this.withUrl = withUrl;
         this.withDate = withDate;
+        this.pinned = pinned;
     }
 
     /**
@@ -83,6 +86,7 @@ public final class Statistics {
         int withNote = 0;
         int withUrl = 0;
         int withDate = 0;
+        int pinned = 0;
 
         // Dropped when this returns, with what is in them
         Set<String> emails = new HashSet<String>();
@@ -129,6 +133,9 @@ public final class Statistics {
             if (entry.hasDate(key)) {
                 withDate++;
             }
+            if (entry.isPinned()) {
+                pinned++;
+            }
         }
 
         int reusedPasswords = 0;
@@ -149,7 +156,7 @@ public final class Statistics {
         return new Statistics(entries.length, withEmail, emails.size(),
                               withUsername, usernames.size(), withPassword,
                               reusedPasswords, entriesWithReusedPassword,
-                              withTotp, withNote, withUrl, withDate);
+                              withTotp, withNote, withUrl, withDate, pinned);
     }
 
     /**

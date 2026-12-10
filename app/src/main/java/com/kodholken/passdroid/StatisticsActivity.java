@@ -60,6 +60,7 @@ public class StatisticsActivity extends TimeoutActivity {
         addRow(R.string.statistics_notes, entries(statistics.withNote));
         addRow(R.string.statistics_urls, entries(statistics.withUrl));
         addRow(R.string.statistics_dates, entries(statistics.withDate));
+        addRow(R.string.statistics_pinned, entries(statistics.pinned));
     }
 
     /** E.g. "12 entries, 3 different", or "0 entries". */

@@ -42,7 +42,7 @@ public class FileExporter {
      * would not import correctly, e.g. a new field, which they would leave
      * out. They refuse files with a newer format.
      */
-    static final int FORMAT_VERSION = 3;
+    static final int FORMAT_VERSION = 4;
 
     private OutputStream output;
     private String appVersion;
@@ -198,6 +198,7 @@ public class FileExporter {
             appendElement(sb, "note", entry.getDecNote());
             appendElement(sb, "url", entry.getDecUrl());
             appendElement(sb, "date", entry.getDecDate());
+            appendElement(sb, "pinned", entry.isPinned() ? "true" : null);
             sb.append("  </system>\n");
         }
 

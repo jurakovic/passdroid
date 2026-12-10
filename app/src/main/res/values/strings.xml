@@ -226,6 +226,15 @@ would like to transfer this entry to</string>
 <!-- %s is the reason, e.g. error_storage_full -->
 <string name="entry_not_saved">The entry was not saved: %s. Your changes are still here.</string>
 <string name="entry_not_deleted">The entry was not deleted: %s.</string>
+<!-- Pinning an entry to the top of the lists, from the menu of the entry screen -->
+<string name="pin_entry">Pin to top</string>
+<string name="unpin_entry">Unpin</string>
+<!-- The description of the pin icon of a pinned entry in the lists -->
+<string name="pinned">Pinned</string>
+<string name="entry_pinned">Pinned to the top of the lists</string>
+<string name="entry_unpinned">Unpinned</string>
+<!-- %1$s is the reason, e.g. error_storage_full -->
+<string name="pin_not_saved">The pin was not saved: %1$s.</string>
 <string name="error_storage_full">the storage is full</string>
 <string name="error_logged_out">you have been logged out</string>
 <string name="error_not_encrypted">it could not be encrypted</string>
@@ -281,6 +290,7 @@ would like to transfer this entry to</string>
 <string name="statistics_notes">Notes</string>
 <string name="statistics_urls">URLs</string>
 <string name="statistics_dates">Dates</string>
+<string name="statistics_pinned">Pinned</string>
 <!-- How many entries have a field -->
 <plurals name="statistics_entry_count">
     <item quantity="one">%d entry</item>

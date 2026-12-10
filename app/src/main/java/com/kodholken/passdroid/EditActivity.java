@@ -335,6 +335,10 @@ public class EditActivity extends SherlockTimeoutActivity {
             return false;
         }
 
+        // The editor doesn't edit the pin: the entry keeps the one it has
+        PasswordEntry stored = PasswordModel.getInstance(this).getById(passwordId);
+        entry.setPinned(stored != null && stored.isPinned());
+
         entry.encryptAll(key);
         if (!entry.isEncrypted()) {
             showNotSaved(getString(R.string.error_not_encrypted));

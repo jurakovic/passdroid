@@ -149,8 +149,9 @@ public final class EntryDraft {
     /**
      * @param encrypted an entry with its values encrypted.
      * @return "v1|<entry id>|<saved at>|" followed by the encrypted values
-     *         in the order of PasswordData.COLUMNS, separated by "|", each
-     *         empty if it is null.
+     *         of the eight fields the editors edit, in the order of
+     *         PasswordData.COLUMNS, separated by "|", each empty if it is
+     *         null. The pin isn't one of them, an editor keeps it.
      */
     static String encode(PasswordEntry encrypted, long entryId, long savedAt) {
         String [] fields = {

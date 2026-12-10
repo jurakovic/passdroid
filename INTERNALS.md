@@ -165,9 +165,10 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
    `ChangePasswordActivity`. It can also restore a backup before there is a
    master password, see [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
 4. `LoginActivity` derives the key in a background thread, runs the data
-   migrations (`DbMigration.postLoginMigration()`), upgrades a legacy master
-   key (see [Master key](#master-key)), and starts `PasswordListActivity`. It
-   stays below the list, so a logout returns to it.
+   migrations and fills the empty pins (`DbMigration.postLoginMigration()`,
+   see [Database](#database)), upgrades a legacy master key (see
+   [Master key](#master-key)), and starts `PasswordListActivity`. It stays
+   below the list, so a logout returns to it.
 
 Back handling: back on the login screen and on the welcome screen exits the
 app. It sets `Session.setExitMain(true)` so that `MainActivity` finishes
@@ -350,12 +351,13 @@ all in one SQLite transaction. It runs on the UI thread.
 ## Database
 
 One SQLite database, `password.db` (`Constants.DBNAME`), in the app's private
-storage. Schema version 3 (`Constants.DBVERSION`).
+storage. Schema version 4 (`Constants.DBVERSION`).
 
 ```sql
 CREATE TABLE data (id INTEGER PRIMARY KEY AUTOINCREMENT,
                    system TEXT NOT NULL, username TEXT, password TEXT,
-                   note TEXT, url TEXT, email TEXT, totp TEXT, date TEXT);
+                   note TEXT, url TEXT, email TEXT, totp TEXT, date TEXT,
+                   pinned TEXT);
 
 CREATE TABLE system (id INTEGER PRIMARY KEY AUTOINCREMENT,
                      attribute TEXT NOT NULL, value TEXT);
@@ -371,7 +373,7 @@ Every value in `data` except `id` is encrypted, see
 | `version` | An app version, e.g. `2.4`, which older databases have instead of `data_version`. Replaced by `data_version` at the next start |
 | `biometric_key` | The master key encrypted for fingerprint unlock, see [Fingerprint unlock](#fingerprint-unlock) |
 | `short_password_reminder` | Whether the list reminds of a short master password after a login (`ShortPasswordReminder`): `base64(nonce (12 bytes) \|\| AES-256-GCM(1 byte, 1 on or 0 off) \|\| tag (16 bytes))`, encrypted with the vault key, with the attribute name as associated data. Stored for every vault after each login, see [Master key](#master-key) |
-| `entry_draft` | The unsaved changes of the add or edit screen, if any, until the next login (`EntryDraft`): `v1\|<entry id, -1 for a new entry>\|<saved at, ms>\|`, then the eight fields encrypted like an entry's, in the order of `PasswordData.COLUMNS` and separated by `\|`, each empty if it is `null` |
+| `entry_draft` | The unsaved changes of the add or edit screen, if any, until the next login (`EntryDraft`): `v1\|<entry id, -1 for a new entry>\|<saved at, ms>\|`, then the eight fields the editors edit (system, username, password, note, URL, email, 2FA secret, date), encrypted like an entry's and separated by `\|`, each empty if it is `null`. The pin isn't one of them, since the editors keep it |
 
 Two `SQLiteOpenHelper` classes, `PasswordData` and `SystemData`, open the same
 database. Either can trigger the upgrade, so both `onUpgrade()` methods only
@@ -384,7 +386,11 @@ There are two kinds of migration:
   `DbMigration.handleDatabaseUpgrade()`:
   - 1 → 2 adds `note` and `url`,
   - 2 → 3 adds `email`, `totp` and `date` (only if the `data` table exists
-    yet). Old entries get `NULL` for the new columns.
+    yet),
+  - 3 → 4 adds `pinned`, in the same way.
+
+  Old entries get `NULL` for the new columns; for `pinned` only until the
+  next login, see below.
 - **Data migrations** by data version, in
   `DbMigration.postLoginMigration()`, run after the login because they need
   the key. `data_version` is only updated when they succeed.
@@ -402,6 +408,20 @@ There are two kinds of migration:
   The PBKDF2 upgrade of a legacy key is not one of these; it is decided by
   the record format.
 
+At every login, once the entries are in the current data version (after a
+conversion, or with none to do, the usual case), `postLoginMigration()` also
+fills the **empty pins** (`fillEmptyPins()`): it writes the encrypted "not
+pinned" value (`PasswordEntry.encryptPinned()`), with its own random IV,
+into every row whose `pinned` is `NULL`, i.e. written before the upgrade to
+schema 4 and not since, and only where it still is. Every row written since
+has a pin (see [Entry encryption](#entry-encryption)), so afterwards a copy
+of the database can't tell the two apart. A database without such rows
+costs one query. A failure (no key, a value that can't be encrypted, an
+`SQLException` such as a full storage) is logged and leaves the rest for the
+next login: it never stops the login, and `NULL` reads as not pinned. The
+fill runs before the upgrade of a legacy key, whose `changeKey()` writes
+every entry's pin again, with the new key.
+
 ## Entry encryption
 
 Each field is encrypted separately (`PasswordEntry.encrypt()`):
@@ -415,6 +435,15 @@ base64( IV (16 random bytes) || AES-256-CBC-PKCS7(key, IV, UTF-8 value) )
   entries; the tests decrypt data written by BouncyCastle and vice versa.
 - `NULL` (a field the entry never had) and an empty string are different:
   `null` stays `null`, `""` is encrypted.
+- The pin (`pinned`) is the value `1` or `0`, encrypted like the others.
+  `encryptAll()` always writes one, whatever the entry, so a copy of the
+  database can't tell pinned from unpinned entries by `NULL` or by length.
+  An entry is pinned (`isPinned()`) if the decrypted value is `1`; `NULL`,
+  which the rows written before the upgrade to schema 4 have until a login
+  fills them (see [Database](#database)), and a value that doesn't decrypt,
+  read as not pinned. After `encryptAll()`, `isEncrypted()` requires the
+  pin like any field with a value. `encryptPinned()` gives the value to
+  write to the column alone, for a pin or an unpin and for the fill.
 - Not authenticated: someone who can write the database could swap or
   corrupt values. See [Decisions](#decisions).
 - Legacy formats, only read for the migrations above: AES-ECB, and CBC with
@@ -422,7 +451,8 @@ base64( IV (16 random bytes) || AES-256-CBC-PKCS7(key, IV, UTF-8 value) )
 
 `decrypt()` returns `null` when a value can't be decrypted: with the wrong
 key, or when the stored value is damaged, since one changed byte usually
-fails the padding check. An entry with such a field is **damaged**.
+fails the padding check. An entry with such a field, a damaged pin too, is
+**damaged**.
 
 - `isDecrypted()` tells whether every stored field of a decrypted copy has
   a value. `DbMigration.changeKey()` uses it to refuse re-encrypting a
@@ -444,10 +474,11 @@ fails the padding check. An entry with such a field is **damaged**.
 `PasswordModel` is a process-wide singleton over the `data` table.
 
 - `getPasswords()` loads all rows on first use and decrypts **only the list
-  fields**: system, username and email (`decryptListFields()`). Every row
-  is loaded, also a damaged one, and the entries are sorted with
-  `PasswordEntry.LIST_ORDER`: those whose system didn't decrypt first, then
-  by system and by username, ignoring case. Case is ignored without a
+  fields**: system, username, email and the pin (`decryptListFields()`).
+  Every row is loaded, also a damaged one, and the entries are sorted with
+  `PasswordEntry.LIST_ORDER`: the pinned entries first, then the others; in
+  each group those whose system didn't decrypt first, then by system and by
+  username, ignoring case. Case is ignored without a
   locale (`String.CASE_INSENSITIVE_ORDER`), so the order is the same in
   every language, e.g. Turkish, and consistent; the search lower-cases with
   `Locale.ROOT` for the same reason.
@@ -488,7 +519,9 @@ to the add and edit screens: `ImportPasswordActivity.takePassword()` returns
 it once and forgets it.
 
 - **`PasswordListActivity`**: `PasswordAdapter` filters by a lowercase
-  substring of the system, username or email. The search field is an action
+  substring of the system, username or email, and keeps the order of the
+  model, so a pinned match comes before the others. A pinned entry has a pin
+  icon at the end of its row (`password_row.xml`). The search field is an action
   view in the action bar (`collapsable_search.xml`). The action bar measures
   action views as `wrap_content`, so its root, `FullWidthLayout`, takes the
   whole width it is offered. A long press asks whether to copy the password,
@@ -514,8 +547,8 @@ it once and forgets it.
 - **`StatisticsActivity`**, opened from the list menu: in `onResume()`, so
   the numbers are current after a change, it counts the entries of
   `getPasswords()` with `Statistics.count()` and the session key; only the
-  numbers are kept. The email and username are the decrypted list fields.
-  The password, 2FA secret, note, URL and date are checked without
+  numbers are kept. The email, username and pin are the decrypted list
+  fields. The password, 2FA secret, note, URL and date are checked without
   creating a string of any of them (see [Entry encryption](#entry-encryption)),
   and passwords are compared by their HMAC-SHA256 with a random key made
   for each count. It shows the numbers as label and value rows
@@ -524,7 +557,8 @@ it once and forgets it.
   a field that didn't decrypt; the different emails, ignoring case and the
   spaces around them, and usernames, ignoring only the spaces; and the
   passwords used by more than one entry, compared exactly, with the number
-  of entries using them. Without entries it shows only the Entries row, 0.
+  of entries using them; and the pinned entries. Without entries it shows
+  only the Entries row, 0.
 - **`ShowActivity`**: decrypts the note, URL and date for display, and the
   2FA secret once into a `Totp` generator for the live code, refreshed every
   second. The password and the 2FA secret are shown with `PasswordToggle` in
@@ -535,10 +569,20 @@ it once and forgets it.
   asking; the password and the secret ask first. With `tap_to_copy` off, a long press does all of
   this instead of a tap (`setupClipboardActions()`, read when the entry is
   opened). The 2FA codes screen and the generator copy with a tap either
-  way.
+  way. The overflow menu has "Pin to top", or "Unpin" for a pinned entry
+  (`togglePinned()`), which both lists reach: a tap in the entry list, a long
+  press on the 2FA codes screen. It writes the pin column and nothing else
+  (`PasswordData.setPinned()` with `PasswordEntry.encryptPinned()`), also
+  for a damaged entry, where it repairs a damaged pin and touches nothing
+  else. Once exactly one row was written, it sets `needReload`, loads the
+  entry again, which updates the entry list through its listener, and shows
+  a toast; the 2FA codes screen loads the entries in `onResume()`.
 - **`EditActivity`**: works on a fully decrypted copy (`decryptedCopy()`),
   encrypts all fields again on save and updates the row. The system name is
-  required, as on `AddActivity`.
+  required, as on `AddActivity`. The editors don't edit the pin, so
+  `updatePassword()` takes it from the stored entry
+  (`PasswordModel.getById()`) before it encrypts the entry it built from the
+  fields.
 - **`AddActivity`**: inserts a new row. The date defaults to the current
   time.
 - **Unsaved changes** on the add and edit screens: the values that differ
@@ -563,10 +607,11 @@ it once and forgets it.
 - A save on the add and edit screens counts only with the session key,
   every field encrypted (`PasswordEntry.isEncrypted()`) and exactly one row
   written; a delete on the entry screen only if exactly one row was
-  deleted. Otherwise the add and edit screens stay open with what was typed
-  and say why the entry wasn't saved, e.g. "the storage is full"
+  deleted, and a pin or unpin only if exactly one row was written. Otherwise
+  the add and edit screens stay open with what was typed and say why the
+  entry wasn't saved, e.g. "the storage is full"
   (`Utils.describeWriteError()`), and the entry screen says why it wasn't
-  deleted. The list reloads only after a success. An import and a master
+  deleted or pinned. The list reloads only after a success. An import and a master
   password change check `isEncrypted()` too, inside their transaction, so a
   failure rolls back.
 - `DateField` stores dates as local time without a time zone,
@@ -646,7 +691,7 @@ UTF-8 encoded:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
-<passdroid version="3" app-version="0.0.0-dev">
+<passdroid version="4" app-version="0.0.0-dev">
   <system name="GitHub">
     <email><![CDATA[alice@example.com]]></email>
     <username><![CDATA[alice]]></username>
@@ -655,6 +700,7 @@ UTF-8 encoded:
     <note><![CDATA[Recovery codes in the safe]]></note>
     <url><![CDATA[https://github.com]]></url>
     <date><![CDATA[2026-10-25T14:30]]></date>
+    <pinned><![CDATA[true]]></pinned>
   </system>
   <settings>
     <setting name="clear_clipboard">true</setting>
@@ -678,13 +724,14 @@ UTF-8 encoded:
   lone surrogates, U+FFFE/U+FFFF), are removed
   (`FileExporter.removeInvalidChars()`).
 - Fields that are `null` are left out. A file without some of the fields
-  imports them as empty values.
+  imports them as empty values. `<pinned>` is only written, as `true`, for a
+  pinned entry; any other value, or none, imports as not pinned.
 - `<settings>` holds the exported settings, sorted by name, see
   [Settings, theme and fonts](#settings-theme-and-fonts). Exports of the
   original Passdroid have none, and an import of them keeps the current
   settings.
 - The `version` attribute is the file format version,
-  `FileExporter.FORMAT_VERSION` (3). `app-version` is the version name of
+  `FileExporter.FORMAT_VERSION` (4). `app-version` is the version name of
   the app that wrote it, for information only. Older files have an app
   version in `version` instead, which `FileImporter.getFormatVersion()` maps
   to a format:
@@ -694,6 +741,7 @@ UTF-8 encoded:
   | 1 | `1.6` and earlier | Unescaped system names |
   | 2 | `1.7` to `2.3` | |
   | 3 | `2.4`, or `3` | CDATA values, `email`, `totp`, `date`, `<settings>` |
+  | 4 | `4` | `pinned` |
 
   A newer format, or an app version after 2.4, is refused: an older app
   would leave out what it doesn't know. Files in format 1 go through a
@@ -912,7 +960,9 @@ with another period. A row computes its code again only when the code's
 period has ended (`Totp.getCounter()`), however often it is bound. A tap
 copies the code, a long press opens the entry. The title is the system,
 followed by the username (or the email) in parentheses if
-`display_username` is on.
+`display_username` is on. The rows are in the order of the entry list, so
+the pinned entries come first, each with a pin icon after its title
+(`totp_row.xml`).
 
 ## Password generator
 
@@ -1108,6 +1158,16 @@ passphrase is out of reach.
   [Decisions](#decisions).
 - The ciphertext length shows the rough length of each value to someone with
   a copy of the database.
+- The pin is encrypted like the other values, and is of the same length
+  pinned or not, so a copy of the database doesn't show which entries are
+  pinned. Every entry has one: the rows written before the upgrade to
+  schema 4 get the encrypted "not pinned" value, each with its own IV, at
+  the first login after it, before any entry is written, so a copy can't
+  tell them from the rows written since either. If that fails, e.g. on a
+  full storage, it is tried again at every login, and until then a copy
+  shows which entries were written since, though not whether they are
+  pinned, nor what they hold. A master password change writes it for every
+  entry.
 - The setting of the reminder about a short master password is stored for
   every vault, encrypted with the vault key in AES-256-GCM, again with a
   fresh nonce after every login, and of the same length on and off. So a
@@ -1200,8 +1260,8 @@ Android 9 and later, off by default.
 
 #### Data in memory
 
-- Only the **system, username and email** are decrypted when the entries are
-  loaded, for the list and its search.
+- Only the **system, username, email and the pin** are decrypted when the
+  entries are loaded, for the list, its search and its order.
 - The **password and the 2FA secret are decrypted when they are shown with
   the eye button or copied**, and dropped again. Hidden values are shown as
   `********`, so their length is not shown either. Otherwise they are
@@ -1439,10 +1499,10 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 
 | Class | Covers |
 |---|---|
-| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions |
+| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
-| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key, the list order with damaged entries and no username, the same order in a Turkish locale |
+| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale |
 | `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, what is stored for a scan, issuer and account, URIs for QR codes |
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
@@ -1451,7 +1511,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `ShortPasswordReminderTest` | The reminder setting encrypted and decrypted, both values of the same length, a fresh nonce each time; not with another key or without one; modified, truncated and other text, other values and other associated data rejected |
 | `EntryDraftTest` | Drafts encoded and decoded with empty fields and both kinds of entry id, other text rejected; encrypted and decrypted, not with another key or without one; editor values compared field by field |
 | `DateFieldTest` | Dates with and without a time, invalid values, the year-month-day format |
-| `StatisticsTest` | Entries as the list has them: no entries; every field counted, but not one that is `null`, empty, only spaces or damaged, while any other character counts, as for `String.trim()`; the password, 2FA secret, note, URL and date not decrypted into the entry; different emails ignoring case and spaces, also in a Turkish locale, different usernames ignoring only spaces; reused passwords and the entries using them, compared exactly |
+| `StatisticsTest` | Entries as the list has them: no entries; every field counted, but not one that is `null`, empty, only spaces or damaged, while any other character counts, as for `String.trim()`; the password, 2FA secret, note, URL and date not decrypted into the entry; different emails ignoring case and spaces, also in a Turkish locale, different usernames ignoring only spaces; reused passwords and the entries using them, compared exactly; pinned entries, not an unpinned or damaged pin |
 | `DbMigrationTest` | Data versions of databases that stored the app version, invalid versions |
 | `VersionTest` | Equal versions have equal hash codes |
 | `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels |
@@ -1459,8 +1519,10 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There
-are no instrumented tests; screens, the Keystore, the camera and the
-clipboard are only tested by hand, see [Manual tests](#manual-tests).
+are no instrumented tests; screens, the code that reads and writes the
+SQLite database (e.g. the migrations and the fill of the empty pins), the
+Keystore, the camera and the clipboard are only tested by hand, see
+[Manual tests](#manual-tests).
 
 Lint runs in CI (`lintDebug`) and must have no errors.
 
@@ -1551,9 +1613,21 @@ release:
   changes when they run out.
 - Open Statistics from the list menu: the numbers match the entries. Add an
   entry with the password of another entry and go back to Statistics:
-  Entries, Passwords and Reused passwords have changed. In a vault without
-  entries it shows only Entries, 0. A screenshot of it is refused, and it
-  logs out like the other screens.
+  Entries, Passwords and Reused passwords have changed, and Pinned follows
+  the pins. In a vault without entries it shows only Entries, 0. A
+  screenshot of it is refused, and it logs out like the other screens.
+- Pin an entry from its screen, opened from the list: back on the list it is
+  first, with the pin icon, and on the 2FA codes screen too if it has a 2FA
+  secret. Pin a second one: both are first, in the usual order between
+  them. Unpin one from the 2FA codes screen, opened by a long press on its
+  row: both lists put it back in place. A search shows a pinned match before
+  the other matches. Edit a pinned entry and save: it stays pinned. The menu
+  says "Unpin" for a pinned entry and "Pin to top" otherwise, also after a
+  rotation and for an entry with a damaged field. Export, change the pins
+  and import the export: the exported pins are back. Change the master
+  password: the pins stay. In portrait, pin an entry whose system and
+  username or email don't fit on one line: the text wraps, and the icon
+  stays at the end of the row, beside the first line.
 - Scan a setup QR code with the camera and from a screenshot.
 - Show a 2FA secret as a QR code and scan it with an authenticator app:
   same codes.
@@ -1639,9 +1713,24 @@ release:
   service offers to save the master password.
 - Install a CI debug APK next to the release app, then the APK of a later
   run over it: both apps keep their data.
-- Install the new APK over the previous release: the entries are there
-  after the login. Import an export of the original Passdroid and one of
-  the previous release.
+- Install the new APK over the previous release (a schema upgrade): the
+  entries are there after the login, none of them pinned. Import an export
+  of the original Passdroid and one of the previous release. In a debug
+  build, in
+  `adb shell run-as com.jurakovic.passdroid.debug sqlite3 databases/password.db`,
+  `SELECT pinned FROM data;` gives values of the same length for pinned and
+  unpinned entries, and no `NULL` once logged in.
+- The empty pins, in a debug build with a test vault: log out, and in
+  `adb shell run-as com.jurakovic.passdroid.debug sqlite3 databases/password.db`
+  empty some, `UPDATE data SET pinned = NULL WHERE id IN (<two ids>);`. Log
+  in: `SELECT count(*) FROM data WHERE pinned IS NULL;` gives 0, the
+  values of those rows are of the same length as the others and differ
+  from each other, and their entries are not pinned. Empty them again, log
+  out, make the database read-only
+  (`adb shell run-as com.jurakovic.passdroid.debug chmod 400 databases/password.db`)
+  and log in: the login works, the list shows every entry, those two
+  unpinned, and `adb logcat -s Passdroid` shows the failed fill. After
+  `chmod 600` and another login the count is 0.
 - The home screen and the About screen show Passdroid++ and the version.
 
 ## Making changes
@@ -1664,7 +1753,10 @@ release:
    `FileExporter.FORMAT_VERSION`, so earlier versions refuse the files
    instead of leaving the field out.
 6. The add, edit and show layouts and activities, `FontSetting` if it shows
-   a value.
+   a value. A field the editors don't edit, like `pinned`, stays out of
+   `EntryDraft` and the editors' layouts; `EditActivity.updatePassword()`
+   copies it from the stored entry into the entry it saves, which it builds
+   from the editor's fields alone.
 7. Tests in `FileExportImportTest` and `PasswordEntryTest`.
 8. `Statistics.count()`, with a `hasX()` in `PasswordEntry` for a field
    the list doesn't decrypt, its row in `StatisticsActivity`, with a label

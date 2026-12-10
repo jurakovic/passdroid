@@ -138,6 +138,10 @@ public class PasswordEntryTest {
     }
 
     private static PasswordEntry encryptedEntry(byte [] key) {
+        return encryptedEntry(key, false);
+    }
+
+    private static PasswordEntry encryptedEntry(byte [] key, boolean pinned) {
         PasswordEntry entry = new PasswordEntry();
         entry.setId(42);
         entry.setDecSystem("Mail");
@@ -148,6 +152,7 @@ public class PasswordEntryTest {
         entry.setDecNote("note");
         entry.setDecUrl("https://example.com");
         entry.setDecDate("2026-10-25T14:30");
+        entry.setPinned(pinned);
         entry.encryptAll(key);
 
         // As read from the database
@@ -161,6 +166,7 @@ public class PasswordEntryTest {
         stored.setEncNote(entry.getEncNote());
         stored.setEncUrl(entry.getEncUrl());
         stored.setEncDate(entry.getEncDate());
+        stored.setEncPinned(entry.getEncPinned());
         return stored;
     }
 
@@ -207,18 +213,21 @@ public class PasswordEntryTest {
 
     @Test
     public void fieldsOfOldEntriesAreNull() {
-        // Entries added before the email, 2FA secret and date existed
+        // Entries added before the email, 2FA secret, date and pin existed
         byte [] key = randomBytes(32);
-        PasswordEntry entry = encryptedEntry(key);
+        PasswordEntry entry = encryptedEntry(key, true);
         entry.setEncEmail(null);
         entry.setEncTotp(null);
         entry.setEncDate(null);
+        entry.setEncPinned(null);
 
         entry.decryptListFields(key);
 
         assertNull(entry.getDecEmail());
         assertNull(entry.decryptTotp(key));
         assertNull(entry.decryptDate(key));
+        assertNull(entry.getDecPinned());
+        assertFalse(entry.isPinned());
     }
 
     /**
@@ -272,6 +281,7 @@ public class PasswordEntryTest {
         entry.setEncDate(null);
         entry.setEncNote(null);
         entry.setEncUrl(null);
+        entry.setEncPinned(null);
 
         assertTrue(entry.canDecrypt(key));
         assertTrue(entry.decryptedCopy(key).isDecrypted());
@@ -293,10 +303,134 @@ public class PasswordEntryTest {
         assertTrue(entry.isEncrypted());
         assertNull(entry.getEncNote());
 
+        // The pin is always written, so an entry without one isn't encrypted
+        entry.setEncPinned(null);
+        assertFalse(entry.isEncrypted());
+
         // Without a key nothing is encrypted, and nothing throws
         entry.encryptAll(null);
         assertNull(entry.getEncPassword());
         assertFalse(entry.isEncrypted());
+    }
+
+    @Test
+    public void thePinSurvivesEncryptingAndLoading() {
+        byte [] key = randomBytes(32);
+
+        PasswordEntry pinned = encryptedEntry(key, true);
+        PasswordEntry unpinned = encryptedEntry(key, false);
+        pinned.decryptListFields(key);
+        unpinned.decryptListFields(key);
+
+        // The list fields include the pin, which is a list field only
+        assertTrue(pinned.isPinned());
+        assertFalse(unpinned.isPinned());
+        assertTrue(pinned.listFieldsDecrypted());
+        assertTrue(pinned.canDecrypt(key));
+        assertTrue(pinned.decryptedCopy(key).isPinned());
+        assertFalse(unpinned.decryptedCopy(key).isPinned());
+        assertTrue(pinned.decryptedCopy(key).isDecrypted());
+    }
+
+    @Test
+    public void thePinIsKeptWhenAnEntryIsEncryptedAgain() {
+        // As a master password change does: decrypt all, encrypt with another key
+        byte [] key = randomBytes(32);
+        byte [] newKey = randomBytes(32);
+        PasswordEntry entry = encryptedEntry(key, true).decryptedCopy(key);
+
+        entry.encryptAll(newKey);
+
+        PasswordEntry stored = new PasswordEntry();
+        stored.setEncPinned(entry.getEncPinned());
+        stored.decryptListFields(newKey);
+        assertTrue(stored.isPinned());
+    }
+
+    @Test
+    public void everyEntryStoresAPinOfTheSameLength() {
+        byte [] key = randomBytes(32);
+        PasswordEntry pinned = encryptedEntry(key, true);
+        // A new entry has no pin set
+        PasswordEntry added = new PasswordEntry();
+        added.setDecSystem("Mail");
+        added.encryptAll(key);
+
+        // Not null, and not by length: a copy of the database can't tell
+        // which entries are pinned
+        assertTrue(added.isEncrypted());
+        assertEquals(pinned.getEncPinned().length(), added.getEncPinned().length());
+        PasswordEntry stored = new PasswordEntry();
+        stored.setEncPinned(added.getEncPinned());
+        stored.decryptListFields(key);
+        assertEquals("0", stored.getDecPinned());
+        assertFalse(stored.isPinned());
+    }
+
+    @Test
+    public void encryptPinnedGivesTheValueOfAWrittenPin() {
+        byte [] key = randomBytes(32);
+
+        String pinned = PasswordEntry.encryptPinned(key, true);
+        String unpinned = PasswordEntry.encryptPinned(key, false);
+
+        assertEquals(pinned.length(), unpinned.length());
+        PasswordEntry entry = new PasswordEntry();
+        entry.setEncPinned(pinned);
+        entry.decryptListFields(key);
+        assertTrue(entry.isPinned());
+        entry.setEncPinned(unpinned);
+        entry.decryptListFields(key);
+        assertFalse(entry.isPinned());
+        // Without a key nothing is encrypted, and nothing throws
+        assertNull(PasswordEntry.encryptPinned(null, true));
+    }
+
+    @Test
+    public void encryptPinnedGivesEachValueItsOwnIv() throws Exception {
+        byte [] key = randomBytes(32);
+
+        // As for the entries without a pin, which a login fills one by one
+        byte [] first = Base64.decode(PasswordEntry.encryptPinned(key, false));
+        byte [] second = Base64.decode(PasswordEntry.encryptPinned(key, false));
+
+        // Equal values would show which entries have the same pin
+        assertFalse(Arrays.equals(Arrays.copyOf(first, 16), Arrays.copyOf(second, 16)));
+        assertFalse(Arrays.equals(first, second));
+        assertEquals(first.length, second.length);
+    }
+
+    @Test
+    public void aDamagedPinIsNotPinnedAndDamagesTheEntry() throws Exception {
+        byte [] key = randomBytes(32);
+        PasswordEntry entry = encryptedEntry(key, true);
+        entry.setEncPinned(damage(entry.getEncPinned()));
+
+        entry.decryptListFields(key);
+
+        assertFalse(entry.isPinned());
+        assertNull(entry.getDecPinned());
+        // The other list fields are still there
+        assertEquals("Mail", entry.getDecSystem());
+        assertFalse(entry.listFieldsDecrypted());
+        assertFalse(entry.canDecrypt(key));
+        assertFalse(entry.decryptedCopy(key).isDecrypted());
+    }
+
+    @Test
+    public void aPinWithAnotherValueIsNotPinned() {
+        byte [] key = randomBytes(32);
+        PasswordEntry entry = new PasswordEntry();
+        entry.setDecPinned("yes");
+        entry.setDecSystem("Mail");
+        entry.encryptAll(key);
+
+        // Only "1" pins: setPinned() writes "1" and "0"
+        assertFalse(entry.isPinned());
+        entry.setPinned(true);
+        assertEquals("1", entry.getDecPinned());
+        entry.setPinned(false);
+        assertEquals("0", entry.getDecPinned());
     }
 
     private static PasswordEntry listEntry(long id, String system, String username) {
@@ -338,6 +472,65 @@ public class PasswordEntryTest {
                      "Bank/null/3 Bank/null/8 bank/alice/5 " +
                      "Mail/null/4 Mail/Alice/7 mail/bob/1",
                      describe(entries));
+    }
+
+    private static PasswordEntry pinnedListEntry(long id, String system, String username) {
+        PasswordEntry entry = listEntry(id, system, username);
+        entry.setPinned(true);
+        return entry;
+    }
+
+    @Test
+    public void pinnedEntriesComeFirstInTheUsualOrder() {
+        PasswordEntry [] entries = {
+            listEntry(1, "Bank", "alice"),
+            pinnedListEntry(2, "Mail", "bob"),
+            listEntry(3, "Alpha", null),
+            pinnedListEntry(4, "Forum", null),
+            listEntry(5, "Zed", null),
+            pinnedListEntry(6, "mail", "alice"),
+        };
+
+        Arrays.sort(entries, PasswordEntry.LIST_ORDER);
+
+        // The pinned entries, ordered by system and username among
+        // themselves, then the others
+        assertEquals("Forum/null/4 mail/alice/6 Mail/bob/2 " +
+                     "Alpha/null/3 Bank/alice/1 Zed/null/5",
+                     describe(entries));
+    }
+
+    @Test
+    public void aPinnedEntryWhoseSystemDidntDecryptIsFirstOfThePinnedOnes() {
+        PasswordEntry [] entries = {
+            listEntry(1, null, "alice"),
+            pinnedListEntry(2, "Mail", null),
+            listEntry(3, "Bank", null),
+            pinnedListEntry(4, null, null),
+        };
+
+        Arrays.sort(entries, PasswordEntry.LIST_ORDER);
+
+        // A damaged entry is first in its group, which the pin decides
+        assertEquals("null/null/4 Mail/null/2 null/alice/1 Bank/null/3",
+                     describe(entries));
+    }
+
+    @Test
+    public void orderWithPinsIsConsistentForEveryPair() {
+        PasswordEntry [] entries = {
+            pinnedListEntry(1, "Mail", "a"), listEntry(2, "Mail", "a"),
+            pinnedListEntry(3, null, null), listEntry(4, null, null),
+            pinnedListEntry(5, "bank", ""), listEntry(6, "Bank", ""),
+        };
+
+        for (PasswordEntry a : entries) {
+            for (PasswordEntry b : entries) {
+                assertEquals(a.getId() + " " + b.getId(),
+                             Integer.signum(PasswordEntry.LIST_ORDER.compare(a, b)),
+                             -Integer.signum(PasswordEntry.LIST_ORDER.compare(b, a)));
+            }
+        }
     }
 
     @Test

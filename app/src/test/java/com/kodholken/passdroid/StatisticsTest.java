@@ -41,8 +41,15 @@ public class StatisticsTest {
         stored.setEncNote(values.getEncNote());
         stored.setEncUrl(values.getEncUrl());
         stored.setEncDate(values.getEncDate());
+        stored.setEncPinned(values.getEncPinned());
         stored.decryptListFields(KEY);
         return stored;
+    }
+
+    private static PasswordEntry pinnedEntry() {
+        PasswordEntry values = values(null, null, null);
+        values.setPinned(true);
+        return stored(values);
     }
 
     private static PasswordEntry entry(String email, String username,
@@ -60,6 +67,7 @@ public class StatisticsTest {
         values.setDecNote("Recovery codes");
         values.setDecUrl("https://example.com");
         values.setDecDate("2026-10-25T14:30");
+        values.setPinned(true);
         return stored(values);
     }
 
@@ -89,6 +97,7 @@ public class StatisticsTest {
         assertEquals(0, statistics.withNote);
         assertEquals(0, statistics.withUrl);
         assertEquals(0, statistics.withDate);
+        assertEquals(0, statistics.pinned);
     }
 
     @Test
@@ -114,6 +123,30 @@ public class StatisticsTest {
         assertEquals(1, statistics.withNote);
         assertEquals(1, statistics.withUrl);
         assertEquals(1, statistics.withDate);
+        assertEquals(1, statistics.pinned);
+    }
+
+    @Test
+    public void countsThePinnedEntries() {
+        PasswordEntry unpinned = entry(null, null, null);
+        // An entry from before the pin existed has none
+        PasswordEntry old = entry(null, null, null);
+        old.setEncPinned(null);
+        old.decryptListFields(KEY);
+
+        Statistics statistics = count(pinnedEntry(), unpinned, pinnedEntry(), old);
+
+        assertEquals(4, statistics.entries);
+        assertEquals(2, statistics.pinned);
+    }
+
+    @Test
+    public void aDamagedPinDoesntCount() throws Exception {
+        PasswordEntry entry = pinnedEntry();
+        entry.setEncPinned(damage(entry.getEncPinned()));
+        entry.decryptListFields(KEY);
+
+        assertEquals(0, count(entry).pinned);
     }
 
     @Test

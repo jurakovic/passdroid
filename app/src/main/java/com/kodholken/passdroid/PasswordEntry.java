@@ -36,8 +36,9 @@ public class PasswordEntry {
     private static final String CBC = "AES/CBC/PKCS5Padding";
 
     /**
-     * The order of the list of entries: those whose system didn't decrypt
-     * first, so they are seen, then by system and by username, ignoring
+     * The order of the list of entries: the pinned entries first, then the
+     * others. In each group those whose system didn't decrypt come first, so
+     * they are seen, then the entries by system and by username, ignoring
      * case, with no username as an empty one. The exact system and username,
      * then the id, break ties, so the order is total.
      *
@@ -50,6 +51,10 @@ public class PasswordEntry {
     public static final Comparator<PasswordEntry> LIST_ORDER = new Comparator<PasswordEntry>() {
         @Override
         public int compare(PasswordEntry a, PasswordEntry b) {
+            if (a.isPinned() != b.isPinned()) {
+                return a.isPinned() ? -1 : 1;
+            }
+
             String systemA = a.getDecSystem();
             String systemB = b.getDecSystem();
             if (systemA == null || systemB == null) {
@@ -90,6 +95,7 @@ public class PasswordEntry {
     private String encEmail;
     private String encTotp;
     private String encDate;
+    private String encPinned;
 
     private String decSystem;
     private String decUsername;
@@ -99,6 +105,7 @@ public class PasswordEntry {
     private String decEmail;
     private String decTotp;   // 2FA secret, see Totp
     private String decDate;   // See DateField
+    private String decPinned; // "1" if the entry is pinned to the top of the lists
 
     public void decryptAll(byte [] key) {
         decSystem   = decrypt(key, encSystem);
@@ -120,17 +127,20 @@ public class PasswordEntry {
         decEmail = encEmail != null ? decrypt(key, encEmail) : null;
         decTotp  = encTotp  != null ? decrypt(key, encTotp)  : null;
         decDate  = encDate  != null ? decrypt(key, encDate)  : null;
+        decPinned = encPinned != null ? decrypt(key, encPinned) : null;
     }
 
     /**
-     * Decrypt only the fields that the list of entries shows and searches:
-     * the system, the username and the email. The others are decrypted when
-     * they are needed, with decryptPassword() etc., and are not kept.
+     * Decrypt only the fields that the list of entries shows, searches and
+     * orders by: the system, the username, the email and the pin. The
+     * others are decrypted when they are needed, with decryptPassword() etc.,
+     * and are not kept.
      */
     public void decryptListFields(byte [] key) {
         decSystem   = decrypt(key, encSystem);
         decUsername = decrypt(key, encUsername);
         decEmail    = encEmail != null ? decrypt(key, encEmail) : null;
+        decPinned   = encPinned != null ? decrypt(key, encPinned) : null;
     }
 
     public String decryptPassword(byte [] key) {
@@ -168,6 +178,7 @@ public class PasswordEntry {
         copy.encEmail    = encEmail;
         copy.encTotp     = encTotp;
         copy.encDate     = encDate;
+        copy.encPinned   = encPinned;
         copy.decryptAll(key);
         return copy;
     }
@@ -192,6 +203,20 @@ public class PasswordEntry {
         encEmail = decEmail != null ? encrypt(key, decEmail) : null;
         encTotp  = decTotp  != null ? encrypt(key, decTotp)  : null;
         encDate  = decDate  != null ? encrypt(key, decDate)  : null;
+
+        // Always written, and of the same length either way, so a copy of
+        // the database can't tell pinned from unpinned entries by null or
+        // by length
+        encPinned = encrypt(key, isPinned() ? "1" : "0");
+    }
+
+    /**
+     * @param pinned whether the entry is pinned to the top of the lists.
+     * @return the encrypted value of the pin, to write to the column alone,
+     *         or null if it can't be encrypted, e.g. without a key.
+     */
+    public static String encryptPinned(byte [] key, boolean pinned) {
+        return encrypt(key, pinned ? "1" : "0");
     }
 
     /*
@@ -231,7 +256,7 @@ public class PasswordEntry {
      * @return the encrypted value, or null if it can't be encrypted, e.g.
      *         without a key.
      */
-    private String encrypt(byte [] key, String clear) {
+    private static String encrypt(byte [] key, String clear) {
         byte [] encrypted;
         byte [] complete;
 
@@ -307,7 +332,7 @@ public class PasswordEntry {
     public boolean canDecrypt(byte [] key) {
         String [] fields = {
             encSystem, encUsername, encPassword, encNote, encUrl, encEmail,
-            encTotp, encDate
+            encTotp, encDate, encPinned
         };
         for (String encrypted : fields) {
             if (encrypted == null) {
@@ -416,7 +441,8 @@ public class PasswordEntry {
                isDecrypted(encUrl, decUrl) &&
                isDecrypted(encEmail, decEmail) &&
                isDecrypted(encTotp, decTotp) &&
-               isDecrypted(encDate, decDate);
+               isDecrypted(encDate, decDate) &&
+               isDecrypted(encPinned, decPinned);
     }
 
     /**
@@ -426,7 +452,8 @@ public class PasswordEntry {
     public boolean listFieldsDecrypted() {
         return isDecrypted(encSystem, decSystem) &&
                isDecrypted(encUsername, decUsername) &&
-               isDecrypted(encEmail, decEmail);
+               isDecrypted(encEmail, decEmail) &&
+               isDecrypted(encPinned, decPinned);
     }
 
     private static boolean isDecrypted(String encrypted, String decrypted) {
@@ -434,8 +461,8 @@ public class PasswordEntry {
     }
 
     /**
-     * @return after encryptAll(), false if a field with a value wasn't
-     *         encrypted, so the entry must not be stored.
+     * @return after encryptAll(), false if a field with a value, or the pin,
+     *         wasn't encrypted, so the entry must not be stored.
      */
     public boolean isEncrypted() {
         return isEncrypted(decSystem, encSystem) &&
@@ -445,7 +472,8 @@ public class PasswordEntry {
                isEncrypted(decUrl, encUrl) &&
                isEncrypted(decEmail, encEmail) &&
                isEncrypted(decTotp, encTotp) &&
-               isEncrypted(decDate, encDate);
+               isEncrypted(decDate, encDate) &&
+               encPinned != null;
     }
 
     private static boolean isEncrypted(String decrypted, String encrypted) {
@@ -598,5 +626,28 @@ public class PasswordEntry {
     }
     public void setDecDate(String decDate) {
         this.decDate = decDate;
+    }
+    public String getEncPinned() {
+        return encPinned;
+    }
+    public void setEncPinned(String encPinned) {
+        this.encPinned = encPinned;
+    }
+    public String getDecPinned() {
+        return decPinned;
+    }
+    public void setDecPinned(String decPinned) {
+        this.decPinned = decPinned;
+    }
+
+    /**
+     * @return whether the entry is pinned to the top of the lists. An entry
+     *         that has no pin, or whose pin wasn't decrypted, isn't.
+     */
+    public boolean isPinned() {
+        return "1".equals(decPinned);
+    }
+    public void setPinned(boolean pinned) {
+        decPinned = pinned ? "1" : "0";
     }
 }

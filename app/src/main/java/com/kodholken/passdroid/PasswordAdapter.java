@@ -28,6 +28,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 public class PasswordAdapter extends BaseAdapter {
@@ -112,6 +113,7 @@ public class PasswordAdapter extends BaseAdapter {
             holder.system = (TextView) convertView.findViewById(R.id.system);
             holder.username = (TextView) convertView.findViewById(R.id.username);
             holder.separator = (TextView) convertView.findViewById(R.id.separator);
+            holder.pin = (ImageView) convertView.findViewById(R.id.pin);
 
             // Use non-bold font when we don't display the username
             if (!showUsername) {
@@ -130,6 +132,7 @@ public class PasswordAdapter extends BaseAdapter {
 
         // Bind the data efficiently with the holder.
         holder.system.setText(Utils.systemName(context, hits[position]));
+        holder.pin.setVisibility(hits[position].isPinned() ? View.VISIBLE : View.GONE);
 
         // The email is shown for entries without a username
         String username = hits[position].getDecUsername();
@@ -153,6 +156,7 @@ public class PasswordAdapter extends BaseAdapter {
         TextView system;
         TextView username;
         TextView separator;
+        ImageView pin;
     }
 
 }

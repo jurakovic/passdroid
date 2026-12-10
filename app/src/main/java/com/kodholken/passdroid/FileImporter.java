@@ -288,6 +288,7 @@ public class FileImporter {
      *   2  Passdroid 1.7 to 2.3
      *   3  Passdroid++: CDATA values, the email, 2FA secret and date fields
      *      and the settings. Its first builds were numbered 2.4.
+     *   4  Passdroid++: the pinned field
      *
      * @throws FileImporterException if the version is invalid.
      */
@@ -374,6 +375,7 @@ public class FileImporter {
             String email = "";
             String totp = "";
             String date = "";
+            boolean pinned = false;
 
             NodeList nodes = system.getChildNodes();
 
@@ -395,6 +397,8 @@ public class FileImporter {
                     totp = node.getTextContent();
                 } else if (node.getNodeName().equals("date")) {
                     date = node.getTextContent();
+                } else if (node.getNodeName().equals("pinned")) {
+                    pinned = node.getTextContent().equals("true");
                 }
             }
 
@@ -407,6 +411,7 @@ public class FileImporter {
             entry.setDecEmail(email);
             entry.setDecTotp(totp);
             entry.setDecDate(date);
+            entry.setPinned(pinned);
 
             return entry;
         }
