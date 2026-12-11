@@ -95,7 +95,8 @@ public final class FieldClassifier {
         Field login = null;
         // A field that says it takes the login
         for (Field field : fields) {
-            if (field != password && !isPasswordLike(field) && isLogin(field)) {
+            if (field != password && !isPasswordLike(field) &&
+                !isSearch(field) && isLogin(field)) {
                 login = field;
                 break;
             }

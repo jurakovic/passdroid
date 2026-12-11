@@ -206,6 +206,12 @@ public class FieldClassifierTest {
         assertNull(classify(nativeField("s", TEXT, "search_src_text", "Search mail")));
         assertNull(classify(webField("s", "search", null, "user", "example.com")));
         assertNull(classify(nativeField("n", TEXT, "note", "Note")));
+
+        // Also one whose type, hint or autocomplete says it takes an email
+        assertNull(classify(nativeField("s", TEXT_EMAIL, "search_src_text",
+                                        "Search by email")));
+        assertNull(classify(nativeField("s", TEXT, "search", null, "emailAddress")));
+        assertNull(classify(webField("s", "search", "email", null, "example.com")));
     }
 
     @Test
