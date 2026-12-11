@@ -210,7 +210,10 @@ updates it, after `Vaults.checkCurrent()`.
   `MainActivity` does, empties the password field, shows the fingerprint
   button if that vault has fingerprint unlock, and then opens its prompt. A
   fingerprint prompt opened for one vault doesn't log in once another has
-  been chosen; its key is wiped.
+  been chosen; its key is wiped. Nor does a password login whose key is
+  still being derived when another vault is chosen, e.g. on the login
+  screen that autofill opens in another app, or when the user logs in
+  there; its keys are wiped too.
 - **Adding**: "Add vault…" starts `InitializeActivity` with
   `EXTRA_ADD_VAULT`. It asks for a name above the password fields: trimmed
   (`Vaults.cleanName()`), required, at most 50 characters, and not the name

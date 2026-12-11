@@ -449,6 +449,8 @@ public class LoginActivity extends Activity {
         // Not left in the field, which stays below the password list for
         // the whole session
         passwordView.setText("");
+        // The key is of this vault, and is checked against its record
+        final String vault = Vaults.getCurrentId(this);
         final String record = new SystemData(this).getKey();
         final MasterKey [] keys = new MasterKey[2];
 
@@ -468,6 +470,20 @@ public class LoginActivity extends Activity {
             @Override
             public void run() {
                 loggingIn = false;
+                // Another vault was chosen meanwhile, e.g. on the login
+                // screen that autofill opens in another app, so the key is
+                // not the current vault's, or the user logged in there and
+                // the session has a key
+                if (Session.getInstance().isLoggedIn() ||
+                    !vault.equals(Vaults.getCurrentId(LoginActivity.this))) {
+                    for (MasterKey key : keys) {
+                        if (key != null) {
+                            Arrays.fill(key.getKey(), (byte) 0);
+                        }
+                    }
+                    return;
+                }
+
                 loginDone(keys[0] != null ? keys[0].getKey() : null, keys[1],
                           MasterKey.isTooShort(password));
             }
