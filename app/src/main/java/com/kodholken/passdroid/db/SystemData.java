@@ -85,10 +85,6 @@ public class SystemData extends SQLiteOpenHelper {
         return result;
     }
 
-    public boolean hasKey() {
-        return hasAttribute("key");
-    }
-
     public boolean hasDataVersion() {
         return hasAttribute(DATA_VERSION);
     }
