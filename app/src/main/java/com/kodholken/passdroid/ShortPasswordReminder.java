@@ -10,8 +10,8 @@ import android.content.Context;
 import android.database.SQLException;
 
 /**
- * Whether the list reminds of a short master password after a login, which
- * "Don't remind me" in the reminder turns off.
+ * Whether the list reminds of a short master password after a login that
+ * opens it, which "Don't remind me" in the reminder turns off.
  *
  * The setting is stored for every vault, short master password or not,
  * encrypted with the vault key, and stored again with a fresh nonce after
@@ -35,7 +35,8 @@ public final class ShortPasswordReminder {
 
     /**
      * Read the setting and store it again with a fresh nonce. Called once
-     * after every login, so that every vault has it.
+     * after every login, so that every vault has it: by the list, or by the
+     * login screen after a login for autofill, which opens no list.
      *
      * @return true if the list should remind: also if there is no setting
      *         yet, or it doesn't decrypt.

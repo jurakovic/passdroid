@@ -365,8 +365,11 @@ public class LoginActivity extends Activity {
 
         // Asked for a result, e.g. by autofill: the offer of a draft waits
         // until the list is opened, and the reminder about a short master
-        // password until a login opens it
+        // password until a login opens it. The reminder setting is stored
+        // again here, as the list does after the other logins, so that every
+        // login stores it.
         if (forResult) {
+            ShortPasswordReminder.renew(this, Session.getInstance().getKey());
             finishLoggedIn();
             return;
         }

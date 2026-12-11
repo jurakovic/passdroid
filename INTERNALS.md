@@ -325,8 +325,10 @@ comparing the verifier in constant time (`MessageDigest.isEqual`).
   vault key in AES-256-GCM with a random nonce and the attribute name as
   associated data, 40 characters in Base64 either way. The list reads it
   and stores it again with a fresh nonce once after every login
-  (`renew()`), so a vault has it from its first login on, short master
-  password or not; it is on while it is missing or doesn't decrypt.
+  (`renew()`), or the login screen does after a login for autofill, which
+  opens no list (see [Autofill](#autofill)). So a vault has it from its
+  first login on, short master password or not; it is on while it is
+  missing or doesn't decrypt.
   `DbMigration.changeKey()` stores it turned on, with the new key. On the
   setup and change screens `PasswordLengthHint` shows the minimum below
   the field and counts the missing characters while typing. There is no
@@ -766,9 +768,11 @@ passwords in the system process.
   fill in, and the `PendingIntent` is immutable like the app's others; the
   result comes back through the result of the activity that asked, which
   needs no fill-in.
-- No response has a `SaveInfo`, so the service never saves or writes
-  anything on another app's request, and `onSaveRequest()`, which isn't
-  called, fails.
+- No response has a `SaveInfo`, so the service never saves a login, and
+  `onSaveRequest()`, which isn't called, fails. No request from another app
+  makes Passdroid++ write. Only the user's own login for a fill writes, as
+  every login does: it stores the reminder setting about a short master
+  password again, see [The screens](#the-screens).
 
 ### Who asks
 
@@ -822,7 +826,10 @@ passwords in the system process.
   Back finishes with `RESULT_CANCELED`, without `setExitMain()`, and a login
   screen that finds the user logged in (`onCreate()`, `onResume()`) finishes
   with `RESULT_OK`. The offer of a draft waits until the list is opened, and
-  the reminder about a short master password until a login opens it.
+  the reminder about a short master password until a login opens it; the
+  login screen stores the reminder setting again itself
+  (`ShortPasswordReminder.renew()`), as the list does after the other
+  logins.
 - **`AutofillPickerActivity`** (`autofill_picker.xml`, titled "Fill with
   Passdroid++") is a screen of the session like the others, a
   `TimeoutListActivity`: `FLAG_SECURE`, the timeout receiver and the resume
@@ -1493,7 +1500,9 @@ autofill service.
 - The picker is a screen of the session, with `FLAG_SECURE`, and logs out
   like the others: with the default settings the key is gone 5 seconds after
   a fill.
-- It never saves a login, so no app can make Passdroid++ write.
+- It never saves a login, and no request from another app makes
+  Passdroid++ write. Only the user's own login for a fill writes, as every
+  login does, e.g. the reminder setting about a short master password.
 - The service is only exported to the system (`BIND_AUTOFILL_SERVICE`), and
   its screens not at all.
 
@@ -1712,8 +1721,9 @@ Trade-offs that were made on purpose:
 - **The autofill picker asks** before it fills an entry into an app, or into
   a site its URL doesn't match. Field detection is heuristic, and the header
   and the confirmation keep a wrong fill visible.
-- **Autofill never saves** a new login, so no app can make Passdroid++
-  write.
+- **Autofill never saves** a new login, so no request from another app
+  makes Passdroid++ write; only the user's own login for a fill writes, as
+  every login does.
 - **Web domains only from trusted browsers**, checked by their signing
   certificates, **and no Digital Asset Links**, which would need internet
   access. A web domain from any other app can be claimed, and a WebView's
@@ -1962,7 +1972,8 @@ release:
   `adb shell run-as com.jurakovic.passdroid.debug sqlite3 databases/password.db`,
   `SELECT value FROM system WHERE attribute = 'short_password_reminder';`
   gives 40 characters after each login, different each time, also for a
-  vault with a long master password.
+  vault with a long master password and after a login to fill a login into
+  another app.
 - Set Font to Monospace, then to Default. On the change password screen, a
   password shown with the eye button is in Roboto Mono, then in the default
   font, and so is the hint of the master password dialog before an
