@@ -752,7 +752,8 @@ passwords in the system process.
     Google's, asks for the login first. A lone search box matches nothing.
   - An email field, one whose hint, `autocomplete` or type says so, or with
     `mail` in its id entry or hint, gets the entry's email, else its
-    username; any other login field the username, else the email.
+    username; any other login field the username, else the email
+    (`loginValue()`).
   - The web domain is the password field's, else the login field's. Fields
     on two different sites, e.g. a password in a frame of another site, fill
     only the password.
@@ -857,8 +858,8 @@ passwords in the system process.
     evil.example? Its URL doesn't match this site." in a trusted browser,
     with Fill and Cancel.
   - **The result** is a `Dataset` with the `autofill_item` presentation and
-    `AutofillValue.forText()` of the login (see the classifier) and of
-    `decryptPassword()`, for the fields the form has, in
+    `AutofillValue.forText()` of the login (`FieldClassifier.loginValue()`)
+    and of `decryptPassword()`, for the fields the form has, in
     `AutofillManager.EXTRA_AUTHENTICATION_RESULT`. The screen finishes and
     the system fills the fields. A password that doesn't decrypt (a damaged
     entry) gives a message, as does an entry with neither a username nor an
@@ -1810,7 +1811,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `VersionTest` | Equal versions have equal hash codes |
 | `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels |
 | `StringResourcesTest` | No line in `res/values*` ends with a backslash, see [Adding a string](#adding-a-string) |
-| `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields and the value they get; a password page alone and a login page alone; a new password skipped; the text field before a password field; ids and hints like a login; a search box alone and no fields give none; the web domain of the fields, and fields on two sites |
+| `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the text field before a password field; ids and hints like a login; a search box alone and no fields give none; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
 

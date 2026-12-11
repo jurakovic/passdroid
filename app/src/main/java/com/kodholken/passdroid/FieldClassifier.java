@@ -78,6 +78,22 @@ public final class FieldClassifier {
     }
 
     /**
+     * @return the value of the login field: for an email field (see
+     *         LoginFields.email) the entry's email, else its username; for
+     *         any other its username, else its email. null if it has
+     *         neither, or both are empty.
+     */
+    public static String loginValue(boolean email, String username,
+                                    String emailAddress) {
+        String first = email ? emailAddress : username;
+        String second = email ? username : emailAddress;
+        if (first != null && !first.isEmpty()) {
+            return first;
+        }
+        return second != null && !second.isEmpty() ? second : null;
+    }
+
+    /**
      * @return the login fields, or null if the form has none, e.g. a lone
      *         search box.
      */

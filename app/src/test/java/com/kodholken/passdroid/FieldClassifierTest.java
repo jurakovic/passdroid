@@ -113,6 +113,29 @@ public class FieldClassifierTest {
     }
 
     @Test
+    public void theValueOfTheLoginField() {
+        // An email field takes the email, else the username
+        assertEquals("alice@example.com",
+                     FieldClassifier.loginValue(true, "alice", "alice@example.com"));
+        assertEquals("alice", FieldClassifier.loginValue(true, "alice", null));
+        assertEquals("alice", FieldClassifier.loginValue(true, "alice", ""));
+
+        // Any other the username, else the email
+        assertEquals("alice",
+                     FieldClassifier.loginValue(false, "alice", "alice@example.com"));
+        assertEquals("alice@example.com",
+                     FieldClassifier.loginValue(false, null, "alice@example.com"));
+        assertEquals("alice@example.com",
+                     FieldClassifier.loginValue(false, "", "alice@example.com"));
+
+        // Neither
+        assertNull(FieldClassifier.loginValue(true, null, null));
+        assertNull(FieldClassifier.loginValue(true, "", ""));
+        assertNull(FieldClassifier.loginValue(false, null, null));
+        assertNull(FieldClassifier.loginValue(false, "", ""));
+    }
+
+    @Test
     public void aUsernameFieldIsNoEmailField() {
         LoginFields login = classify(
                 nativeField("u", TEXT, "email_or_username", null, "username"),

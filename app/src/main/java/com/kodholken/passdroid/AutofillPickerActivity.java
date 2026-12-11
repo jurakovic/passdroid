@@ -266,7 +266,9 @@ public class AutofillPickerActivity extends TimeoutListActivity {
             }
         }
 
-        String login = loginId != null ? getLogin(entry) : null;
+        String login = loginId != null ?
+                FieldClassifier.loginValue(email, entry.getDecUsername(),
+                                           entry.getDecEmail()) : null;
         if (login == null && password == null) {
             Utils.alertDialog(this, getString(R.string.failure),
                               getString(R.string.autofill_no_login));
@@ -286,20 +288,6 @@ public class AutofillPickerActivity extends TimeoutListActivity {
         result.putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset.build());
         setResult(RESULT_OK, result);
         finish();
-    }
-
-    /**
-     * @return the value of the login field: for an email field the entry's
-     *         email, else its username; for any other its username, else
-     *         its email. null if it has neither.
-     */
-    private String getLogin(PasswordEntry entry) {
-        String first = email ? entry.getDecEmail() : entry.getDecUsername();
-        String second = email ? entry.getDecUsername() : entry.getDecEmail();
-        if (first != null && !first.isEmpty()) {
-            return first;
-        }
-        return second != null && !second.isEmpty() ? second : null;
     }
 
     /**
