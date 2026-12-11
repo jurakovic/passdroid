@@ -169,7 +169,6 @@ implements PasswordModelListener {
 
         if (Session.getInstance().needReload()) {
             loadPasswords();
-            updateVaultName();
             Session.getInstance().setNeedReload(false);
             list.setSelection(listPosition);
         } else {
@@ -650,7 +649,8 @@ implements PasswordModelListener {
 
     /**
      * Show the name of the vault as the subtitle when there is more than
-     * one, also after it was renamed.
+     * one, also after it was renamed. Each reload of the list does, also
+     * one the model starts, e.g. after an export loaded the entries.
      */
     private void updateVaultName() {
         ActionBar actionBar = getActionBar();
@@ -688,6 +688,8 @@ implements PasswordModelListener {
             emptyListHelp.setVisibility(View.GONE);
             list.setVisibility(View.VISIBLE);
         }
+
+        updateVaultName();
     }
 
     @Override

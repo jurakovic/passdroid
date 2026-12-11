@@ -661,7 +661,8 @@ by design: the login and password of the entry the user picked, in a
   which is decrypted only on "Yes". The entry is taken from the adapter, not
   the model, so the right one is used while the list is filtered. With more
   than one vault, the action bar has the vault's name as its subtitle,
-  updated when the list reloads.
+  updated whenever the list reloads: in `onResume()` with `needReload`, and
+  when the model has loaded the entries again, e.g. for an export.
   After a login it shows, one after the other: the result of a restore on
   the welcome screen (see
   [Restoring on the welcome screen](#restoring-on-the-welcome-screen)); if
@@ -2233,7 +2234,9 @@ release:
   - With two vaults, the list has the vault's name as its subtitle, and
     with one vault none. Rename a vault in Settings → "Vault name": the
     summary, the subtitle and, after a logout, the login screen show the
-    new name. An empty name and the other vault's are refused.
+    new name. Rename it again, then export from Settings before going back
+    to the list: the subtitle shows the new name. An empty name and the
+    other vault's are refused.
   - Settings → "Delete this vault": Cancel, and "Export first", which opens
     the export screen, keep it. A wrong master password is refused and
     asked for again. The right one returns to the login screen with the
