@@ -209,11 +209,14 @@ updates it, after `Vaults.checkCurrent()`.
   makes it current, runs `verifyTable()` and `preLoginMigration()` for it as
   `MainActivity` does, empties the password field, shows the fingerprint
   button if that vault has fingerprint unlock, and then opens its prompt. A
-  fingerprint prompt opened for one vault doesn't log in once another has
-  been chosen; its key is wiped. Nor does a password login whose key is
-  still being derived when another vault is chosen, e.g. on the login
-  screen that autofill opens in another app, or when the user logs in
-  there; its keys are wiped too.
+  fingerprint prompt opened for one vault, or a password login whose key
+  is still being derived, doesn't log in once another vault has been
+  chosen or the user has logged in, e.g. on the login screen that autofill
+  opens in another app; its keys are wiped. The screen then finishes if
+  the user is logged in, as `onResume()` does, or else shows the vault now
+  chosen, which its next login opens, and its fingerprint button. In split
+  screen, from Android 10 on, both login screens stay resumed, so
+  `onResume()` doesn't run there to do it.
 - **Adding**: "Add vault…" starts `InitializeActivity` with
   `EXTRA_ADD_VAULT`. It asks for a name above the password fields: trimmed
   (`Vaults.cleanName()`), required, at most 50 characters, and not the name
@@ -976,12 +979,12 @@ passwords in the system process.
   not add one (see [Choosing and adding a vault](#choosing-and-adding-a-vault)).
   `loginDone()` then finishes with `RESULT_OK` instead of starting the list.
   Back finishes with `RESULT_CANCELED`, without `setExitMain()`, and a login
-  screen that finds the user logged in (`onCreate()`, `onResume()`) finishes
-  with `RESULT_OK`. The offer of a draft waits until the list is opened, and
-  the reminder about a short master password until a login opens it; the
-  login screen stores the reminder setting again itself
-  (`ShortPasswordReminder.renew()`), as the list does after the other
-  logins.
+  screen that finds the user logged in (`onCreate()`, `onResume()`, or when
+  a login of its own ends) finishes with `RESULT_OK`. The offer of a draft
+  waits until the list is opened, and the reminder about a short master
+  password until a login opens it; the login screen stores the reminder
+  setting again itself (`ShortPasswordReminder.renew()`), as the list does
+  after the other logins.
 - **`AutofillPickerActivity`** (`autofill_picker.xml`, titled "Fill with
   Passdroid++") is a screen of the session like the others, a
   `TimeoutListActivity`: `FLAG_SECURE`, the timeout receiver and the resume

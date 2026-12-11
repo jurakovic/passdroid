@@ -355,12 +355,16 @@ public class LoginActivity extends Activity {
         BiometricUnlock.unlock(this, new BiometricUnlock.Listener() {
             @Override
             public void onSuccess(byte [] key) {
-                if (!isFinishing() && !isDestroyed() &&
-                    !Session.getInstance().isLoggedIn() &&
-                    vault.equals(Vaults.getCurrentId(LoginActivity.this))) {
-                    biometricLogin(key);
-                } else {
+                if (isFinishing() || isDestroyed()) {
                     Arrays.fill(key, (byte) 0);
+                } else if (Session.getInstance().isLoggedIn() ||
+                           !vault.equals(Vaults.getCurrentId(LoginActivity.this))) {
+                    // The user logged in, or chose another vault, on another
+                    // login screen meanwhile
+                    Arrays.fill(key, (byte) 0);
+                    catchUp();
+                } else {
+                    biometricLogin(key);
                 }
             }
 
@@ -435,6 +439,25 @@ public class LoginActivity extends Activity {
     }
 
     /**
+     * Catch up with another login screen, e.g. the one autofill opens in
+     * another app, once a login here was given up because the user logged
+     * in there, or chose another vault there, meanwhile. In split screen,
+     * from Android 10 on, both screens stay resumed, so onResume() doesn't
+     * run here to do it. Logged in, this screen is done, as in onResume();
+     * otherwise it shows the vault now current, the one its next login
+     * opens.
+     */
+    private void catchUp() {
+        if (Session.getInstance().isLoggedIn()) {
+            finishLoggedIn();
+            return;
+        }
+
+        updateVaultButton(Vaults.checkCurrent(this));
+        updateFingerprintButton();
+    }
+
+    /**
      * Handler for when the user press the login button after entering the
      * master password. If the correct password is entered we flag the user as
      * logged in and return control to the MainActivity which will launch the
@@ -481,6 +504,7 @@ public class LoginActivity extends Activity {
                             Arrays.fill(key.getKey(), (byte) 0);
                         }
                     }
+                    catchUp();
                     return;
                 }
 
