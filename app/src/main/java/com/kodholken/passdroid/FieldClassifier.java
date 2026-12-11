@@ -109,19 +109,40 @@ public final class FieldClassifier {
         }
 
         Field login = null;
-        // A field that says it takes the login
-        for (Field field : fields) {
-            if (field != password && !isPasswordLike(field) &&
-                !isSearch(field) && isLogin(field)) {
-                login = field;
-                break;
-            }
-        }
-        // The last plain text field before the password
-        if (login == null && password != null) {
+        if (password != null) {
+            // The nearest field before the password that says it takes the
+            // login, so that e.g. the email field of a newsletter above the
+            // login form doesn't get it
             for (int i = passwordIndex - 1; i >= 0; i--) {
-                if (isPlainText(fields.get(i))) {
+                if (saysLogin(fields.get(i))) {
                     login = fields.get(i);
+                    break;
+                }
+            }
+            // The last plain text field before the password
+            if (login == null) {
+                for (int i = passwordIndex - 1; i >= 0; i--) {
+                    if (isPlainText(fields.get(i))) {
+                        login = fields.get(i);
+                        break;
+                    }
+                }
+            }
+            // The first field after the password that says it takes the
+            // login
+            if (login == null) {
+                for (int i = passwordIndex + 1; i < fields.size(); i++) {
+                    if (saysLogin(fields.get(i))) {
+                        login = fields.get(i);
+                        break;
+                    }
+                }
+            }
+        } else {
+            // The first field that says it takes the login
+            for (Field field : fields) {
+                if (saysLogin(field)) {
+                    login = field;
                     break;
                 }
             }
@@ -185,6 +206,14 @@ public final class FieldClassifier {
     private static boolean isNewPassword(Field field) {
         return hasHint(field, "newPassword") ||
                hasToken(field.htmlAutocomplete, "new-password");
+    }
+
+    /**
+     * A field that says it takes the login, see isLogin(), and is neither a
+     * password field nor a search box.
+     */
+    private static boolean saysLogin(Field field) {
+        return !isPasswordLike(field) && !isSearch(field) && isLogin(field);
     }
 
     /**

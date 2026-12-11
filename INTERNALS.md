@@ -740,14 +740,20 @@ passwords in the system process.
     new password, with the hint `newPassword` or
     `autocomplete=new-password`, so sign-up and change-password forms keep
     the current password out of the new one.
-  - **Login**: a field with the hint `username` or `emailAddress`, the
-    `autocomplete` token `username` or `email`, an email input type or HTML
-    `type=email`. Else, with a password field, the last plain text field
-    before it: on a web page an input of type text, email or tel, or without
-    a type, elsewhere a text field or one without an input type. Else a
-    field whose id entry (or else its HTML `id` or `name`) or hint contains
-    `user`, `login` or `mail`. Never a search box: HTML `type=search`, or
-    `search` in the id entry or the hint.
+  - **Login**: a field that says it takes the login, by the hint `username`
+    or `emailAddress`, the `autocomplete` token `username` or `email`, an
+    email input type or HTML `type=email`, or one that looks like it:
+    - With a password field, the nearest field before it that says so, so
+      that e.g. the email field of a newsletter above the login form doesn't
+      get the login. Else the last plain text field before the password: on
+      a web page an input of type text, email or tel, or without a type,
+      elsewhere a text field or one without an input type. Else the first
+      field after the password that says so.
+    - Without a password field, the first field that says so.
+    - Else a field whose id entry (or else its HTML `id` or `name`) or hint
+      contains `user`, `login` or `mail`.
+    - Never a search box: HTML `type=search`, or `search` in the id entry or
+      the hint.
   - Either field alone counts, since a login split over two pages, e.g.
     Google's, asks for the login first. A lone search box matches nothing.
   - An email field, one whose hint, `autocomplete` or type says so, or with
@@ -1811,7 +1817,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `VersionTest` | Equal versions have equal hash codes |
 | `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels |
 | `StringResourcesTest` | No line in `res/values*` ends with a backslash, see [Adding a string](#adding-a-string) |
-| `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the text field before a password field; ids and hints like a login; a search box alone and no fields give none; the web domain of the fields, and fields on two sites |
+| `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
 

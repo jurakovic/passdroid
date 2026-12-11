@@ -204,6 +204,63 @@ public class FieldClassifierTest {
     }
 
     @Test
+    public void theNearestLoginFieldBeforeThePassword() {
+        // Not the email field of a newsletter above the login form
+        LoginFields login = classify(
+                webField("news", "email", null, "newsletter", "example.com"),
+                webField("user", "text", "username", "login", "example.com"),
+                webField("pass", "password", null, "pw", "example.com"));
+        assertEquals("user", login.usernameId);
+        assertFalse(login.email);
+
+        login = classify(
+                webField("news", "email", "email", "newsletter", "example.com"),
+                webField("e", "email", null, "email", "example.com"),
+                webField("pass", "password", null, "pw", "example.com"));
+        assertEquals("e", login.usernameId);
+        assertTrue(login.email);
+
+        login = classify(
+                nativeField("news", TEXT_EMAIL, "newsletter_email", "Your email"),
+                nativeField("user", TEXT, "login_input", null, "username"),
+                nativeField("code", TEXT, "captcha", null),
+                nativeField("pass", TEXT_PASSWORD, null, null));
+        assertEquals("user", login.usernameId);
+        assertFalse(login.email);
+    }
+
+    @Test
+    public void aLoginFieldAfterThePassword() {
+        // The text field before the password comes first, e.g. with the email
+        // field of a newsletter below the login form
+        LoginFields login = classify(
+                webField("user", "text", null, "login_name", "example.com"),
+                webField("pass", "password", null, "pw", "example.com"),
+                webField("news", "email", null, "newsletter", "example.com"));
+        assertEquals("user", login.usernameId);
+        assertFalse(login.email);
+
+        // With no field before the password, the first one after it
+        login = classify(
+                nativeField("pass", TEXT_PASSWORD, null, null),
+                nativeField("user", TEXT, null, null, "username"),
+                nativeField("e", TEXT_EMAIL, null, null));
+        assertEquals("user", login.usernameId);
+        assertEquals("pass", login.passwordId);
+        assertFalse(login.email);
+    }
+
+    @Test
+    public void withoutAPasswordTheFirstLoginField() {
+        LoginFields login = classify(
+                webField("a", "email", null, null, "example.com"),
+                webField("b", "text", "username", null, "example.com"));
+        assertEquals("a", login.usernameId);
+        assertNull(login.passwordId);
+        assertTrue(login.email);
+    }
+
+    @Test
     public void anIdOrHintLikeALogin() {
         LoginFields login = classify(nativeField("u", TEXT, "user_name", null));
         assertEquals("u", login.usernameId);
