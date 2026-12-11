@@ -226,10 +226,18 @@ public class BiometricUnlock {
             system.removeAttribute(DB_ATTRIBUTE);
         }
 
+        deleteKey(Vaults.keystoreAlias(vault));
+    }
+
+    /**
+     * Delete a vault's Keystore key, see Vaults.keystoreAlias(), e.g. when
+     * the vault is deleted. Nothing happens if there is none.
+     */
+    public static void deleteKey(String alias) {
         try {
             KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
             keyStore.load(null);
-            keyStore.deleteEntry(Vaults.keystoreAlias(vault));
+            keyStore.deleteEntry(alias);
         } catch (Exception ex) {
             ex.printStackTrace();
         }

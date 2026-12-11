@@ -230,6 +230,30 @@ updates it, after `Vaults.checkCurrent()`.
   The dialog lists only the vaults, and with one vault the button is
   hidden.
 
+### Renaming and deleting a vault
+
+Settings has "Vault name" (`vault_name`) at the top, whose summary is the
+name of the vault the user is logged into, and "Delete this vault"
+(`delete_vault`) after "Import / Export". Neither is persisted.
+
+- **Renaming**: a dialog with the name (`vault_name_dialog.xml`), checked
+  as when a vault is added, and stored with `Vaults.rename()`. It sets
+  `needReload`, so the list shows the new name as its subtitle, which it
+  shows with more than one vault.
+- **Deleting**: a dialog names the vault, says that it can't be undone and
+  offers "Export first", which opens the export screen. Delete then asks for
+  the vault's master password, in the field of `password_dialog.xml`, with
+  `FLAG_SECURE` on its window, and checks it with `MasterKey.unlock()` in
+  `Utils.runWithProgress()`, as before an unencrypted export; a wrong one
+  asks again, and the fingerprint isn't offered. The right one logs out
+  (`Session.logout()`), deletes the vault with `Vaults.delete()`, its
+  database with `Context.deleteDatabase()`, which deletes its journal too,
+  and its Keystore key, and closes Settings. The list below finishes after
+  the logout, and the login screen shows the first of the other vaults,
+  which `delete()` made current. After the last vault the login screen
+  finishes too, so that `MainActivity` starts the setup of a new first
+  vault in `password.db`.
+
 ## Session and automatic logout
 
 `Session` is a process-wide singleton with the key, the login state, a
@@ -435,7 +459,7 @@ Every value in `data` except `id` is encrypted, see
 | `biometric_key` | The master key encrypted for fingerprint unlock, see [Fingerprint unlock](#fingerprint-unlock) |
 | `short_password_reminder` | Whether the list reminds of a short master password after a login that opens it (`ShortPasswordReminder`): `base64(nonce (12 bytes) \|\| AES-256-GCM(1 byte, 1 on or 0 off) \|\| tag (16 bytes))`, encrypted with the vault key, with the attribute name as associated data. Stored for every vault after each login, see [Master key](#master-key) |
 | `entry_draft` | The unsaved changes of the add or edit screen, if any, until the next login (`EntryDraft`): `v1\|<entry id, -1 for a new entry>\|<saved at, ms>\|`, then the eight fields the editors edit (system, username, password, note, URL, email, 2FA secret, date), encrypted like an entry's and separated by `\|`, each empty if it is `null`. The pin isn't one of them, since the editors keep it |
-| `vault_name` | The name of the vault (`Vaults.NAME_ATTRIBUTE`), in the clear. A vault without one, such as the `password.db` of the versions with one vault, shows as "Default" |
+| `vault_name` | The name of the vault (`Vaults.NAME_ATTRIBUTE`), in the clear, stored when the vault is added and when it is renamed in Settings. A vault without one, such as the `password.db` of the versions with one vault, shows as "Default" |
 
 Two `SQLiteOpenHelper` classes, `PasswordData` and `SystemData`, open the same
 database: the current vault's with the `(Context)` constructor, or the file
@@ -516,6 +540,9 @@ vault and don't know of the others. `db/Vaults`:
   id, and stores its name and master key record, see
   [Choosing and adding a vault](#choosing-and-adding-a-vault). The setup on
   the welcome screen, without a vault, sets up the default vault.
+- **Renaming and deleting**: `rename()` stores the name, and `delete()`
+  deletes the database and the vault's Keystore key, see
+  [Renaming and deleting a vault](#renaming-and-deleting-a-vault).
 
 ## Entry encryption
 
@@ -629,7 +656,9 @@ by design: the login and password of the entry the user picked, in a
   action views as `wrap_content`, so its root, `FullWidthLayout`, takes the
   whole width it is offered. A long press asks whether to copy the password,
   which is decrypted only on "Yes". The entry is taken from the adapter, not
-  the model, so the right one is used while the list is filtered.
+  the model, so the right one is used while the list is filtered. With more
+  than one vault, the action bar has the vault's name as its subtitle,
+  updated when the list reloads.
   After a login it shows, one after the other: the result of a restore on
   the welcome screen (see
   [Restoring on the welcome screen](#restoring-on-the-welcome-screen)); if
@@ -1375,6 +1404,7 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `autofill_service` | not persisted: whether Passdroid++ is Android's autofill service | `SettingsActivity`, see [Autofill](#autofill) | no |
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
 | `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, chosen on the login screen, see [Vaults](#vaults) | no |
+| `vault_name`, `delete_vault` | not persisted: the name is stored in the vault | `SettingsActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | no |
 
 `SettingsBackup.get()` collects the exported settings (after applying the
 defaults, so unchanged settings are included too). `SettingsBackup.apply()`
@@ -1406,9 +1436,9 @@ when it comes back.
   applies on top. The master password fields get the font alone
   (`applyToPasswordField()`): on the login, setup, change password and
   import password screens, and in the password dialog of an unencrypted
-  export and of a restore. It is set either way, Roboto Mono or the
-  default font, since Android gives a `textPassword` field a monospace
-  font of its own.
+  export, of a restore and of deleting a vault. It is set either way,
+  Roboto Mono or the default font, since Android gives a `textPassword`
+  field a monospace font of its own.
 
 ## Android platform details
 
@@ -1435,17 +1465,19 @@ Other settings:
   some devices moving to a new phone can still copy the encrypted database.
 - The text fields of the add and edit screen (`add.xml`), login, setup,
   password change and import password screens, the master password dialog
-  of an export and of a restore (`password_dialog.xml`) and the search
-  fields of the list and of the autofill picker (`autofill_picker.xml`) have
-  `imeOptions="flagNoPersonalizedLearning"`, and these layouts have
-  `importantForAutofill="noExcludeDescendants"`.
+  of an export, of a restore and of deleting a vault (`password_dialog.xml`),
+  the name field of the dialog that renames a vault (`vault_name_dialog.xml`)
+  and the search fields of the list and of the autofill picker
+  (`autofill_picker.xml`) have `imeOptions="flagNoPersonalizedLearning"`,
+  and these layouts have `importantForAutofill="noExcludeDescendants"`.
 - The password, 2FA secret, 2FA code and generated password views, and the
   master password fields of the setup and password change screens, have
   `accessibilityDataSensitive="yes"` (ignored before Android 14).
 - The fields that hold secrets have `saveEnabled="false"`: the master
   password fields of the login, setup, password change and import password
-  screens and of the master password dialog of an export or a restore, and
-  the password, 2FA secret and note of the add and edit screen. A field otherwise saves its
+  screens and of the master password dialog of an export, a restore or
+  deleting a vault, and the password, 2FA secret and note of the add and
+  edit screen. A field otherwise saves its
   text in the saved instance state of its activity, which Android hands to
   the system process when the activity stops. The screens keep the text
   across a rotation with `RetainedText` in
@@ -1494,8 +1526,9 @@ Out of scope, as for any app on Android:
 - malware with root or a kernel exploit, which can read the app's memory or
   record the master password as it is typed.
 
-One action is hardened beyond that all the same, since it takes everything
-out at once: an unencrypted export asks for the master password.
+Two actions are hardened beyond that all the same: an unencrypted export,
+since it takes everything out at once, and deleting a vault, since it can't
+be undone, ask for the master password.
 
 **Vault names are stored in the clear** and shown on the login screen, so
 anyone holding the phone, or a copy of the app's data, sees which vaults
@@ -1576,6 +1609,9 @@ passphrase is out of reach.
   while the user is logged out.
 - The names of the vaults are in the clear, see
   [Threat model](#threat-model).
+- Deleting a vault asks for its master password and deletes its database
+  and its Keystore key. It suggests an export first, since it can't be
+  undone.
 
 #### Exports and imports
 
@@ -1758,14 +1794,15 @@ autofill service.
   password change screens show it whole. The setup screen also holds the
   decrypted entries of a backup
   being restored. The 2FA QR code dialog, the master password dialogs of an
-  unencrypted export and of a restore, and the confirmation of the autofill
-  picker set it too, since a dialog has its own window.
+  unencrypted export, of a restore and of deleting a vault, and the
+  confirmation of the autofill picker set it too, since a dialog has its
+  own window.
 - On the entry, login, setup, password change, import password, search and
-  autofill picker screens, and in the master password dialogs of an
-  unencrypted export and of a restore, the
-  keyboard is asked not to learn from the text fields
-  (`flagNoPersonalizedLearning`), and these screens are excluded from
-  autofill.
+  autofill picker screens, in the master password dialogs of an
+  unencrypted export, of a restore and of deleting a vault, and in the
+  dialog that renames a vault, the keyboard is asked not to learn from the
+  text fields (`flagNoPersonalizedLearning`), and these screens are
+  excluded from autofill.
 - On Android 14 and later the password, 2FA secret, 2FA code and generated
   password views, and the master password fields of the setup and password
   change screens, are only visible to accessibility services that are
@@ -2190,6 +2227,17 @@ release:
   - Autofill while logged out: the login screen's button lists the vaults
     without "Add vault…", and is hidden with one vault. The picker lists
     the entries of the vault logged into.
+  - With two vaults, the list has the vault's name as its subtitle, and
+    with one vault none. Rename a vault in Settings → "Vault name": the
+    summary, the subtitle and, after a logout, the login screen show the
+    new name. An empty name and the other vault's are refused.
+  - Settings → "Delete this vault": Cancel, and "Export first", which opens
+    the export screen, keep it. A wrong master password is refused and
+    asked for again. The right one returns to the login screen with the
+    other vault, whose fingerprint unlock still works, and
+    `adb shell run-as com.jurakovic.passdroid.debug ls databases` no longer
+    shows the deleted vault's file. Deleting the last vault leads to the
+    welcome screen, whose setup creates `password.db` again.
 - Open the password generator in portrait and landscape and change the
   length and the characters: the rating and the bar follow.
 - On the add screen, "Generate password" fills in a password of the stored

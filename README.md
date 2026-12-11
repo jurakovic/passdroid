@@ -121,6 +121,13 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   Settings.
 - The settings are the app's, the same in every vault, so importing a
   backup into one vault applies the backup's settings to all of them.
+- **Rename** the vault you are logged into in Settings → "Vault name". With
+  more than one vault, the list of entries shows the vault's name at the
+  top.
+- **Delete** the vault you are logged into in Settings → "Delete this
+  vault". It asks for the vault's master password and can't be undone, so
+  export its entries first if you may need them. After the last vault,
+  Passdroid++ starts again with the welcome screen.
 - The names of the vaults show on the login screen, so anyone holding the
   phone sees which vaults there are.
 

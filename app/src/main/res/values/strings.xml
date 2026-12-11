@@ -42,6 +42,16 @@ so they cannot be read without it.
 <string name="vault_name_required">Enter a name for the vault.</string>
 <string name="vault_name_taken">There is already a vault with this name.</string>
 <string name="vault_create_failed">The vault could not be created.</string>
+<string name="vault_name_setting">Vault name</string>
+<string name="vault_rename_failed">The vault could not be renamed.</string>
+<string name="vault_delete_setting">Delete this vault</string>
+<string name="vault_delete_summary">Asks for its master password, and suggests an export first</string>
+<string name="vault_delete_question">Delete the vault \"%1$s\" and all its entries? This can\'t be undone. Export the entries first if you may need them.</string>
+<string name="vault_delete">Delete</string>
+<string name="vault_delete_export">Export first</string>
+<string name="vault_delete_password">Enter the master password of this vault to delete it.</string>
+<string name="vault_delete_password_wrong">The master password entered is incorrect. Enter the master password of this vault to delete it.</string>
+<string name="vault_delete_failed">The vault could not be deleted.</string>
 
 <!-- Biometric unlock -->
 <string name="biometric_setting_title">Unlock with fingerprint</string>

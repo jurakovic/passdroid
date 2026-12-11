@@ -186,8 +186,18 @@ public class LoginActivity extends Activity {
             FontSetting.applyToPasswordField(passwordView);
         }
 
-        // Also after a vault was added
-        updateVaultButton(Vaults.checkCurrent(this));
+        // Also after a vault was added or deleted
+        List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
+        if (vaults.isEmpty()) {
+            // The last vault was deleted: MainActivity, below, starts the
+            // setup
+            if (forResult) {
+                setResult(RESULT_CANCELED);
+            }
+            finish();
+            return;
+        }
+        updateVaultButton(vaults);
 
         // Show the fingerprint prompt automatically, unless the user just
         // logged out

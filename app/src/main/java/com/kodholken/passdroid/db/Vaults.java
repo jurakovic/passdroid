@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.kodholken.passdroid.BiometricUnlock;
 import com.kodholken.passdroid.Constants;
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.Utils;
@@ -287,6 +288,45 @@ public class Vaults {
             throw ex;
         }
         return id;
+    }
+
+    /**
+     * @return the name of a vault, or "Default" if it has none, see
+     *         Vault.getName().
+     */
+    public static String getName(Context context, String id) {
+        String name = new SystemData(context, fileName(id)).getAttribute(NAME_ATTRIBUTE);
+        return new Vault(id, name).getName(context);
+    }
+
+    /**
+     * Rename a vault.
+     *
+     * @throws SQLException if the database can't be written.
+     */
+    public static void rename(Context context, String id, String name) {
+        SystemData system = new SystemData(context, fileName(id));
+        if (system.hasAttribute(NAME_ATTRIBUTE)) {
+            system.updateAttribute(NAME_ATTRIBUTE, name);
+        } else {
+            system.setAttribute(NAME_ATTRIBUTE, name);
+        }
+    }
+
+    /**
+     * Delete a vault for good: its database and the Keystore key of its
+     * fingerprint unlock. If it was the current vault, another one becomes
+     * current, see checkCurrent(). Only while the user is logged out.
+     *
+     * @return false if the database could not be deleted.
+     */
+    public static boolean delete(Context context, String id) {
+        boolean deleted = context.deleteDatabase(fileName(id));
+        if (deleted) {
+            BiometricUnlock.deleteKey(keystoreAlias(id));
+        }
+        checkCurrent(context);
+        return deleted;
     }
 
     /**

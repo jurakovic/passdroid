@@ -2,6 +2,13 @@
 <PreferenceScreen
   xmlns:android="http://schemas.android.com/apk/res/android">
 
+<!-- Not persisted: the name of the vault the user is logged into, stored
+     in the vault, see Vaults. SettingsActivity sets the summary. -->
+<Preference
+  android:key="vault_name"
+  android:persistent="false"
+  android:title="@string/vault_name_setting"/>
+
 <!-- The intents of change_password and import_export are set in
      SettingsActivity, since an <intent> here would have to hardcode the
      application id. -->
@@ -29,6 +36,13 @@
   android:key="import_export"
   android:title="Import / Export"
   android:summary="Allows you to import and export the password database"/>
+
+<!-- Deletes the vault the user is logged into, see SettingsActivity -->
+<Preference
+  android:key="delete_vault"
+  android:persistent="false"
+  android:title="@string/vault_delete_setting"
+  android:summary="@string/vault_delete_summary"/>
 
 <CheckBoxPreference
   android:key="close_logout"
