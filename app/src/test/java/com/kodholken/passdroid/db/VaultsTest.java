@@ -2,6 +2,7 @@ package com.kodholken.passdroid.db;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -52,6 +53,17 @@ public class VaultsTest {
         assertNull(Vaults.idOf("vault-../" + ID + ".db"));
         assertNull(Vaults.idOf(""));
         assertNull(Vaults.idOf(null));
+    }
+
+    @Test
+    public void eachVaultHasAKeystoreKeyOfItsOwn() {
+        // The key of the versions with one vault, so that fingerprint
+        // unlock goes on working after an update
+        assertEquals("passdroid_biometric_unlock", Vaults.keystoreAlias(Vaults.DEFAULT_ID));
+
+        assertEquals("passdroid_biometric_unlock_" + ID, Vaults.keystoreAlias(ID));
+        assertNotEquals(Vaults.keystoreAlias(ID), Vaults.keystoreAlias("fedcba9876543210"));
+        assertNotEquals(Vaults.keystoreAlias(ID), Vaults.keystoreAlias(Vaults.DEFAULT_ID));
     }
 
     @Test

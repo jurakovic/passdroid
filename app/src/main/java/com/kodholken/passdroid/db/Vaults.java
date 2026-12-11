@@ -40,6 +40,9 @@ public class Vaults {
     /** The attribute of a vault's system table with its name. */
     public static final String NAME_ATTRIBUTE = "vault_name";
 
+    // The Keystore key of fingerprint unlock in the versions with one vault
+    private static final String BIOMETRIC_KEY_ALIAS = "passdroid_biometric_unlock";
+
     // The file of a vault other than the default one: a random id of 64
     // bits in hex
     private static final Pattern FILE = Pattern.compile("vault-([0-9a-f]{16})\\.db");
@@ -82,6 +85,16 @@ public class Vaults {
 
         Matcher matcher = FILE.matcher(fileName == null ? "" : fileName);
         return matcher.matches() ? matcher.group(1) : null;
+    }
+
+    /**
+     * @return the alias of the Keystore key of a vault's fingerprint unlock,
+     *         see BiometricUnlock. The default vault keeps the one of the
+     *         versions with one vault, so that fingerprint unlock goes on
+     *         working after an update.
+     */
+    public static String keystoreAlias(String id) {
+        return DEFAULT_ID.equals(id) ? BIOMETRIC_KEY_ALIAS : BIOMETRIC_KEY_ALIAS + "_" + id;
     }
 
     /**

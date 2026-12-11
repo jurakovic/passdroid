@@ -713,28 +713,36 @@ by design: the login and password of the entry the user picked, in a
 
 ## Fingerprint unlock
 
-`BiometricUnlock`, Android 9 and later.
+`BiometricUnlock`, Android 9 and later. It is turned on for each vault on
+its own, and works on the current vault (see [Vaults](#vaults)).
 
-- **Keystore key**: AES-256-GCM, alias `passdroid_biometric_unlock`, in the
-  `AndroidKeyStore`, with `setUserAuthenticationRequired(true)` and
+- **Keystore key**: AES-256-GCM, one per vault, in the `AndroidKeyStore`,
+  with `setUserAuthenticationRequired(true)` and
   `setInvalidatedByBiometricEnrollment(true)`; on Android 11 and later
   `setUserAuthenticationParameters(0, AUTH_BIOMETRIC_STRONG)`, i.e. every use
-  needs a strong biometric.
+  needs a strong biometric. Its alias (`Vaults.keystoreAlias()`) is
+  `passdroid_biometric_unlock` for the vault in `password.db`, the alias of
+  the versions with one vault, so that fingerprint unlock goes on working
+  after an update, and `passdroid_biometric_unlock_<id>` for the others. So
+  turning it on or off in one vault, or a master password change there,
+  leaves the other vaults' as they are.
 - **Turning it on** (`SettingsActivity` → `enable()`): a new Keystore key, a
   cipher in encrypt mode, and a `BiometricPrompt` with that cipher as
   `CryptoObject`. After authentication the master key is encrypted and
   stored as the `biometric_key` attribute:
-  `base64(GCM IV) + "$" + base64(ciphertext with tag)`. The prompt works on
-  a copy of the session key, so a logout while the prompt is open can't
-  store a zeroed key. The copy is wiped when the prompt ends.
+  `base64(GCM IV) + "$" + base64(ciphertext with tag)`, in the vault that
+  was current when the prompt opened. The prompt works on a copy of the
+  session key, so a logout while the prompt is open can't store a zeroed
+  key. The copy is wiped when the prompt ends.
 - **Unlocking** (`LoginActivity` → `unlock()`): the cipher is initialized
   with the stored IV, the prompt authenticates it, and the decrypted key is
   checked against the master key record (`MasterKey.verifyKey()`) before the
   login. A legacy record is never used with fingerprint unlock.
-- **Invalidation**: when a fingerprint is added, the Keystore key becomes
-  unusable (`KeyPermanentlyInvalidatedException`); a missing key (e.g. the
-  data was copied to another device) is treated the same. Fingerprint unlock
-  is then turned off and the user is told to log in with the password.
+- **Invalidation**: when a fingerprint is added, the Keystore keys of all
+  vaults become unusable (`KeyPermanentlyInvalidatedException`); a missing
+  key (e.g. the data was copied to another device) is treated the same.
+  Fingerprint unlock is then turned off for the vault being unlocked, and
+  the user is told to log in with the password.
 - **Availability**: Android 11 and later check
   `canAuthenticate(BIOMETRIC_STRONG)`, Android 10 `canAuthenticate()`, and
   Android 9 only whether the device has a fingerprint sensor (key generation
@@ -1538,7 +1546,7 @@ Android 9 and later, off by default.
 - The master key is encrypted with an **AES-256-GCM key in the Android
   Keystore** that needs strong biometric authentication for every use
   (`BIOMETRIC_STRONG`, `CryptoObject`) and is invalidated when biometrics are
-  added.
+  added. Each vault has a Keystore key of its own.
 - A key unlocked this way is checked against the master key record before it
   is used.
 - Changing the master password turns fingerprint unlock off.
@@ -1879,7 +1887,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
-| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; ids, and texts that aren't one |
+| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; ids, and texts that aren't one |
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There
