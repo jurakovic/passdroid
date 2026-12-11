@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 import com.kodholken.passdroid.db.PasswordData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.content.Context;
 import android.database.Cursor;
@@ -34,33 +35,44 @@ public class PasswordModel {
     private static PasswordModel singleton = null;
 
     private boolean loaded;
+    // The file of the vault's database, see Vaults
+    private final String dbName;
     private PasswordData passwordData;
     private PasswordEntry [] passwords;
     private ArrayList<PasswordModelListener> listeners;
 
-    public PasswordModel(Context context) {
-        passwordData = new PasswordData(context.getApplicationContext());
+    private PasswordModel(Context context, String dbName) {
+        this.dbName = dbName;
+        passwordData = new PasswordData(context.getApplicationContext(), dbName);
         passwordData.verifyTable(); // Make sure data table exist
         loaded = false;
         listeners = new ArrayList<PasswordModelListener>();
     }
 
+    /**
+     * @return the model of the current vault: a new one if the current
+     *         vault has changed since the last one was made, which only
+     *         happens while the user is logged out.
+     */
     public static PasswordModel getInstance(Context context) {
-        if (singleton == null) {
-            singleton = new PasswordModel(context);
+        String dbName = Vaults.getCurrentFile(context);
+        if (singleton == null || !singleton.dbName.equals(dbName)) {
+            singleton = new PasswordModel(context, dbName);
         }
 
         return singleton;
     }
 
     /**
-     * Forget the decrypted entries when the user is logged out. They are
-     * loaded again after the next login.
+     * Forget the decrypted entries when the user is logged out. The model is
+     * dropped too, since it reads the database of one vault, and the next
+     * login may be into another: a new one loads the entries after it.
      */
     public static void clear() {
         if (singleton != null) {
             singleton.passwords = null;
             singleton.loaded = false;
+            singleton = null;
         }
     }
 

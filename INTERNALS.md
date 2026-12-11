@@ -135,7 +135,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Startup | `PassdroidApplication`, `MainActivity`, `InitializeActivity`, `PasswordLengthHint`, `LoginActivity`, `ShortPasswordReminder` |
 | Session | `Session`, the four `Timeout*Activity` base classes, `ScreenOffListener` |
 | Crypto | `MasterKey` (key derivation), `Crypto` (legacy key, AES helpers), `PasswordEntry` (field encryption), `Base64` |
-| Data | `db/PasswordData`, `db/SystemData`, `db/DbMigration`, `PasswordModel`, `PasswordModelListener` |
+| Data | `db/PasswordData`, `db/SystemData`, `db/DbMigration`, `db/Vaults`, `PasswordModel`, `PasswordModelListener` |
 | Entries | `PasswordListActivity`, `PasswordAdapter`, `FullWidthLayout`, `ShowActivity`, `AddActivity`, `EditActivity`, `PasswordToggle`, `DateField`, `EntryDraft`, `StatisticsActivity`, `Statistics` |
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
@@ -370,8 +370,10 @@ all in one SQLite transaction. It runs on the UI thread.
 
 ## Database
 
-One SQLite database, `password.db` (`Constants.DBNAME`), in the app's private
-storage. Schema version 4 (`Constants.DBVERSION`).
+One SQLite database per vault, in the app's private storage: `password.db`
+(`Constants.DBNAME`), the database of the versions with one vault, and
+`vault-<id>.db` for the others, see [Vaults](#vaults). Schema version 4
+(`Constants.DBVERSION`).
 
 ```sql
 CREATE TABLE data (id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -394,11 +396,13 @@ Every value in `data` except `id` is encrypted, see
 | `biometric_key` | The master key encrypted for fingerprint unlock, see [Fingerprint unlock](#fingerprint-unlock) |
 | `short_password_reminder` | Whether the list reminds of a short master password after a login that opens it (`ShortPasswordReminder`): `base64(nonce (12 bytes) \|\| AES-256-GCM(1 byte, 1 on or 0 off) \|\| tag (16 bytes))`, encrypted with the vault key, with the attribute name as associated data. Stored for every vault after each login, see [Master key](#master-key) |
 | `entry_draft` | The unsaved changes of the add or edit screen, if any, until the next login (`EntryDraft`): `v1\|<entry id, -1 for a new entry>\|<saved at, ms>\|`, then the eight fields the editors edit (system, username, password, note, URL, email, 2FA secret, date), encrypted like an entry's and separated by `\|`, each empty if it is `null`. The pin isn't one of them, since the editors keep it |
+| `vault_name` | The name of the vault (`Vaults.NAME_ATTRIBUTE`), in the clear. A vault without one, such as the `password.db` of the versions with one vault, shows as "Default" |
 
 Two `SQLiteOpenHelper` classes, `PasswordData` and `SystemData`, open the same
-database. Either can trigger the upgrade, so both `onUpgrade()` methods only
-call `DbMigration.handleDatabaseUpgrade()`. Each table is created on demand
-by its helper's `verifyTable()`.
+database: the current vault's with the `(Context)` constructor, or the file
+they are given. Either can trigger the upgrade, so both `onUpgrade()`
+methods only call `DbMigration.handleDatabaseUpgrade()`. Each table is
+created on demand by its helper's `verifyTable()`.
 
 There are two kinds of migration:
 
@@ -441,6 +445,34 @@ costs one query. A failure (no key, a value that can't be encrypted, an
 next login: it never stops the login, and `NULL` reads as not pinned. The
 fill runs before the upgrade of a legacy key, whose `changeKey()` writes
 every entry's pin again, with the new key.
+
+### Vaults
+
+A vault is a database of its own, with its master key record, its entries
+and its attributes, so the login, the master password change, the upgrade
+of a legacy key, the migrations, the export and the import each work on one
+vault and don't know of the others. `db/Vaults`:
+
+- **Which files are vaults**: `password.db` (id `default`) and
+  `vault-<id>.db`, whose id is 64 random bits in hex, that have a `key`
+  record. `list()` finds them with `Context.databaseList()` and reads their
+  `key` record and name with the database opened directly, so that it is
+  neither created nor upgraded, and sorts them by name, ignoring case
+  without a locale. Other files, such as journals, and databases without a
+  record, such as the empty `password.db` that the first start creates
+  before the setup, aren't vaults.
+- **The current vault** is the one that the `(Context)` constructors of the
+  helpers open, and with them everything that reads or writes the
+  database. Its id is the `current_vault` setting (see
+  [Settings, theme and fonts](#settings-theme-and-fonts)), kept there
+  rather than in `Session`, so that it is the same after Android restarts
+  the process for the activity on top, which doesn't go through
+  `MainActivity`. It changes only while the user is logged out, since the
+  session and the loaded entries are those of one vault.
+- If the current vault's file is gone, `getCurrentId()` makes another one
+  current first (`checkCurrent()`): the first vault, or with none the
+  default vault, whose database a setup creates. An id that isn't one, e.g.
+  a setting changed by hand, counts as the default vault.
 
 ## Entry encryption
 
@@ -491,7 +523,9 @@ fails the padding check. An entry with such a field, a damaged pin too, is
 
 ## Loading entries
 
-`PasswordModel` is a process-wide singleton over the `data` table.
+`PasswordModel` is a process-wide singleton over the `data` table of the
+current vault (see [Vaults](#vaults)). `getInstance()` makes a new one when
+the current vault has changed since the last one was made.
 
 - `getPasswords()` loads all rows on first use and decrypts **only the list
   fields**: system, username, email and the pin (`decryptListFields()`).
@@ -517,10 +551,13 @@ fails the padding check. An entry with such a field, a damaged pin too, is
 - `setPasswords()` replaces **all** rows in one transaction, for an import.
   It encrypts the entries with the session key, and fails if the user has
   been logged out.
-- `clear()` drops everything; `Session` calls it at every logout.
+- `clear()` drops everything, the model itself too, since it reads one
+  vault's database and the next login may be into another; `Session` calls
+  it at every logout.
 - Listeners (`PasswordModelListener`, i.e. the list screen) are notified
   when the entries change. The list removes itself in `onDestroy()`, since
-  the model outlives it.
+  the model outlives it, from the model it registered with: after a logout
+  `getInstance()` would make a new one.
 
 Screens that change entries write to the database directly and, once the
 write succeeded, set `Session.setNeedReload(true)`, which makes the list
@@ -1259,6 +1296,7 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `biometric_unlock` | not persisted | `SettingsActivity` | no |
 | `autofill_service` | not persisted: whether Passdroid++ is Android's autofill service | `SettingsActivity`, see [Autofill](#autofill) | no |
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
+| `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, see [Vaults](#vaults) | no |
 
 `SettingsBackup.get()` collects the exported settings (after applying the
 defaults, so unchanged settings are included too). `SettingsBackup.apply()`
@@ -1836,11 +1874,12 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `StatisticsTest` | Entries as the list has them: no entries; every field counted, but not one that is `null`, empty, only spaces or damaged, while any other character counts, as for `String.trim()`; the password, 2FA secret, note, URL and date not decrypted into the entry; different emails ignoring case and spaces, also in a Turkish locale, different usernames ignoring only spaces; reused passwords and the entries using them, compared exactly; pinned entries, not an unpinned or damaged pin |
 | `DbMigrationTest` | Data versions of databases that stored the app version, invalid versions |
 | `VersionTest` | Equal versions have equal hash codes |
-| `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels |
+| `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels; the current vault neither exported nor imported |
 | `StringResourcesTest` | No line in `res/values*` ends with a backslash, see [Adding a string](#adding-a-string) |
 | `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
+| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; ids, and texts that aren't one |
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There

@@ -29,6 +29,10 @@ so they cannot be read without it.
 <string name="login_failure_title">Failure</string>
 <string name="login_failure">The supplied password was incorrect.</string>
 
+<!-- Vaults -->
+<!-- Shown for a vault without a name, e.g. the first one -->
+<string name="vault_default_name">Default</string>
+
 <!-- Biometric unlock -->
 <string name="biometric_setting_title">Unlock with fingerprint</string>
 <string name="biometric_setting_summary">Use your fingerprint instead of the master password to log in.</string>

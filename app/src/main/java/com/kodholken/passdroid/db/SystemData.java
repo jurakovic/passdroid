@@ -32,8 +32,18 @@ public class SystemData extends SQLiteOpenHelper {
     private static final String DATA_VERSION = "data_version";
     private static final String LEGACY_VERSION = "version";
 
+    /**
+     * Open the database of the current vault, see Vaults.
+     */
     public SystemData(Context ctx) {
-        super(ctx, Constants.DBNAME, null, Constants.DBVERSION);
+        this(ctx, Vaults.getCurrentFile(ctx));
+    }
+
+    /**
+     * @param dbName the file of a vault's database, see Vaults.fileName().
+     */
+    public SystemData(Context ctx, String dbName) {
+        super(ctx, dbName, null, Constants.DBVERSION);
     }
 
     @Override

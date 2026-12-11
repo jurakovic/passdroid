@@ -1,0 +1,69 @@
+package com.kodholken.passdroid.db;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import com.kodholken.passdroid.Constants;
+
+/**
+ * Tests for the files of the vaults.
+ */
+public class VaultsTest {
+    private static final String ID = "0123456789abcdef";
+
+    @Test
+    public void theDefaultVaultIsTheDatabaseOfOneVault() {
+        assertEquals("password.db", Constants.DBNAME);
+        assertEquals(Constants.DBNAME, Vaults.fileName(Vaults.DEFAULT_ID));
+        assertEquals(Vaults.DEFAULT_ID, Vaults.idOf(Constants.DBNAME));
+    }
+
+    @Test
+    public void otherVaultsHaveFilesOfTheirOwn() {
+        assertEquals("vault-" + ID + ".db", Vaults.fileName(ID));
+        assertEquals(ID, Vaults.idOf("vault-" + ID + ".db"));
+        assertEquals(ID, Vaults.idOf(Vaults.fileName(ID)));
+    }
+
+    @Test
+    public void otherFilesAreNoVaults() {
+        // Journals and the files of the write-ahead log
+        assertNull(Vaults.idOf("password.db-journal"));
+        assertNull(Vaults.idOf("password.db-wal"));
+        assertNull(Vaults.idOf("password.db-shm"));
+        assertNull(Vaults.idOf("vault-" + ID + ".db-journal"));
+        assertNull(Vaults.idOf("vault-" + ID + ".db-wal"));
+
+        // Other names
+        assertNull(Vaults.idOf("other.db"));
+        assertNull(Vaults.idOf("password"));
+        assertNull(Vaults.idOf("Password.db"));
+        assertNull(Vaults.idOf("vault-default.db"));
+        assertNull(Vaults.idOf("vault-.db"));
+        assertNull(Vaults.idOf("vault-0123456789ABCDEF.db"));
+        assertNull(Vaults.idOf("vault-0123456789abcde.db"));
+        assertNull(Vaults.idOf("vault-0123456789abcdef0.db"));
+        assertNull(Vaults.idOf("vault-" + ID + ".sqlite"));
+        assertNull(Vaults.idOf("x-vault-" + ID + ".db"));
+        assertNull(Vaults.idOf("vault-../" + ID + ".db"));
+        assertNull(Vaults.idOf(""));
+        assertNull(Vaults.idOf(null));
+    }
+
+    @Test
+    public void idsOfVaults() {
+        assertTrue(Vaults.isId(Vaults.DEFAULT_ID));
+        assertTrue(Vaults.isId(ID));
+
+        // E.g. a setting changed by hand: the default vault is current
+        assertFalse(Vaults.isId(null));
+        assertFalse(Vaults.isId(""));
+        assertFalse(Vaults.isId("Default"));
+        assertFalse(Vaults.isId("0123456789ABCDEF"));
+        assertFalse(Vaults.isId("../password"));
+    }
+}

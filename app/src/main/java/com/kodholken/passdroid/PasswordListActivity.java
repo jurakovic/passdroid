@@ -75,6 +75,8 @@ implements PasswordModelListener {
     private TextView     emptyListHelp;
 
     private PasswordAdapter passwordAdapter = null;
+    // The model the list listens to, null if it was finished at once
+    private PasswordModel model;
 
     // The result of a restore and the reminder about a short master
     // password, while they are still to be shown or answered. A rotation
@@ -135,7 +137,8 @@ implements PasswordModelListener {
         
         getListView().setTextFilterEnabled(true);
 
-        PasswordModel.getInstance(this).addListener(this);
+        model = PasswordModel.getInstance(this);
+        model.addListener(this);
 
         // From Android 13 back events are delivered through callbacks instead
         // of onBackPressed() (see android:enableOnBackInvokedCallback).
@@ -179,8 +182,11 @@ implements PasswordModelListener {
     @Override
     protected void onDestroy() {
         // The model outlives the screen, which would otherwise be kept with
-        // the decrypted entries of its list
-        PasswordModel.getInstance(this).removeListener(this);
+        // the decrypted entries of its list. It is the one it listens to:
+        // a logout drops the model, and getInstance() would make a new one.
+        if (model != null) {
+            model.removeListener(this);
+        }
         super.onDestroy();
     }
 
