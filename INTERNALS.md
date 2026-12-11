@@ -752,8 +752,14 @@ passwords in the system process.
     - Without a password field, the first field that says so.
     - Else a field whose id entry (or else its HTML `id` or `name`) or hint
       contains `user`, `login` or `mail`.
-    - Never a search box: HTML `type=search`, or `search` in the id entry or
-      the hint.
+    - Never a search box: HTML `type=search`, or `search` at the start of a
+      word of the id entry or the hint, i.e. at its start, after a character
+      that isn't a letter, or as a capital after a small letter
+      (`searchQuery`, `site_search`, `siteSearch`, not `researcher_id`). The
+      hint `username` or `emailAddress`, or the `autocomplete` token
+      `username` or `email`, outweighs the word, since those are there for
+      autofill; an email input type doesn't, since a search for an email can
+      have one too.
   - Either field alone counts, since a login split over two pages, e.g.
     Google's, asks for the login first. A lone search box matches nothing.
   - An email field, one whose hint, `autocomplete` or type says so, or with
@@ -1817,7 +1823,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `VersionTest` | Equal versions have equal hash codes |
 | `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels |
 | `StringResourcesTest` | No line in `res/values*` ends with a backslash, see [Adding a string](#adding-a-string) |
-| `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; the web domain of the fields, and fields on two sites |
+| `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
 

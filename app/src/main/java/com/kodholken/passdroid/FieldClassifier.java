@@ -272,11 +272,59 @@ public final class FieldClassifier {
     }
 
     /**
-     * A search box, e.g. "Search mail", which is never a login field.
+     * A search box, e.g. "Search mail", which is never a login field: an HTML
+     * input of type search, or a field with a word that starts with "search"
+     * in its id entry or hint (searchQuery, site_search, not researcher_id),
+     * unless its autofill hints or autocomplete attribute say that it takes
+     * the login.
      */
     private static boolean isSearch(Field field) {
-        return "search".equals(lower(field.htmlType)) ||
-               contains(field.idEntry, "search") || contains(field.hint, "search");
+        if ("search".equals(lower(field.htmlType))) {
+            return true;
+        }
+        return (hasWordStart(field.idEntry, "search") ||
+                hasWordStart(field.hint, "search")) &&
+               !isLoginByHint(field);
+    }
+
+    /**
+     * A field whose autofill hints or autocomplete attribute, which are
+     * there for autofill, say that it takes the login. Unlike its type, which
+     * a search for an email can have too.
+     */
+    private static boolean isLoginByHint(Field field) {
+        return hasHint(field, "username") || hasHint(field, "emailAddress") ||
+               hasToken(field.htmlAutocomplete, "username") ||
+               hasToken(field.htmlAutocomplete, "email");
+    }
+
+    /**
+     * @return true if a word of the value starts with the word, ignoring
+     *         case. A word starts at the start of the value, after a
+     *         character that isn't a letter, or at a capital letter after a
+     *         small one (camelCase).
+     */
+    static boolean hasWordStart(String value, String word) {
+        if (value == null) {
+            return false;
+        }
+        for (int i = 0; i + word.length() <= value.length(); i++) {
+            if (value.regionMatches(true, i, word, 0, word.length()) &&
+                isWordStart(value, i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isWordStart(String value, int index) {
+        if (index == 0) {
+            return true;
+        }
+        char before = value.charAt(index - 1);
+        return !Character.isLetter(before) ||
+               (Character.isLowerCase(before) &&
+                Character.isUpperCase(value.charAt(index)));
     }
 
     private static boolean containsLoginWord(String value) {

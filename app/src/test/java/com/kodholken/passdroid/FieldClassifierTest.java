@@ -287,11 +287,75 @@ public class FieldClassifierTest {
         assertNull(classify(webField("s", "search", null, "user", "example.com")));
         assertNull(classify(nativeField("n", TEXT, "note", "Note")));
 
-        // Also one whose type, hint or autocomplete says it takes an email
+        // Also one whose type says it takes an email, and an HTML search
+        // input whatever its autocomplete says
         assertNull(classify(nativeField("s", TEXT_EMAIL, "search_src_text",
                                         "Search by email")));
-        assertNull(classify(nativeField("s", TEXT, "search", null, "emailAddress")));
         assertNull(classify(webField("s", "search", "email", null, "example.com")));
+        assertNull(classify(webField("s", "search", "username", null, "example.com")));
+    }
+
+    @Test
+    public void searchOnlyAtTheStartOfAWord() {
+        assertNull(classify(nativeField("s", TEXT, "searchQuery", null)));
+        assertNull(classify(nativeField("s", TEXT, "site_search", null)));
+        assertNull(classify(nativeField("s", TEXT, "siteSearch", null)));
+        assertNull(classify(nativeField("s", TEXT, "SEARCH_USERS", null)));
+        assertNull(classify(nativeField("q", TEXT, "q", "Search")));
+        assertNull(classify(webField("s", "text", null, "site-search-user", "example.com")));
+
+        // Not research
+        LoginFields login = classify(
+                nativeField("r", TEXT, "researcher_id", null),
+                nativeField("p", TEXT_PASSWORD, null, null));
+        assertEquals("r", login.usernameId);
+        login = classify(
+                webField("r", "text", null, "researcher_id", "example.com"),
+                webField("p", "password", null, null, "example.com"));
+        assertEquals("r", login.usernameId);
+        login = classify(nativeField("u", TEXT, "research_user", "Researcher login"));
+        assertEquals("u", login.usernameId);
+    }
+
+    @Test
+    public void aLoginHintOutweighsTheWordSearch() {
+        LoginFields login = classify(
+                nativeField("u", TEXT, "search_username", null, "username"));
+        assertEquals("u", login.usernameId);
+        assertFalse(login.email);
+
+        login = classify(
+                nativeField("u", TEXT, "user_search", "Search", "username"),
+                nativeField("p", TEXT_PASSWORD, null, null));
+        assertEquals("u", login.usernameId);
+        assertEquals("p", login.passwordId);
+
+        login = classify(webField("u", "text", "username", "search_user", "example.com"));
+        assertEquals("u", login.usernameId);
+
+        login = classify(nativeField("e", TEXT, "search", null, "emailAddress"));
+        assertEquals("e", login.usernameId);
+        assertTrue(login.email);
+
+        login = classify(webField("e", "text", "email", "searchEmail", "example.com"));
+        assertEquals("e", login.usernameId);
+        assertTrue(login.email);
+    }
+
+    @Test
+    public void wordStarts() {
+        assertTrue(FieldClassifier.hasWordStart("search", "search"));
+        assertTrue(FieldClassifier.hasWordStart("Search mail", "search"));
+        assertTrue(FieldClassifier.hasWordStart("site_search", "search"));
+        assertTrue(FieldClassifier.hasWordStart("site-search", "search"));
+        assertTrue(FieldClassifier.hasWordStart("2search", "search"));
+        assertTrue(FieldClassifier.hasWordStart("siteSearch", "search"));
+        assertTrue(FieldClassifier.hasWordStart("research search", "search"));
+        assertFalse(FieldClassifier.hasWordStart("research", "search"));
+        assertFalse(FieldClassifier.hasWordStart("RESEARCH", "search"));
+        assertFalse(FieldClassifier.hasWordStart("sear", "search"));
+        assertFalse(FieldClassifier.hasWordStart("", "search"));
+        assertFalse(FieldClassifier.hasWordStart(null, "search"));
     }
 
     @Test
