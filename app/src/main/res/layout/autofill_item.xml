@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The suggestion in the system's autofill dropdown, a RemoteViews, see
-     PassdroidAutofillService: the app icon and "Fill with Passdroid++" -->
+     PassdroidAutofillService: the app icon and "Fill with Passdroid++".
+     The system inflates it with its own theme and width, so it stays on
+     one line, since some dropdowns are about half the screen wide and cut
+     off a second line, and has its own background and text color, the
+     panel colors, since some dropdowns stay light in the dark theme. -->
 <TextView
   xmlns:android="http://schemas.android.com/apk/res/android"
   android:layout_width="fill_parent"
   android:layout_height="wrap_content"
   android:gravity="center_vertical"
-  android:padding="10dip"
+  android:paddingStart="10dip"
+  android:paddingEnd="10dip"
+  android:paddingTop="8dip"
+  android:paddingBottom="8dip"
+  android:background="@color/panel_background"
   android:drawableStart="@drawable/safe_icon_small"
   android:drawablePadding="10dip"
-  android:textAppearance="?android:attr/textAppearanceMedium"
+  android:textSize="16sp"
+  android:textColor="@color/panel_text"
+  android:maxLines="1"
+  android:ellipsize="end"
   android:text="@string/autofill_fill"/>

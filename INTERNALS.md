@@ -781,6 +781,15 @@ passwords in the system process.
   fill in, and the `PendingIntent` is immutable like the app's others; the
   result comes back through the result of the activity that asked, which
   needs no fill-in.
+- **The presentation** is a `RemoteViews`, which the system inflates in its
+  dropdown with its own theme and width, so it uses only what `RemoteViews`
+  allows and sets what it needs itself. Some dropdowns, e.g. Samsung's, are
+  about half the screen wide, cut off a second line, and stay light in the
+  dark theme. So it is one `TextView` with the icon as a compound drawable,
+  the text on one line at 16sp, ellipsized, and its own background and text
+  color, the panel colors. The system takes them from Passdroid++'s
+  resources with its own configuration: the `values-night` ones with the
+  system dark theme, whatever the Theme setting says.
 - No response has a `SaveInfo`, so the service never saves a login, and
   `onSaveRequest()`, which isn't called, fails. No request from another app
   makes Passdroid++ write. Only the user's own login for a fill writes, as
@@ -1268,7 +1277,9 @@ when it comes back.
   sets it to 1, which would replace the user's font size. Activities
   remember the theme they were created with and recreate themselves when it
   changed. The themes are based on `Theme.Material`, because device makers
-  restyle `DeviceDefault`.
+  restyle `DeviceDefault`. The autofill suggestion, which the system
+  inflates, follows the system dark theme alone, see
+  [The request](#the-request).
 - **Fonts**: `FontSetting` applies Roboto Mono (from `assets/fonts`) and a
   scale of 0.85, 1 or 1.2 to the values on the entry screens and in the
   lists. Labels keep their size. Sizes are in `sp`, so the system font size
@@ -2052,6 +2063,11 @@ release:
     password and the fingerprint both unlock, the picker lists the entry
     first, and a tap fills the username and the password. The same in Chrome
     with "Autofill using another service" on.
+  - The suggestion is one line with the icon, dark text on light with the
+    system's light theme and light text on dark with its dark theme, also
+    with the app's Theme setting the other way. The same on a Samsung
+    phone, if there is one: its dropdown is about half the screen wide and
+    stays light in the dark theme.
   - An entry that doesn't match asks first. Back on the login screen, and in
     the picker, fills nothing and stays on the page.
   - After a fill with the default settings, wait 10 seconds and open
