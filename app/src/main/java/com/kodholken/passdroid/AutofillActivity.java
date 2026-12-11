@@ -1,7 +1,10 @@
 package com.kodholken.passdroid;
 
+import java.util.List;
+
 import com.kodholken.passdroid.db.DbMigration;
 import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -48,12 +51,14 @@ public class AutofillActivity extends Activity {
     }
 
     private void startLogin() {
-        // As MainActivity does before the login screen
+        // As MainActivity does before the login screen, which logs into the
+        // current vault, or another one the user chooses there
+        List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
         SystemData system = new SystemData(this);
         system.verifyTable();
         DbMigration.preLoginMigration(system);
 
-        if (!system.hasKey()) {
+        if (vaults.isEmpty()) {
             Toast.makeText(this, R.string.autofill_no_vault, Toast.LENGTH_LONG).show();
             cancel();
             return;

@@ -25,6 +25,7 @@ import java.util.Map;
 
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 
 import android.annotation.SuppressLint;
@@ -34,9 +35,11 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.database.SQLException;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.WindowManager.LayoutParams;
@@ -49,7 +52,12 @@ import android.window.OnBackInvokedDispatcher;
 
 /**
  * The welcome screen: sets up the master password, or restores a backup
- * before there is one.
+ * before there is one. It sets up the default vault, the first one.
+ *
+ * With EXTRA_ADD_VAULT, started from the login screen, it adds a vault
+ * instead: with a name, and without the restore, since a backup can be
+ * imported into the vault once it is there. The vault is only created once
+ * the master key is, so back leaves nothing behind.
  *
  * A restore reads the file and, for an encrypted one, asks for the password
  * it was exported with. That password can be kept as the master password;
@@ -60,6 +68,8 @@ import android.window.OnBackInvokedDispatcher;
  * so nobody can finish it with a password of their own later.
  */
 public class InitializeActivity extends Activity {
+    public static final String EXTRA_ADD_VAULT = "add_vault";
+
     // Kept across a rotation by RetainedText instead of the saved state
     private static final int [] SECRET_FIELDS = {
         R.id.master_password_1, R.id.master_password_2
@@ -70,6 +80,7 @@ public class InitializeActivity extends Activity {
     Button okButton;
     private Button restoreButton;
     private TextView restoreNotice;
+    private boolean addVault;
     private boolean initializing = false;
     private boolean decrypting = false;
     // Between onStart() and onStop()
@@ -123,6 +134,18 @@ public class InitializeActivity extends Activity {
         FontSetting.applyToPasswordFields(this, R.id.master_password_1,
                                           R.id.master_password_2);
 
+        addVault = getIntent().getBooleanExtra(EXTRA_ADD_VAULT, false);
+        if (addVault) {
+            ((TextView) findViewById(R.id.initialize_heading)).setText(R.string.vault_add_title);
+            ((TextView) findViewById(R.id.initialize_text)).setText(R.string.vault_add_text);
+            findViewById(R.id.vault_name_label).setVisibility(View.VISIBLE);
+            EditText name = (EditText) findViewById(R.id.vault_name);
+            name.setFilters(new InputFilter [] {
+                new InputFilter.LengthFilter(Vaults.MAX_NAME_LENGTH)
+            });
+            name.setVisibility(View.VISIBLE);
+        }
+
         new PasswordLengthHint((EditText) findViewById(R.id.master_password_1),
                                (TextView) findViewById(R.id.master_password_hint));
 
@@ -160,6 +183,9 @@ public class InitializeActivity extends Activity {
             }
         });
         updateRestoreViews();
+        if (addVault) {
+            restoreButton.setVisibility(View.GONE);
+        }
 
         Utils.applySystemBarInsets(this);
 
@@ -189,6 +215,16 @@ public class InitializeActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+
+        // A vault is added while logged out, see the login screen
+        if (addVault && Session.getInstance().isLoggedIn()) {
+            finish();
+        }
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         started = false;
@@ -211,9 +247,15 @@ public class InitializeActivity extends Activity {
     }
 
     private void handleBack() {
+        if (addVault) {
+            // Back to the login screen
+            finish();
+            return;
+        }
+
         // Back exits the application, as on the login screen. Without the
-        // flag MainActivity would find no master key in onResume() and start
-        // this screen again.
+        // flag MainActivity would find no vault in onResume() and start this
+        // screen again.
         Session.getInstance().setExitMain(true);
         finish();
     }
@@ -226,6 +268,22 @@ public class InitializeActivity extends Activity {
         p1 = ((EditText) findViewById(R.id.master_password_1)).getText().toString();
         p2 = (EditText) findViewById(R.id.master_password_2);
 
+        String name = null;
+        if (addVault) {
+            name = Vaults.cleanName(
+                    ((EditText) findViewById(R.id.vault_name)).getText().toString());
+            if (name == null) {
+                Utils.alertDialog(this, getString(R.string.failure),
+                                  getString(R.string.vault_name_required));
+                return;
+            }
+            if (Vaults.isNameTaken(this, Vaults.list(this), name, null)) {
+                Utils.alertDialog(this, getString(R.string.failure),
+                                  getString(R.string.vault_name_taken));
+                return;
+            }
+        }
+
         if (!p1.equals(p2.getText().toString())) {
             Utils.alertDialog(this, getString(R.string.initialize_mismatch_title), getString(R.string.initialize_mismatch_text));
         } else if (MasterKey.isTooShort(p1)) {
@@ -233,7 +291,7 @@ public class InitializeActivity extends Activity {
                               getString(R.string.master_password_too_short,
                                         MasterKey.MIN_PASSWORD_LENGTH));
         } else {
-            initialize(p1, false);
+            initialize(p1, false, name);
         }
     }
 
@@ -244,9 +302,12 @@ public class InitializeActivity extends Activity {
      * @param shortPassword true if the password is shorter than is required
      *                      for new master passwords, as a kept backup
      *                      password may be.
+     * @param vaultName     the name of the vault to add, or null to set up
+     *                      the default vault.
      */
     private void initialize(final String masterPassword,
-                            final boolean shortPassword) {
+                            final boolean shortPassword,
+                            final String vaultName) {
         if (initializing) {
             return;
         }
@@ -276,8 +337,33 @@ public class InitializeActivity extends Activity {
                     return;
                 }
 
-                SystemData system = new SystemData(InitializeActivity.this);
-                system.setAttribute("key", masterKey[0].getRecord());
+                if (vaultName != null) {
+                    if (Session.getInstance().isLoggedIn()) {
+                        // Logged in meanwhile, e.g. to fill a login into
+                        // another app: the current vault stays
+                        Arrays.fill(masterKey[0].getKey(), (byte) 0);
+                        finish();
+                        return;
+                    }
+
+                    String id;
+                    try {
+                        id = Vaults.create(InitializeActivity.this, vaultName,
+                                           masterKey[0].getRecord());
+                    } catch (SQLException ex) {
+                        ex.printStackTrace();
+                        Arrays.fill(masterKey[0].getKey(), (byte) 0);
+                        Utils.alertDialog(InitializeActivity.this,
+                                          getString(R.string.failure),
+                                          getString(R.string.vault_create_failed));
+                        return;
+                    }
+                    // Logged out, so the current vault can change
+                    Vaults.setCurrent(InitializeActivity.this, id);
+                } else {
+                    SystemData system = new SystemData(InitializeActivity.this);
+                    system.setAttribute("key", masterKey[0].getRecord());
+                }
 
                 Session.getInstance().setKey(masterKey[0].getKey());
                 Session.getInstance().setLoggedIn();
@@ -442,7 +528,7 @@ public class InitializeActivity extends Activity {
                     }
                     // A fresh key record, with a new salt and the current
                     // iteration count, also for a legacy "sqt" export
-                    initialize(password, MasterKey.isTooShort(password));
+                    initialize(password, MasterKey.isTooShort(password), null);
                 }
             })
             .setNegativeButton(R.string.restore_new, new DialogInterface.OnClickListener() {

@@ -32,6 +32,16 @@ so they cannot be read without it.
 <!-- Vaults -->
 <!-- Shown for a vault without a name, e.g. the first one -->
 <string name="vault_default_name">Default</string>
+<!-- The login screen's button with the vault it opens -->
+<string name="vault_button">%1$s ▾</string>
+<string name="vault_add">Add vault…</string>
+<string name="vault_choose">Choose a vault</string>
+<string name="vault_add_title">Add a vault</string>
+<string name="vault_add_text">Choose a name and a master password for the new vault. If this password is forgotten, the entries stored in the vault are not recoverable.</string>
+<string name="vault_name_label">Name:</string>
+<string name="vault_name_required">Enter a name for the vault.</string>
+<string name="vault_name_taken">There is already a vault with this name.</string>
+<string name="vault_create_failed">The vault could not be created.</string>
 
 <!-- Biometric unlock -->
 <string name="biometric_setting_title">Unlock with fingerprint</string>

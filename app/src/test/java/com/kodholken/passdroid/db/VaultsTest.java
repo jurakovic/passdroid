@@ -6,6 +6,10 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.security.SecureRandom;
+import java.util.HashSet;
+import java.util.Set;
+
 import org.junit.Test;
 
 import com.kodholken.passdroid.Constants;
@@ -64,6 +68,28 @@ public class VaultsTest {
         assertEquals("passdroid_biometric_unlock_" + ID, Vaults.keystoreAlias(ID));
         assertNotEquals(Vaults.keystoreAlias(ID), Vaults.keystoreAlias("fedcba9876543210"));
         assertNotEquals(Vaults.keystoreAlias(ID), Vaults.keystoreAlias(Vaults.DEFAULT_ID));
+    }
+
+    @Test
+    public void newIdsAreRandomIdsOfVaults() {
+        SecureRandom random = new SecureRandom();
+        Set<String> ids = new HashSet<String>();
+        for (int i = 0; i < 100; i++) {
+            String id = Vaults.newId(random);
+            assertTrue(id, Vaults.isId(id));
+            assertEquals(id, Vaults.idOf(Vaults.fileName(id)));
+            ids.add(id);
+        }
+        assertEquals(100, ids.size());
+    }
+
+    @Test
+    public void namesAreStoredWithoutTheSpacesAround() {
+        assertEquals("Work", Vaults.cleanName("Work"));
+        assertEquals("Work stuff", Vaults.cleanName("  Work stuff \n"));
+        assertNull(Vaults.cleanName(""));
+        assertNull(Vaults.cleanName(" \t "));
+        assertNull(Vaults.cleanName(null));
     }
 
     @Test

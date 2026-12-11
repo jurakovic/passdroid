@@ -1,5 +1,6 @@
 package com.kodholken.passdroid.db;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -13,6 +14,7 @@ import com.kodholken.passdroid.Utils;
 
 import android.content.Context;
 import android.database.Cursor;
+import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 import android.preference.PreferenceManager;
@@ -39,6 +41,9 @@ public class Vaults {
 
     /** The attribute of a vault's system table with its name. */
     public static final String NAME_ATTRIBUTE = "vault_name";
+
+    /** The longest name of a vault, in characters. */
+    public static final int MAX_NAME_LENGTH = 50;
 
     // The Keystore key of fingerprint unlock in the versions with one vault
     private static final String BIOMETRIC_KEY_ALIAS = "passdroid_biometric_unlock";
@@ -85,6 +90,31 @@ public class Vaults {
 
         Matcher matcher = FILE.matcher(fileName == null ? "" : fileName);
         return matcher.matches() ? matcher.group(1) : null;
+    }
+
+    /**
+     * @return a name as it is stored, without the spaces around it, or null
+     *         if nothing is left.
+     */
+    public static String cleanName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /**
+     * @param exceptId the vault that is renamed, or null for a new one.
+     * @return true if a name is another vault's, ignoring case, so that the
+     *         list of vaults can tell them apart.
+     */
+    public static boolean isNameTaken(Context context, List<Vault> vaults,
+                                      String name, String exceptId) {
+        for (Vault vault : vaults) {
+            if (!vault.id.equals(exceptId) &&
+                String.CASE_INSENSITIVE_ORDER.compare(vault.getName(context), name) == 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -226,6 +256,51 @@ public class Vaults {
             setCurrent(context, id);
         }
         return vaults;
+    }
+
+    /**
+     * Create a vault, its database with the system table, the data version,
+     * the name and the master key record. The data table is created when
+     * PasswordModel is made for the vault. It doesn't become current.
+     *
+     * @param keyRecord the record of the new master key, see MasterKey.
+     * @return the id of the new vault.
+     * @throws SQLException if the database can't be written. Nothing is
+     *         left behind then.
+     */
+    public static String create(Context context, String name, String keyRecord) {
+        String id;
+        SecureRandom random = new SecureRandom();
+        do {
+            id = newId(random);
+        } while (context.getDatabasePath(fileName(id)).exists());
+
+        try {
+            SystemData system = new SystemData(context, fileName(id));
+            system.verifyTable();
+            DbMigration.preLoginMigration(system);
+            system.setAttribute(NAME_ATTRIBUTE, name);
+            // Last, since it makes the database a vault, see list()
+            system.setKey(keyRecord);
+        } catch (SQLException ex) {
+            context.deleteDatabase(fileName(id));
+            throw ex;
+        }
+        return id;
+    }
+
+    /**
+     * @return a random id: 64 bits in hex.
+     */
+    static String newId(SecureRandom random) {
+        byte [] bytes = new byte[8];
+        random.nextBytes(bytes);
+        StringBuilder id = new StringBuilder();
+        for (byte b : bytes) {
+            id.append(Character.forDigit((b >> 4) & 0xf, 16))
+              .append(Character.forDigit(b & 0xf, 16));
+        }
+        return id.toString();
     }
 
     private static String getStoredId(Context context) {

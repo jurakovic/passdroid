@@ -102,6 +102,28 @@ is encrypted.
 - The master password can be changed in Settings. If it is forgotten, the
   data can't be recovered.
 
+### Vaults
+
+Keep entries apart in vaults, e.g. one for work and one for home. Each
+vault has its own master password and its own entries, and fingerprint
+unlock is turned on for each vault on its own. One vault is open at a time.
+
+- **Add a vault** with "Add vault…" at the top of the login screen: give it
+  a name and a master password. Back leaves nothing behind.
+- With more than one vault, the login screen shows the name of the vault it
+  opens. Tap it to choose another one. Passdroid++ opens the vault chosen
+  last.
+- Autofill fills logins from the vault you are logged into, see
+  [Autofill](#autofill).
+- The master password change, exports and imports work on the vault you
+  are logged into: an export holds its entries, and an import replaces
+  them. To fill a new vault from a backup, import the backup in its
+  Settings.
+- The settings are the app's, the same in every vault, so importing a
+  backup into one vault applies the backup's settings to all of them.
+- The names of the vaults show on the login screen, so anyone holding the
+  phone sees which vaults there are.
+
 ### Fingerprint unlock
 
 On Android 9 and later you can log in with a fingerprint, or another strong
@@ -154,6 +176,15 @@ offered there.
   suggestions. Tap it, log in if you aren't logged in, with the master
   password or the fingerprint, and tap the entry to fill in. Nothing is
   filled in before you tap an entry, and the usual automatic logout follows.
+- With several vaults, Passdroid++ fills only from the vault you are logged
+  into, never from another one, such as the first one or "Default", nor
+  from all of them. Logged out, the login screen opens on the vault chosen
+  last, and you can choose another one there, but not add one. Logged in,
+  the list of entries opens straight away with that vault's entries: to
+  fill from another vault, log out in Passdroid++ first.
+- A login stored in several vaults is offered only from the vault you are
+  logged into. There is no search across vaults: each vault has its own
+  master password, and only one is unlocked at a time.
 - In Chrome, Firefox, Firefox Focus, Brave, Edge, Samsung Internet, Vivaldi
   and DuckDuckGo, the entries whose URL matches the site come first and fill
   in right away. Passdroid++ checks by its signature that the browser is the
@@ -311,7 +342,9 @@ Android backup is off, so make an encrypted export now and then and keep it
 somewhere safe, e.g. on your computer. An export opens with the master
 password that was current when it was made, so make a new one after
 changing the master password. To move to a new phone, restore the export on
-the welcome screen of the freshly installed app.
+the welcome screen of the freshly installed app. An export holds one vault:
+with several, export each, restore one on the welcome screen, and add the
+others and import their exports.
 
 ## Changes from Passdroid 2.3
 
@@ -352,6 +385,7 @@ of Passdroid++.
 ### New features
 
 - Fingerprint unlock.
+- Vaults, each with its own master password and entries.
 - Autofill of logins in other apps and browsers.
 - Email, 2FA secret and date fields.
 - 2FA codes on the entry and on their own screen, scanning of setup QR codes,

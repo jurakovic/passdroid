@@ -165,31 +165,70 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
 2. `MainActivity` (the launcher activity) decides where to go in
    `onResume()`:
    - logged in: the password list;
-   - otherwise it makes sure the `system` table exists, runs
-     `DbMigration.preLoginMigration()`, which stores the data version if
-     there is none (see [Database](#database)), and starts `LoginActivity`
-     if a master key record exists, else `InitializeActivity`.
+   - otherwise it makes sure that the current vault is one of the vaults
+     (`Vaults.checkCurrent()`, see [Vaults](#vaults)) and that its `system`
+     table exists, runs `DbMigration.preLoginMigration()`, which stores the
+     data version if there is none (see [Database](#database)), and starts
+     `LoginActivity` if there is a vault, else `InitializeActivity`.
 3. `InitializeActivity` creates the master key from the new password (at
-   least 15 characters), stores the record and logs in. Its two fields have
-   eye buttons (`PasswordToggle`), as do the three of
-   `ChangePasswordActivity`. It can also restore a backup before there is a
-   master password, see [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
-4. `LoginActivity` derives the key in a background thread, runs the data
-   migrations and fills the empty pins (`DbMigration.postLoginMigration()`,
-   see [Database](#database)), upgrades a legacy master key (see
-   [Master key](#master-key)), and starts `PasswordListActivity`. It stays
-   below the list, so a logout returns to it. Started for autofill with
-   `EXTRA_FOR_RESULT`, it finishes with `RESULT_OK` instead, see
-   [Autofill](#autofill).
+   least 15 characters), stores the record in the default vault's database
+   and logs in. Its two fields have eye buttons (`PasswordToggle`), as do
+   the three of `ChangePasswordActivity`. It can also restore a backup
+   before there is a master password, see
+   [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
+   With `EXTRA_ADD_VAULT` it adds a vault instead, see
+   [Choosing and adding a vault](#choosing-and-adding-a-vault).
+4. `LoginActivity` logs into the current vault. It derives the key in a
+   background thread, runs the data migrations and fills the empty pins
+   (`DbMigration.postLoginMigration()`, see [Database](#database)),
+   upgrades a legacy master key (see [Master key](#master-key)), and starts
+   `PasswordListActivity`. It stays below the list, so a logout returns to
+   it. Started for autofill with `EXTRA_FOR_RESULT`, it finishes with
+   `RESULT_OK` instead, see [Autofill](#autofill).
 
 Back handling: back on the login screen and on the welcome screen exits the
 app. It sets `Session.setExitMain(true)` so that `MainActivity` finishes
 itself instead of starting that screen again. A login screen started for
-autofill returns to the app that asked instead. Back on the password list
+autofill returns to the app that asked instead, and the setup of an added
+vault to the login screen. Back on the password list
 closes the search, or else asks whether to log out. Back on the add and
 edit screens asks whether to discard unsaved changes, if there are any. On Android 13 and later
 back is handled with an `OnBackInvokedCallback`, since Android 16 doesn't
 deliver `onBackPressed()` to apps that target it.
+
+### Choosing and adding a vault
+
+A borderless button at the top of the login screen (`vault_button` in
+`login.xml`) shows the current vault's name with a ▾ when there are several
+vaults, and "Add vault…" when there is one, so that with one vault the
+screen otherwise looks as it did before there were vaults. `onResume()`
+updates it, after `Vaults.checkCurrent()`.
+
+- **Choosing**: with several vaults the button opens a dialog with the
+  vaults, the current one checked, and "Add vault…". Choosing another vault
+  makes it current, runs `verifyTable()` and `preLoginMigration()` for it as
+  `MainActivity` does, empties the password field, shows the fingerprint
+  button if that vault has fingerprint unlock, and then opens its prompt. A
+  fingerprint prompt opened for one vault doesn't log in once another has
+  been chosen; its key is wiped.
+- **Adding**: "Add vault…" starts `InitializeActivity` with
+  `EXTRA_ADD_VAULT`. It asks for a name above the password fields: trimmed
+  (`Vaults.cleanName()`), required, at most 50 characters, and not the name
+  of another vault, ignoring case (`Vaults.isNameTaken()`). It has no
+  restore: a backup is imported into the vault once it is there. Continue
+  derives the key as a setup does, and only then `Vaults.create()` creates
+  the database: the `system` table, the data version, the name, and last the
+  key record, which makes it a vault (the `data` table is created when
+  `PasswordModel` is made for the vault); if a write fails, the file is
+  deleted again. The new vault becomes current and the user is logged into
+  it. So Back leaves nothing behind and returns to the login screen, which
+  stays below the list as after a login. If the user has logged in
+  meanwhile, e.g. to fill a login into another app, it creates nothing and
+  closes.
+- **Started for autofill**, the login screen offers no "Add vault…": the
+  setup would open the list instead of returning to the app that asked.
+  The dialog lists only the vaults, and with one vault the button is
+  hidden.
 
 ## Session and automatic logout
 
@@ -473,6 +512,10 @@ vault and don't know of the others. `db/Vaults`:
   current first (`checkCurrent()`): the first vault, or with none the
   default vault, whose database a setup creates. An id that isn't one, e.g.
   a setting changed by hand, counts as the default vault.
+- **Adding a vault**: `create()` creates `vault-<id>.db`, with a new random
+  id, and stores its name and master key record, see
+  [Choosing and adding a vault](#choosing-and-adding-a-vault). The setup on
+  the welcome screen, without a vault, sets up the default vault.
 
 ## Entry encryption
 
@@ -737,7 +780,9 @@ its own, and works on the current vault (see [Vaults](#vaults)).
 - **Unlocking** (`LoginActivity` → `unlock()`): the cipher is initialized
   with the stored IV, the prompt authenticates it, and the decrypted key is
   checked against the master key record (`MasterKey.verifyKey()`) before the
-  login. A legacy record is never used with fingerprint unlock.
+  login. A legacy record is never used with fingerprint unlock. The login
+  screen ignores the key, and wipes it, if another vault has been chosen
+  since the prompt opened.
 - **Invalidation**: when a fingerprint is added, the Keystore keys of all
   vaults become unusable (`KeyPermanentlyInvalidatedException`); a missing
   key (e.g. the data was copied to another device) is treated the same.
@@ -881,10 +926,11 @@ passwords in the system process.
 - **`AutofillActivity`**, a translucent trampoline with `FLAG_SECURE` and no
   layout, which the system starts in the task of the app that asks. It first
   runs `Session.clearTimeoutTimer()`, so a session whose logout is due ends
-  before the check. Logged in, it starts the picker for a result. Logged
-  out, it does what `MainActivity` does before the login screen
-  (`verifyTable()`, `DbMigration.preLoginMigration()`), says to set up
-  Passdroid++ first if there is no master key record, and otherwise starts
+  before the check. Logged in, it starts the picker for a result, which
+  fills from the vault the user is logged into. Logged out, it does what
+  `MainActivity` does before the login screen (`Vaults.checkCurrent()`,
+  `verifyTable()`, `DbMigration.preLoginMigration()`), says to set up
+  Passdroid++ first if there is no vault, and otherwise starts
   `LoginActivity` with `EXTRA_FOR_RESULT` for a result, then the picker. It
   passes the picker's result on with `setResult()` and finishes; a cancel at
   either step finishes it with `RESULT_CANCELED`, which fills nothing. It
@@ -892,7 +938,9 @@ passwords in the system process.
   the result of the screen it started still comes to it.
 - **`LoginActivity` with `EXTRA_FOR_RESULT`** is the login screen as usual,
   with the password or the fingerprint, the migrations and the upgrade of a
-  legacy key, so the key is in `Session`'s memory as after any login.
+  legacy key, so the key is in `Session`'s memory as after any login. It
+  logs into the current vault, and the user can choose another one, but
+  not add one (see [Choosing and adding a vault](#choosing-and-adding-a-vault)).
   `loginDone()` then finishes with `RESULT_OK` instead of starting the list.
   Back finishes with `RESULT_CANCELED`, without `setExitMain()`, and a login
   screen that finds the user logged in (`onCreate()`, `onResume()`) finishes
@@ -934,6 +982,27 @@ passwords in the system process.
     the system fills the fields. A password that doesn't decrypt (a damaged
     entry) gives a message, as does an entry with neither a username nor an
     email for a form with only a login field, and the screen stays.
+
+### Several vaults
+
+Autofill fills only from the vault the user is logged into: never from
+another vault, such as the first one or the default one, and never from
+all of them.
+
+- **Logged out**, `AutofillActivity` starts the login screen on the
+  current vault, the one chosen or added last on the login screen, see
+  [Vaults](#vaults). The user can choose another vault there, which then
+  stays the current one, also for the app's own login screen, but can't
+  add one, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
+- **Logged in**, it starts the picker straight away, with the entries of
+  the vault the user is logged into. The current vault only changes while
+  the user is logged out, so to fill from another vault the user logs out
+  in the app first.
+- **A login stored in several vaults** is offered only from the vault the
+  user is logged into. There is no search across vaults: each vault has
+  its own master password and key, and only one is unlocked at a time, so
+  the entries of the others can't be decrypted, see [Known
+  limitations](#known-limitations).
 
 ### Matching sites
 
@@ -1140,8 +1209,9 @@ inside the elements may contain the same text.
 
 ### Restoring on the welcome screen
 
-`InitializeActivity` restores a backup before any master password exists.
-It can't use `FileImportActivity`, which, like `ImportPasswordActivity`,
+`InitializeActivity` restores a backup before any master password exists,
+in the setup of the first vault; the setup of an added vault has no
+restore. It can't use `FileImportActivity`, which, like `ImportPasswordActivity`,
 extends a timeout base class and finishes when nobody is logged in; it
 shares the file reading (`FileImporter.read()`) and the parsing.
 
@@ -1304,7 +1374,7 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `biometric_unlock` | not persisted | `SettingsActivity` | no |
 | `autofill_service` | not persisted: whether Passdroid++ is Android's autofill service | `SettingsActivity`, see [Autofill](#autofill) | no |
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
-| `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, see [Vaults](#vaults) | no |
+| `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, chosen on the login screen, see [Vaults](#vaults) | no |
 
 `SettingsBackup.get()` collects the exported settings (after applying the
 defaults, so unchanged settings are included too). `SettingsBackup.apply()`
@@ -1427,6 +1497,11 @@ Out of scope, as for any app on Android:
 One action is hardened beyond that all the same, since it takes everything
 out at once: an unencrypted export asks for the master password.
 
+**Vault names are stored in the clear** and shown on the login screen, so
+anyone holding the phone, or a copy of the app's data, sees which vaults
+there are and what they are called. A vault keeps its entries behind a
+master password of its own; it isn't hidden.
+
 Everything rests on the **master password**: anyone with a copy of the data
 can try passwords offline, as fast as their hardware allows.
 
@@ -1490,6 +1565,17 @@ passphrase is out of reach.
 - The conversions of old entries are chosen by a data version stored in the
   database, never by the app version, so a version number can't make the
   app convert current entries again and destroy them.
+
+#### Vaults
+
+- Each vault is a database of its own, with its own master key record and
+  salt, its entries and its fingerprint key in the Keystore. Opening one
+  vault decrypts nothing of another.
+- Only one vault is open at a time, so the session, the logouts and
+  wiping the key work as with one vault. The current vault only changes
+  while the user is logged out.
+- The names of the vaults are in the clear, see
+  [Threat model](#threat-model).
 
 #### Exports and imports
 
@@ -1663,13 +1749,14 @@ autofill service.
 
 #### Screens and input
 
-- The screens that show secrets, and those where the master password is
-  typed (login, setup, password change, import password), set
-  `FLAG_SECURE`: no screenshots, screen recordings or casts, and no content
-  in the recent apps. A password field shows each typed character for a
-  moment, so a recording of the login screen would give the master password
-  away, and the eye buttons of the setup and password change screens show
-  it whole. The setup screen also holds the decrypted entries of a backup
+- The screens that show secrets, those where the master password is typed
+  (login, setup, password change, import password), and the list of vaults
+  on the login screen set `FLAG_SECURE`: no screenshots, screen recordings
+  or casts, and no content in the recent apps. A password field shows each
+  typed character for a moment, so a recording of the login screen would
+  give the master password away, and the eye buttons of the setup and
+  password change screens show it whole. The setup screen also holds the
+  decrypted entries of a backup
   being restored. The 2FA QR code dialog, the master password dialogs of an
   unencrypted export and of a restore, and the confirmation of the autofill
   picker set it too, since a dialog has its own window.
@@ -1772,10 +1859,14 @@ Trade-offs that were made on purpose:
     account of the phone, the bank, GitHub.
   - Everything else may stay in Passdroid++.
   - After moving a secret, delete it from the Passdroid++ entry.
-- **No separate 2FA vault inside Passdroid++.** It would need a second strong
-  password, its own key, lock and timeout, and changes to the export format
-  and a migration. That is about the protection a separate authenticator app
-  gives with no work and no risk to the vault.
+- **No separate 2FA store inside Passdroid++.** It would need a second
+  strong password, its own key, lock and timeout, and changes to the export
+  format and a migration. A vault of their own, with another master
+  password, already keeps 2FA secrets apart from the passwords, so that
+  opening the passwords' vault doesn't open them. Only one vault is open
+  at a time, though, so a login with both factors means switching vaults:
+  a separate authenticator app gives about the same protection with a lock
+  of its own and without the switching.
 - **The key stays in the app's memory while the user is logged in**, instead
   of in the Android Keystore: every decryption would go through the
   Keystore, a much larger change. On-demand decryption limits what is
@@ -1835,8 +1926,9 @@ Limitations that are not about security are listed in
   reminds you after each login with it, except a login to fill another app,
   unless you chose "Don't remind me".
 - Move the 2FA secrets of critical accounts to a separate authenticator app
-  or replace them with passkeys or hardware keys, then delete them from
-  Passdroid++.
+  or to a vault of their own with another master password, or replace them
+  with passkeys or hardware keys, then delete them from the vault with the
+  passwords.
 - Keep encrypted exports as the backup, since Android backup is off.
 
 ### Sources
@@ -1887,7 +1979,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
-| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; ids, and texts that aren't one |
+| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; ids, and texts that aren't one |
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There
@@ -2055,12 +2147,9 @@ release:
   unencrypted export. Font size doesn't change these fields. Change Font in
   the settings and log out: the last character typed in the login field,
   shown for a moment while the system's "Show passwords" setting is on, is
-  in the font chosen. The setup screen is only reached without a vault: on
-  a fresh install it has the default font; for Roboto Mono, set Font to
-  Monospace in a debug build with a test vault, force-stop the app, delete
-  the vault with
-  `adb shell run-as com.jurakovic.passdroid.debug rm databases/password.db`
-  (the settings stay) and open the app again.
+  in the font chosen. On a fresh install the setup screen has the default
+  font; with Font set to Monospace, the setup of a vault added with "Add
+  vault…" on the login screen has Roboto Mono.
 - On the setup and the change password screen, each eye button shows and
   hides only its field, the cursor stays where it was, and the keyboard
   offers no suggestions while a field is shown. After a rotation all fields
@@ -2075,6 +2164,32 @@ release:
   username, email, URL and date are back, the password, 2FA secret and note
   are empty, since they aren't in the saved state.
 - Turn fingerprint unlock on and off, log in with it.
+- Vaults, in a debug build installed over the previous release, with a
+  vault that has fingerprint unlock on:
+  - The login, the entries and fingerprint unlock work as before, and the
+    login screen shows only "Add vault…" above the prompt.
+  - "Add vault…": the setup asks for a name. No name, the name of the
+    other vault (also in another case, and "Default"), and a short or
+    mismatched password are refused. Back returns to the login screen, and
+    `adb shell run-as com.jurakovic.passdroid.debug ls databases` shows no
+    new file. A rotation keeps the name. Continue opens the new vault's
+    empty list.
+  - Log out: the login screen shows the new vault's name with ▾, and its
+    dialog both vaults, the current one checked. Switch between them: each
+    master password opens only its own vault, and the entries are
+    separate. Export from one vault and import the file into the other.
+  - Turn fingerprint unlock on in both vaults: choosing a vault opens its
+    prompt, and each fingerprint opens its own vault. Turn it off in one
+    vault, or change that vault's master password: the other's still
+    works. Adding a fingerprint to the phone turns it off in both, each at
+    its next unlock.
+  - A logout after the timeout, one by turning the screen off, and a
+    process restart (the developer option "Don't keep activities", or the
+    app swiped away from the recent apps) return to the login screen with
+    the same vault chosen.
+  - Autofill while logged out: the login screen's button lists the vaults
+    without "Add vault…", and is hidden with one vault. The picker lists
+    the entries of the vault logged into.
 - Open the password generator in portrait and landscape and change the
   length and the characters: the rating and the bar follow.
 - On the add screen, "Generate password" fills in a password of the stored
@@ -2328,6 +2443,9 @@ Use the debug app for test vaults only.
   import, since XML normalizes line ends. Fixing it needs an escape in the
   export format.
 - Import replaces all entries; there is no merge.
+- The settings are the app's, the same for every vault: importing a
+  vault's export applies the file's settings to every vault.
+- Only one vault is open at a time; there is no search across vaults.
 - Autofill has no compatibility mode, so browsers without native autofill
   support, and Chrome without "Autofill using another service", get no
   offer. There are no inline suggestions in the keyboard: the system shows
