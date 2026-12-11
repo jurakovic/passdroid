@@ -18,6 +18,28 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"
                      tools:node="remove" />
 
+    <!-- The apps autofill needs to see on Android 11 and later, which hides
+         other apps by default -->
+    <queries>
+        <!-- The browsers whose web domain autofill trusts, see
+             TrustedBrowsers: their signing certificates are checked -->
+        <package android:name="com.android.chrome" />
+        <package android:name="org.mozilla.firefox" />
+        <package android:name="org.mozilla.focus" />
+        <package android:name="com.brave.browser" />
+        <package android:name="com.microsoft.emmx" />
+        <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="com.vivaldi.browser" />
+        <package android:name="com.duckduckgo.mobile.android" />
+        <!-- Every app with a launcher icon, so that autofill can name the
+             app that asks for a login by its label. Narrower than
+             QUERY_ALL_PACKAGES, and not a permission. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <!-- No cloud backup of the database: it would be a copy outside the
          device that only the master password protects. Encrypted exports
          are the backup. -->
@@ -98,6 +120,34 @@
 
         <receiver android:name=".ClipboardClearReceiver"
                   android:exported="false"/>
+
+        <!-- Fills logins into other apps once the user chooses Passdroid++
+             in Android's autofill settings (Android 8.0 and later; Android
+             7.x ignores it). Exported, since the system binds it, but only
+             the system holds BIND_AUTOFILL_SERVICE. -->
+        <service android:name=".PassdroidAutofillService"
+                 android:label="@string/app_name"
+                 android:exported="true"
+                 android:permission="android.permission.BIND_AUTOFILL_SERVICE"
+                 tools:targetApi="26">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data android:name="android.autofill"
+                       android:resource="@xml/autofill_service" />
+        </service>
+
+        <!-- Started by the system through the service's own PendingIntent,
+             in the task of the app that asks for a login -->
+        <activity android:name=".AutofillActivity"
+                  android:exported="false"
+                  android:theme="@android:style/Theme.Translucent.NoTitleBar"
+                  tools:targetApi="26"/>
+
+        <activity android:label="@string/autofill_fill"
+                  android:name=".AutofillPickerActivity"
+                  android:exported="false"
+                  tools:targetApi="26"/>
     </application>
 
 </manifest>

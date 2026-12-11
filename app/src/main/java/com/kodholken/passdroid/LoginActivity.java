@@ -46,6 +46,11 @@ import android.window.OnBackInvokedDispatcher;
  * Activity that displays the login screen and verifies the master password.
  */
 public class LoginActivity extends Activity {
+    // Started for a result, to unlock for autofill (see AutofillActivity):
+    // after the login it returns RESULT_OK instead of opening the password
+    // list, and back returns RESULT_CANCELED instead of leaving the app.
+    public static final String EXTRA_FOR_RESULT = "for_result";
+
     // Kept across a rotation by RetainedText instead of the saved state
     private static final int [] SECRET_FIELDS = { R.id.login_password };
 
@@ -57,6 +62,7 @@ public class LoginActivity extends Activity {
     // the login screen is shown.
     private boolean biometricPromptShown = false;
     private String theme;  // The theme setting the activity was created with
+    private boolean forResult;
 
     @Override
     protected void attachBaseContext(Context newBase) {
@@ -76,11 +82,13 @@ public class LoginActivity extends Activity {
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
 
+        forResult = getIntent().getBooleanExtra(EXTRA_FOR_RESULT, false);
+
         // If we are already logged in we are done. This will return control
         // to the MainActivity which is responsible for creating and launching
-        // the password list.
+        // the password list, or to the activity that asked for a login.
         if (Session.getInstance().isLoggedIn()) {
-            finish();
+            finishLoggedIn();
             return;
         }
 
@@ -142,7 +150,7 @@ public class LoginActivity extends Activity {
         super.onResume();
 
         if (Session.getInstance().isLoggedIn()) {
-            finish();
+            finishLoggedIn();
             return ;
         }
 
@@ -255,10 +263,29 @@ public class LoginActivity extends Activity {
     }
 
     private void handleBack() {
+        if (forResult) {
+            // Back to the activity that asked for a login, e.g. in the app
+            // whose login was to be filled
+            setResult(RESULT_CANCELED);
+            finish();
+            return;
+        }
+
         // A back key on the login menu should exit the application
         // so we need to indicate to MainActivity that it should exit
         // in onResume()
         Session.getInstance().setExitMain(true);
+        finish();
+    }
+
+    /**
+     * Finish once the user is logged in, with RESULT_OK if the login was
+     * asked for a result.
+     */
+    private void finishLoggedIn() {
+        if (forResult) {
+            setResult(RESULT_OK);
+        }
         finish();
     }
 
@@ -334,6 +361,17 @@ public class LoginActivity extends Activity {
                 Utils.error("Failed to upgrade the master key");
                 Arrays.fill(upgradedKey.getKey(), (byte) 0);
             }
+        }
+
+        // Asked for a result, e.g. by autofill: the offer of a draft waits
+        // until the list is opened, and the reminder about a short master
+        // password until a login opens it. The reminder setting is stored
+        // again here, as the list does after the other logins, so that every
+        // login stores it.
+        if (forResult) {
+            ShortPasswordReminder.renew(this, Session.getInstance().getKey());
+            finishLoggedIn();
+            return;
         }
 
         Intent intent = new Intent(this, PasswordListActivity.class);

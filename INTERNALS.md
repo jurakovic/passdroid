@@ -19,6 +19,7 @@ releasing.
 - [Screens and data flow](#screens-and-data-flow)
 - [Clipboard](#clipboard)
 - [Fingerprint unlock](#fingerprint-unlock)
+- [Autofill](#autofill)
 - [Export and import](#export-and-import)
 - [2FA codes](#2fa-codes)
 - [Password generator](#password-generator)
@@ -41,7 +42,8 @@ releasing.
 - A single-module Android app in **Java**, on the plain platform classes
   (`Activity`, `ListActivity`, `PreferenceActivity`, `SQLiteOpenHelper`). No
   AndroidX except CameraX for the QR scanner and the AndroidX libraries it
-  needs, of which the app uses androidx.core (`ContextCompat`) directly. No
+  needs, of which the app uses androidx.core (`ContextCompat`) directly, and
+  the `@RequiresApi` of androidx.annotation, which androidx.core brings. No
   dependency injection, no Kotlin in the app code.
 - `minSdk` 24 (Android 7.0), `compileSdk` and `targetSdk` 37 (Android 17).
 - Dependencies: ZXing core (QR decoding and encoding), CameraX (camera
@@ -62,7 +64,12 @@ releasing.
   outside the app. There is no `INTERNET` permission, and the manifest
   removes `ACCESS_NETWORK_STATE`, which `androidx.media3`, a dependency of
   CameraX, declares. Everything stays on the device unless the user exports
-  it.
+  it or fills it into another app.
+- An autofill service, `PassdroidAutofillService` (Android 8.0 and later),
+  fills logins into other apps once the user chooses it, see
+  [Autofill](#autofill). For it the manifest declares `<queries>` for the
+  browsers it trusts and for the apps with a launcher icon, which Android 11
+  and later need to let the app see them. They aren't a permission.
 
 ## Building
 
@@ -132,6 +139,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Entries | `PasswordListActivity`, `PasswordAdapter`, `FullWidthLayout`, `ShowActivity`, `AddActivity`, `EditActivity`, `PasswordToggle`, `DateField`, `EntryDraft`, `StatisticsActivity`, `Statistics` |
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
+| Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
 | Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup` |
 | 2FA | `Totp`, `TotpListActivity`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
@@ -141,7 +149,9 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 Resources worth knowing: `res/values-night/` (dark theme colors),
 `res/layout-land/` (landscape layouts of the About screen and the
 generator), `res/values/arrays.xml` (setting values, generator character
-sets, strength ratings), `assets/fonts/` (Roboto Mono and its license).
+sets, strength ratings), `res/xml/autofill_service.xml` (the autofill
+service, see [Autofill](#autofill)), `assets/fonts/` (Roboto Mono and its
+license).
 
 Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
 [Tests](#tests).
@@ -168,11 +178,14 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
    migrations and fills the empty pins (`DbMigration.postLoginMigration()`,
    see [Database](#database)), upgrades a legacy master key (see
    [Master key](#master-key)), and starts `PasswordListActivity`. It stays
-   below the list, so a logout returns to it.
+   below the list, so a logout returns to it. Started for autofill with
+   `EXTRA_FOR_RESULT`, it finishes with `RESULT_OK` instead, see
+   [Autofill](#autofill).
 
 Back handling: back on the login screen and on the welcome screen exits the
 app. It sets `Session.setExitMain(true)` so that `MainActivity` finishes
-itself instead of starting that screen again. Back on the password list
+itself instead of starting that screen again. A login screen started for
+autofill returns to the app that asked instead. Back on the password list
 closes the search, or else asks whether to log out. Back on the add and
 edit screens asks whether to discard unsaved changes, if there are any. On Android 13 and later
 back is handled with an `OnBackInvokedCallback`, since Android 16 doesn't
@@ -216,7 +229,11 @@ platform base classes, and `SherlockTimeoutActivity` is identical to
   no longer logged in.
 
 `LoginActivity` and `InitializeActivity` don't extend one of them, so they
-set `FLAG_SECURE` themselves, first thing in `onCreate()`.
+set `FLAG_SECURE` themselves, first thing in `onCreate()`, as does the
+autofill trampoline `AutofillActivity`, which shows nothing and runs
+`Session.clearTimeoutTimer()` itself before it checks the login. The
+autofill picker is a `TimeoutListActivity` like the list, though it runs in
+the task of another app, see [Autofill](#autofill).
 
 ### The timeout
 
@@ -229,9 +246,10 @@ set `FLAG_SECURE` themselves, first thing in `onCreate()`.
   passed**. The alarm is inexact, and since Android 14 broadcasts are held
   back while the app is cached, so the check on return is what actually
   enforces the timeout.
-- While the system file or image picker, or the camera permission dialog,
-  is open for the app, `setExtendedTimeout(true)` makes the delay at least 2
-  minutes. The activity that started the picker calls `clearTimeoutTimer()`
+- While the system file or image picker, the camera permission dialog, or
+  Android's dialog that sets the autofill service, is open for the app,
+  `setExtendedTimeout(true)` makes the delay at least 2 minutes. The
+  activity that started the picker calls `clearTimeoutTimer()`
   itself in `onActivityResult()`, which runs before `onResume()`, and
   finishes if the session ended.
 - **The alarm outlives the process** that set it, which an update or
@@ -299,16 +317,18 @@ comparing the verifier in constant time (`MessageDigest.isEqual`).
   capped at `MAX_ITERATIONS` (10,000,000); a record with more, or with fewer
   than 1, doesn't unlock.
 - `MIN_PASSWORD_LENGTH` (15) is counted in code points. It only applies to
-  new master passwords; a login with a shorter one passes
-  `EXTRA_SHORT_PASSWORD` to the list, which shows a reminder with Change,
+  new master passwords; a login with a shorter one that opens the list
+  passes `EXTRA_SHORT_PASSWORD` to it, which shows a reminder with Change,
   Later and "Don't remind me", unless that was chosen before. The choice
   is kept by `ShortPasswordReminder` in the `short_password_reminder`
   attribute, for every vault: one byte, on or off, encrypted with the
   vault key in AES-256-GCM with a random nonce and the attribute name as
   associated data, 40 characters in Base64 either way. The list reads it
   and stores it again with a fresh nonce once after every login
-  (`renew()`), so a vault has it from its first login on, short master
-  password or not; it is on while it is missing or doesn't decrypt.
+  (`renew()`), or the login screen does after a login for autofill, which
+  opens no list (see [Autofill](#autofill)). So a vault has it from its
+  first login on, short master password or not; it is on while it is
+  missing or doesn't decrypt.
   `DbMigration.changeKey()` stores it turned on, with the new key. On the
   setup and change screens `PasswordLengthHint` shows the minimum below
   the field and counts the missing characters while typing. There is no
@@ -372,7 +392,7 @@ Every value in `data` except `id` is encrypted, see
 | `data_version` | The data version, `DbMigration.DATA_VERSION` (3) |
 | `version` | An app version, e.g. `2.4`, which older databases have instead of `data_version`. Replaced by `data_version` at the next start |
 | `biometric_key` | The master key encrypted for fingerprint unlock, see [Fingerprint unlock](#fingerprint-unlock) |
-| `short_password_reminder` | Whether the list reminds of a short master password after a login (`ShortPasswordReminder`): `base64(nonce (12 bytes) \|\| AES-256-GCM(1 byte, 1 on or 0 off) \|\| tag (16 bytes))`, encrypted with the vault key, with the attribute name as associated data. Stored for every vault after each login, see [Master key](#master-key) |
+| `short_password_reminder` | Whether the list reminds of a short master password after a login that opens it (`ShortPasswordReminder`): `base64(nonce (12 bytes) \|\| AES-256-GCM(1 byte, 1 on or 0 off) \|\| tag (16 bytes))`, encrypted with the vault key, with the attribute name as associated data. Stored for every vault after each login, see [Master key](#master-key) |
 | `entry_draft` | The unsaved changes of the add or edit screen, if any, until the next login (`EntryDraft`): `v1\|<entry id, -1 for a new entry>\|<saved at, ms>\|`, then the eight fields the editors edit (system, username, password, note, URL, email, 2FA secret, date), encrypted like an entry's and separated by `\|`, each empty if it is `null`. The pin isn't one of them, since the editors keep it |
 
 Two `SQLiteOpenHelper` classes, `PasswordData` and `SystemData`, open the same
@@ -516,7 +536,10 @@ secret that isn't stored yet: the generated password to
 `ScanActivity`. The password for an encrypted import is handed back to
 `FileImportActivity` inside the process instead, like the generated password
 to the add and edit screens: `ImportPasswordActivity.takePassword()` returns
-it once and forgets it.
+it once and forgets it. The result of the autofill picker carries a secret
+by design: the login and password of the entry the user picked, in a
+`Dataset`, to the system, which fills them into the other app, see
+[Autofill](#autofill).
 
 - **`PasswordListActivity`**: `PasswordAdapter` filters by a lowercase
   substring of the system, username or email, and keeps the order of the
@@ -681,6 +704,235 @@ it once and forgets it.
   then fails if no fingerprint is enrolled).
 - The setting is a `CheckBoxPreference` that isn't persisted: the state is
   whether `biometric_key` exists.
+
+## Autofill
+
+`PassdroidAutofillService` (Android 8.0 and later) fills logins into the
+login fields of other apps and browsers, once the user has chosen
+Passdroid++ as the autofill service, see [Turning it on](#turning-it-on). It
+never holds the key and never answers with data: each request with login
+fields gets one suggestion, the app icon and "Passdroid++", which needs
+authentication and has no values. Tapping it opens Passdroid++'s own screens
+in the other app's task, and only the entry the user then taps is decrypted
+and returned to the system, which fills it. Nothing about the entries leaves
+the app before the tap: no names in the dropdown, no other entries'
+passwords in the system process.
+
+### The request
+
+- `onFillRequest()` reads the view structure of the last `FillContext`. It
+  answers with no response (`null`) for Passdroid++'s own package, and when
+  no login field is found. Any `RuntimeException` gives no response too, and
+  nothing about the request is logged, since `Utils.debug()` logs in release
+  builds too.
+- `AutofillStructure.read()` walks the structure of every window into a list
+  of `FieldClassifier.Field`s: the `AutofillId` (kept as an `Object`), the
+  autofill hints, the input type, the HTML tag and its `type`,
+  `autocomplete`, `id` and `name` attributes (`getHtmlInfo()`), the id
+  entry, the hint text, and the web domain of the node or its nearest
+  ancestor. It keeps only visible text fields (`AUTOFILL_TYPE_TEXT`); the
+  children of a hidden view are hidden too.
+- `FieldClassifier.classify()`, plain Java so the unit tests cover it, finds
+  the login fields, `LoginFields`, or none:
+  - **Password**: the first field with the hint `password`, an input type
+    with a password variation (text: password, visible password, web
+    password; number: password), or HTML `type=password`. Not a field for a
+    new password, with the hint `newPassword` or
+    `autocomplete=new-password`, so sign-up and change-password forms keep
+    the current password out of the new one.
+  - **Login**: a field that says it takes the login, by the hint `username`
+    or `emailAddress`, the `autocomplete` token `username` or `email`, an
+    email input type or HTML `type=email`, or one that looks like it:
+    - With a password field, the nearest field before it that says so, so
+      that e.g. the email field of a newsletter above the login form doesn't
+      get the login. Else the last plain text field before the password: on
+      a web page an input of type text, email or tel, or without a type,
+      elsewhere a text field or one without an input type. Else the first
+      field after the password that says so.
+    - Without a password field, the first field that says so.
+    - Else a field whose id entry (or else its HTML `id` or `name`) or hint
+      contains `user`, `login` or `mail`.
+    - Never a search box: HTML `type=search`, or `search` at the start of a
+      word of the id entry or the hint, i.e. at its start, after a character
+      that isn't a letter, or as a capital after a small letter
+      (`searchQuery`, `site_search`, `siteSearch`, not `researcher_id`). The
+      hint `username` or `emailAddress`, or the `autocomplete` token
+      `username` or `email`, outweighs the word, since those are there for
+      autofill; an email input type doesn't, since a search for an email can
+      have one too.
+  - Either field alone counts, since a login split over two pages, e.g.
+    Google's, asks for the login first. A lone search box matches nothing.
+  - An email field, one whose hint, `autocomplete` or type says so, or with
+    `mail` in its id entry or hint, gets the entry's email, else its
+    username; any other login field the username, else the email
+    (`loginValue()`).
+  - The web domain is the password field's, else the login field's. Fields
+    on two different sites, e.g. a password in a frame of another site, fill
+    only the password.
+- **The response** is one `Dataset`, with the presentation
+  `res/layout/autofill_item.xml` (the small app icon and "Passdroid++"),
+  `setValue(id, null)` for each login field, and
+  `setAuthentication()` with the `IntentSender` of
+  `PendingIntent.getActivity(…, FLAG_CANCEL_CURRENT | FLAG_IMMUTABLE)` for
+  `AutofillActivity`, with the request id as request code. Everything the
+  screens need is in that intent's extras: the fields' `AutofillId`s,
+  whether the login field takes an email, the package of the app that asks,
+  the web domain and whether it is trusted. So the system has nothing to
+  fill in, and the `PendingIntent` is immutable like the app's others; the
+  result comes back through the result of the activity that asked, which
+  needs no fill-in.
+- **The presentation** is a `RemoteViews`, which the system inflates in its
+  dropdown with its own theme and width, so it uses only what `RemoteViews`
+  allows and sets what it needs itself. The system measures the row up to
+  the dropdown's maximum width, but the app that asks places the window,
+  and on a Samsung phone a browser showed the same row at full width on one
+  page and narrower on another. Some dropdowns, e.g. Samsung's, also cut
+  off a second line and stay light in the dark theme. So it is one
+  `TextView` with the icon as a compound drawable and only the app's name
+  (`app_name`), which fits a narrow dropdown whole, on one line at 16sp,
+  ellipsized, with its own background and text color, the panel colors.
+  The system takes them from Passdroid++'s resources with its own
+  configuration: the `values-night` ones with the system dark theme,
+  whatever the Theme setting says.
+- No response has a `SaveInfo`, so the service never saves a login, and
+  `onSaveRequest()`, which isn't called, fails. No request from another app
+  makes Passdroid++ write. Only the user's own login for a fill writes, as
+  every login does: it stores the reminder setting about a short master
+  password again, see [The screens](#the-screens).
+
+### Who asks
+
+- **The app** is the package of `AssistStructure.getActivityComponent()`.
+  The system checks it against the app that asks
+  (`AutofillManagerServiceImpl.assertCallerLocked()` in AOSP), so an app
+  can't pose as another, in the header or in the confirmation.
+- **Trusted browsers**, `TrustedBrowsers`: Chrome, Firefox, Firefox Focus,
+  Brave, Edge, Samsung Internet, Vivaldi and DuckDuckGo, each by its package
+  name and the SHA-256 fingerprint of its release signing certificate,
+  copied from Google's list of privileged browsers for passkeys (the URL is
+  in the class), without its `userdebug` entries. `isTrusted()` needs the
+  package in the table and its certificate: `hasSigningCertificate(…,
+  CERT_INPUT_SHA256)` on Android 9 and later, which also knows a rotated
+  key, and on 8.x the SHA-256 of the single signature `GET_SIGNATURES`
+  gives. Only the web domain these report is trusted: the entries whose URL
+  matches it are listed first and fill without a confirmation.
+- **Any other app**: its web domain isn't trusted. A WebView's host app
+  reads what is filled into it ("AutoSpill", Black Hat Europe 2023), and an
+  app can claim any domain. No entry matches there: the user picks one from
+  the list or the search and confirms each fill.
+- No Digital Asset Links: checking them means fetching `assetlinks.json`
+  from the site, and the app has no internet access.
+- **Package visibility**: on Android 11 and later the app only sees the apps
+  the `<queries>` of the manifest declare: a `<package>` for each trusted
+  browser, so that its certificate can be checked, and an `<intent>` for
+  `MAIN`/`LAUNCHER`, so that every app with a launcher icon is visible and
+  the picker names it by its label. That is narrower than
+  `QUERY_ALL_PACKAGES`, and it isn't a permission. An app without a launcher
+  icon is named by its package. A browser that Android hides all the same
+  counts as an app.
+
+### The screens
+
+- **`AutofillActivity`**, a translucent trampoline with `FLAG_SECURE` and no
+  layout, which the system starts in the task of the app that asks. It first
+  runs `Session.clearTimeoutTimer()`, so a session whose logout is due ends
+  before the check. Logged in, it starts the picker for a result. Logged
+  out, it does what `MainActivity` does before the login screen
+  (`verifyTable()`, `DbMigration.preLoginMigration()`), says to set up
+  Passdroid++ first if there is no master key record, and otherwise starts
+  `LoginActivity` with `EXTRA_FOR_RESULT` for a result, then the picker. It
+  passes the picker's result on with `setResult()` and finishes; a cancel at
+  either step finishes it with `RESULT_CANCELED`, which fills nothing. It
+  starts nothing again after a recreation (`savedInstanceState != null`):
+  the result of the screen it started still comes to it.
+- **`LoginActivity` with `EXTRA_FOR_RESULT`** is the login screen as usual,
+  with the password or the fingerprint, the migrations and the upgrade of a
+  legacy key, so the key is in `Session`'s memory as after any login.
+  `loginDone()` then finishes with `RESULT_OK` instead of starting the list.
+  Back finishes with `RESULT_CANCELED`, without `setExitMain()`, and a login
+  screen that finds the user logged in (`onCreate()`, `onResume()`) finishes
+  with `RESULT_OK`. The offer of a draft waits until the list is opened, and
+  the reminder about a short master password until a login opens it; the
+  login screen stores the reminder setting again itself
+  (`ShortPasswordReminder.renew()`), as the list does after the other
+  logins.
+- **`AutofillPickerActivity`** (`autofill_picker.xml`, titled "Fill with
+  Passdroid++") is a screen of the session like the others, a
+  `TimeoutListActivity`: `FLAG_SECURE`, the timeout receiver and the resume
+  counting. Leaving it starts the usual logout timer, so with the default
+  settings the key is gone 5 seconds after a fill; with "Log out on close"
+  off, the next fill skips the login, as the app does.
+  - **The header** names the target: the web domain in a trusted browser,
+    otherwise the app's label and package, or the package alone if the label
+    can't be read. For fields with a web domain in an app that isn't a
+    trusted browser, it also says that they are on a web page whose site
+    can't be checked. The root of the layout has
+    `importantForAutofill="noExcludeDescendants"`, and the search field
+    `flagNoPersonalizedLearning`.
+  - **The list** has the entries of `PasswordModel.getPasswords()`, shown by
+    `PasswordAdapter` (with "Display username", and the pin icon). In a
+    trusted browser the entries whose `decryptUrl()` matches the web domain
+    (`UrlMatch`) come first, each group in the model's order, so pinned
+    entries first; the URLs aren't kept. With matches the list shows only
+    them, with a "Show all entries" button below it; without, all entries.
+    The search filters all entries. The screen takes the entries again in
+    `onResume()` if the model has loaded them again.
+  - **A tap on a match fills.** Any other entry asks first, in a dialog with
+    its own `FLAG_SECURE`: "Fill "GitHub" into Example (com.example.app)?
+    Only fill into apps you trust." in an app, "Fill "GitHub" into
+    evil.example? Its URL doesn't match this site." in a trusted browser,
+    with Fill and Cancel.
+  - **The result** is a `Dataset` with the `autofill_item` presentation and
+    `AutofillValue.forText()` of the login (`FieldClassifier.loginValue()`)
+    and of `decryptPassword()`, for the fields the form has, in
+    `AutofillManager.EXTRA_AUTHENTICATION_RESULT`. The screen finishes and
+    the system fills the fields. A password that doesn't decrypt (a damaged
+    entry) gives a message, as does an entry with neither a username nor an
+    email for a form with only a login field, and the screen stays.
+
+### Matching sites
+
+`UrlMatch`, plain Java:
+
+- `host(url)` trims the URL, prefixes `https://` when it has no scheme
+  (entries often hold `github.com`; `example.com:8443` is a host and a port,
+  not a scheme), and takes the host with `java.net.URI`, lowercased with
+  `Locale.ROOT`, without a trailing dot or a leading `www.`; `null` if there
+  is none.
+- `matches(entryUrl, webDomain)` is true if the two hosts are equal, or if
+  the entry's host has a dot and the domain's host ends with `.` and the
+  entry's host. So `example.com` matches `login.example.com`, but not
+  `evilexample.com` or `example.com.evil.net`, and a host of one label, e.g.
+  `localhost`, only itself. There is no public suffix list, see [Known
+  limitations](#known-limitations).
+
+### Turning it on
+
+The user turns it on in Settings → "Autofill service" (`autofill_service`, a
+`Preference` after `biometric_unlock` that isn't persisted), or chooses
+Passdroid++ as the autofill service in Android's settings.
+`SettingsActivity`:
+
+- removes the preference below Android 8.0;
+- in `onResume()`, sets its summary from
+  `AutofillManager.hasEnabledAutofillServices()`, i.e. whether Passdroid++
+  is the autofill service now, also after a change in Android's settings, or
+  says that autofill isn't available where `isAutofillSupported()` says so;
+- turned off, a tap starts `Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE`
+  with `package:<application id>`, Android's dialog that asks to use
+  Passdroid++, for a result, after `setExtendedTimeout(true)`, with the
+  timeout check in `onActivityResult()` as the pickers have it;
+- turned on, a tap asks "Stop filling logins into other apps?" and calls
+  `disableAutofillServices()`.
+
+Chrome asks an autofill service only once the user has selected "Autofill
+using another service" in its Settings → "Autofill and passwords" →
+"Autofill settings", which needs Passdroid++ chosen as the autofill service
+first and restarts Chrome. A browser that has its own password manager and
+no setting to use another autofill service, e.g. Opera, asks none.
+`res/xml/autofill_service.xml` is an empty `<autofill-service>`, without a
+`settingsActivity`. The service is declared with `tools:targetApi="26"`, and
+Android 7.x ignores it.
 
 ## Export and import
 
@@ -1005,6 +1257,7 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `font_size` | `normal` (`small`, `large`) | `FontSetting` | yes |
 | `date_format` | `device` (`iso`) | `DateField.format()` | yes |
 | `biometric_unlock` | not persisted | `SettingsActivity` | no |
+| `autofill_service` | not persisted: whether Passdroid++ is Android's autofill service | `SettingsActivity`, see [Autofill](#autofill) | no |
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
 
 `SettingsBackup.get()` collects the exported settings (after applying the
@@ -1028,7 +1281,9 @@ when it comes back.
   sets it to 1, which would replace the user's font size. Activities
   remember the theme they were created with and recreate themselves when it
   changed. The themes are based on `Theme.Material`, because device makers
-  restyle `DeviceDefault`.
+  restyle `DeviceDefault`. The autofill suggestion, which the system
+  inflates, follows the system dark theme alone, see
+  [The request](#the-request).
 - **Fonts**: `FontSetting` applies Roboto Mono (from `assets/fonts`) and a
   scale of 0.85, 1 or 1.2 to the values on the entry screens and in the
   lists. Labels keep their size. Sizes are in `sp`, so the system font size
@@ -1046,11 +1301,12 @@ Behavior that depends on the Android version, and where it is handled:
 | Android | What | Where |
 |---|---|---|
 | 7.0–7.1 | No platform PBKDF2-HMAC-SHA256 | `MasterKey.deriveKey()` fallback |
-| 9 | `clearPrimaryClip()` | `ClipboardClearReceiver` |
+| 8.0 | The autofill framework | `PassdroidAutofillService`, `AutofillStructure`, `AutofillActivity`, `AutofillPickerActivity` (`@RequiresApi(26)`, `tools:targetApi="26"` in the manifest); `SettingsActivity`, which shows the "Autofill service" setting only from 8.0 on |
+| 9 | `clearPrimaryClip()`, `hasSigningCertificate()` | `ClipboardClearReceiver`, `TrustedBrowsers` |
 | 9–10 | Biometric availability checks | `BiometricUnlock.isAvailable()` |
 | 10 | No clipboard reads in the background | `ClipboardClearReceiver` |
-| 11 | `BIOMETRIC_STRONG`, `setUserAuthenticationParameters()` | `BiometricUnlock` |
-| 12 | Immutable `PendingIntent`s, exported launcher activity | `Session`, `ClipboardClearReceiver`, manifest |
+| 11 | `BIOMETRIC_STRONG`, `setUserAuthenticationParameters()`, package visibility | `BiometricUnlock`, `<queries>` in the manifest |
+| 12 | Immutable `PendingIntent`s, exported launcher activity | `Session`, `ClipboardClearReceiver`, `PassdroidAutofillService`, manifest |
 | 13 | `RECEIVER_NOT_EXPORTED`, photo picker, sensitive clips, back callbacks | `Utils.registerNotExportedReceiver()`, `QrScan`, `Utils`, activities |
 | 14 | Held-back broadcasts for cached apps, `accessibilityDataSensitive` | `Session.clearTimeoutTimer()`, layouts |
 | 15 | Edge-to-edge windows | `Utils.applySystemBarInsets()` |
@@ -1064,7 +1320,7 @@ Other settings:
 - The text fields of the add and edit screen (`add.xml`), login, setup,
   password change and import password screens, the master password dialog
   of an export and of a restore (`password_dialog.xml`) and the search
-  field have
+  fields of the list and of the autofill picker (`autofill_picker.xml`) have
   `imeOptions="flagNoPersonalizedLearning"`, and these layouts have
   `importantForAutofill="noExcludeDescendants"`.
 - The password, 2FA secret, 2FA code and generated password views, and the
@@ -1081,15 +1337,19 @@ Other settings:
   After the process has been killed, the screens of a session finish
   themselves, so their text would be of no use, and the login and setup
   screens start with empty fields.
-- Only `MainActivity` is exported. The timeout and screen off receivers are
-  registered at runtime as not exported, with
-  `ContextCompat.registerReceiver()` (`Utils.registerNotExportedReceiver()`):
-  since Android 13 with `RECEIVER_NOT_EXPORTED`, before with the signature
-  permission `<application id>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
-  which AndroidX declares in the manifest. So only the app and the system
-  can send to them, and before Android 13 also apps signed with the same
-  key. The clipboard receiver is declared with
-  `exported="false"`.
+- Only `MainActivity` and the autofill service are exported, the service
+  only with `android:permission="android.permission.BIND_AUTOFILL_SERVICE"`,
+  which only the system holds, so no app can bind it. The autofill screens
+  are not exported: the system starts `AutofillActivity` through the
+  service's own immutable `PendingIntent`. The timeout and screen off
+  receivers are registered at runtime as not exported, with
+  `ContextCompat.registerReceiver()`
+  (`Utils.registerNotExportedReceiver()`): since Android 13 with
+  `RECEIVER_NOT_EXPORTED`, before with the signature permission
+  `<application id>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which
+  AndroidX declares in the manifest. So only the app and the system can send
+  to them, and before Android 13 also apps signed with the same key. The
+  clipboard receiver is declared with `exported="false"`.
 
 ## Security
 
@@ -1106,6 +1366,11 @@ Passdroid++ protects passwords and 2FA secrets **at rest**:
 
 It has **no network access** (no `INTERNET` permission), so nothing it holds
 can be sent anywhere by the app itself.
+
+With autofill turned on (see [Autofill](#autofill)), any app can ask for a
+login. It gets only the entry the user picks, on a `FLAG_SECURE` screen that
+names the app or the site, and what is filled is then that app's:
+Passdroid++ can't control what the app does with it.
 
 Out of scope, as for any app on Android:
 
@@ -1136,10 +1401,11 @@ can try passwords offline, as fast as their hardware allows.
   derivation run (almost) forever.
 - **New master passwords need at least 15 characters**, as NIST SP 800-63B-4
   asks for a password that is the only factor (see [Sources](#sources)). An
-  existing shorter password still works, but logging in with it shows a
-  reminder with a "Change" button, until the user chooses "Don't remind
-  me", which a new master password resets. The setup and change screens
-  show the minimum below the field and count the missing characters.
+  existing shorter password still works, but a login with it that opens the
+  list shows a reminder with a "Change" button, until the user chooses
+  "Don't remind me", which a new master password resets. The setup and
+  change screens show the minimum below the field and count the missing
+  characters.
 - There is no strength meter for the master password, since the
   generator's estimate assumes random characters and would rate a typed
   password like `Password1234!` as excellent.
@@ -1196,7 +1462,8 @@ passphrase is out of reach.
   key record, never the one of the file.
 - Exports have a file format version. A newer format is refused, so an older
   app doesn't import a file and leave out what it doesn't know.
-- The settings are included in exports, except fingerprint unlock. Imported
+- The settings are included in exports, except fingerprint unlock and the
+  autofill service, which is Android's setting. Imported
   settings are checked against the known settings and their allowed values.
   The import lists every setting it changed, so turning off "Log out on
   close", the screen off logout or the clipboard clearing doesn't go
@@ -1241,6 +1508,32 @@ Android 9 and later, off by default.
   a logout during the prompt can't store a wiped key. The copy is wiped when
   the prompt ends, also when it is cancelled.
 
+#### Autofill
+
+Android 8.0 and later, off until the user chooses Passdroid++ as the
+autofill service.
+
+- While it is chosen, every app's login form reaches code in the app's
+  process. Reading the form catches every `RuntimeException`, logs nothing
+  and uses no key.
+- The service never holds the key, and answers only with one suggestion,
+  "Passdroid++", without values. Unlocking is the app's own login screen,
+  under the usual logout rules.
+- Only the entry the user taps is decrypted and returned to the system. The
+  names of the entries and the other passwords never leave the app.
+- Entries are matched by URL only with the web domain a trusted browser
+  reports, checked by its signing certificate. In any other app, and for an
+  entry that doesn't match, a fill needs a confirmation that names the app
+  by its label and package, which the system checks, or the site.
+- The picker is a screen of the session, with `FLAG_SECURE`, and logs out
+  like the others: with the default settings the key is gone 5 seconds after
+  a fill.
+- It never saves a login, and no request from another app makes
+  Passdroid++ write. Only the user's own login for a fill writes, as every
+  login does, e.g. the reminder setting about a short master password.
+- The service is only exported to the system (`BIND_AUTOFILL_SERVICE`), and
+  its screens not at all.
+
 #### Session and logout
 
 - Defaults: log out **5 seconds** after the app goes to the background (5,
@@ -1274,7 +1567,9 @@ Android 9 and later, off by default.
     decrypt all fields of every entry, into copies that are dropped
     afterwards;
   - the statistics screen checks them in byte arrays that it wipes (see
-    below).
+    below);
+  - the autofill picker decrypts the password of the entry the user picks,
+    to fill it into another app.
 - The note, URL and date are decrypted when an entry is opened. For the live
   2FA code only the code generator is kept.
 - The statistics screen checks the password, 2FA secret, note, URL and
@@ -1284,7 +1579,11 @@ Android 9 and later, off by default.
   password, with a random key made for that count, and wipes the MACs once
   counted; only the numbers stay.
 - Screens pass entries by their id, so no decrypted values go through the
-  system process in intents.
+  system process in intents, except the login and password of the entry the
+  user picks for autofill, which leave the app: to the system, and from
+  there to the app that asked.
+- The autofill picker decrypts the URLs of all entries in a trusted browser
+  only to match them with the site, and doesn't keep them.
 - Typed secrets aren't in the saved instance state either, which the system
   process keeps for a stopped activity: the fields that hold them don't
   save their text, and a rotation keeps it inside the process (see
@@ -1325,12 +1624,12 @@ Android 9 and later, off by default.
   moment, so a recording of the login screen would give the master password
   away, and the eye buttons of the setup and password change screens show
   it whole. The setup screen also holds the decrypted entries of a backup
-  being restored. The 2FA QR code dialog and the master password dialogs of
-  an unencrypted export and of a restore set it too, since a dialog has its
-  own window.
-- On the entry, login, setup, password change, import password and search
-  screens, and in the master password dialogs of an unencrypted export and
-  of a restore, the
+  being restored. The 2FA QR code dialog, the master password dialogs of an
+  unencrypted export and of a restore, and the confirmation of the autofill
+  picker set it too, since a dialog has its own window.
+- On the entry, login, setup, password change, import password, search and
+  autofill picker screens, and in the master password dialogs of an
+  unencrypted export and of a restore, the
   keyboard is asked not to learn from the text fields
   (`flagNoPersonalizedLearning`), and these screens are excluded from
   autofill.
@@ -1373,8 +1672,13 @@ Android 9 and later, off by default.
   `<application id>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which before
   Android 13 keeps the receivers to the app and apps signed with its key,
   and grants nothing else.
-- Only the launcher activity is exported. The receivers are not exported,
-  and the timeout alarm is an immutable intent for the app itself.
+- Only the launcher activity and the autofill service are exported, the
+  service only to the system (`BIND_AUTOFILL_SERVICE`). The receivers are
+  not exported, and the timeout alarm and the autofill suggestion are
+  immutable intents for the app itself.
+- The `<queries>` of the manifest let the app see the trusted browsers and
+  the apps with a launcher icon on Android 11 and later, to name the app
+  that asks for a login. They aren't a permission.
 - **Android backup is off** (`allowBackup="false"`). Encrypted exports are
   the backup. On some devices a direct transfer to a new device can still
   copy the (encrypted) data.
@@ -1398,19 +1702,19 @@ Android 9 and later, off by default.
 Trade-offs that were made on purpose:
 
 - **Shorter existing master passwords still work**, with a reminder after
-  each login, so nobody is locked out. Only new master passwords need 15
-  characters.
-- **The reminder can be turned off** with "Don't remind me": one that
-  comes back after every login gets tapped away unread. The choice is kept
-  in the database, encrypted, not as a setting, so that an import or a
-  restore of settings can't turn it off for another vault's password, and
-  changing the master password turns the reminder on again. It is stored
-  for every vault, short password or not, and with a fresh nonce after
-  every login: a value only vaults with a short password had, even
-  encrypted, would show in a copy of the database which ones do, and one
-  that only changed when "Don't remind me" is tapped would show the tap in
-  two copies. The cost is that every login writes to the database, so two
-  copies show whether there was a login between them.
+  each login that opens the list, so nobody is locked out. Only new master
+  passwords need 15 characters.
+- **The reminder can be turned off** with "Don't remind me": one that comes
+  back after every such login gets tapped away unread. The choice is kept in
+  the database, encrypted, not as a setting, so that an import or a restore
+  of settings can't turn it off for another vault's password, and changing
+  the master password turns the reminder on again. It is stored for every
+  vault, short password or not, and with a fresh nonce after every login: a
+  value only vaults with a short password had, even encrypted, would show in
+  a copy of the database which ones do, and one that only changed when
+  "Don't remind me" is tapped would show the tap in two copies. The cost is
+  that every login writes to the database, so two copies show whether there
+  was a login between them.
 - **2FA secrets next to the passwords.** They still protect against the most
   common attacks: a service's password database leaking, reused passwords,
   password guessing. They don't protect when the vault itself is opened,
@@ -1438,11 +1742,28 @@ Trade-offs that were made on purpose:
   choice, but needs a library and an amount of memory that fits old phones.
   With the 15 character minimum, PBKDF2 is adequate. Also part of the
   "vault format v2".
+- **The autofill service never holds the key**, and answers each request
+  with one suggestion without values. The common way, the matching entries
+  as datasets, would put their names and passwords into the system process
+  before the user picks one.
+- **The autofill picker asks** before it fills an entry into an app, or into
+  a site its URL doesn't match. Field detection is heuristic, and the header
+  and the confirmation keep a wrong fill visible.
+- **Autofill never saves** a new login, so no request from another app
+  makes Passdroid++ write; only the user's own login for a fill writes, as
+  every login does.
+- **Web domains only from trusted browsers**, checked by their signing
+  certificates, **and no Digital Asset Links**, which would need internet
+  access. A web domain from any other app can be claimed, and a WebView's
+  host app reads what is filled into it.
+- **No compatibility mode** for browsers without native autofill support.
+  Chrome and Firefox support autofill services natively.
 - **Decrypted values are Java strings**, which can't be wiped from memory.
   That can't be solved on Android; on-demand decryption keeps it to what is
-  shown, copied or edited, the 2FA secrets for their codes, and every entry
-  during an export or a change of the key. The statistics screen decrypts
-  into byte arrays, which are wiped.
+  shown, copied, edited or filled into another app, the 2FA secrets for
+  their codes, the URLs the autofill picker matches with the site in a
+  trusted browser, and every entry during an export or a change of the key.
+  The statistics screen decrypts into byte arrays, which are wiped.
 
 ### Open items
 
@@ -1465,7 +1786,8 @@ Limitations that are not about security are listed in
   are (cloud, email). They use the weak legacy key. If one may have leaked,
   **change the master password**, since cracking an old copy reveals it.
 - If your master password is shorter than 15 characters, change it. The app
-  reminds you after each login with it, unless you chose "Don't remind me".
+  reminds you after each login with it, except a login to fill another app,
+  unless you chose "Don't remind me".
 - Move the 2FA secrets of critical accounts to a separate authenticator app
   or replace them with passkeys or hardware keys, then delete them from
   Passdroid++.
@@ -1516,13 +1838,16 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `VersionTest` | Equal versions have equal hash codes |
 | `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels |
 | `StringResourcesTest` | No line in `res/values*` ends with a backslash, see [Adding a string](#adding-a-string) |
+| `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
+| `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
+| `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There
 are no instrumented tests; screens, the code that reads and writes the
 SQLite database (e.g. the migrations and the fill of the empty pins), the
-Keystore, the camera and the clipboard are only tested by hand, see
-[Manual tests](#manual-tests).
+Keystore, the camera, the clipboard, and the autofill service and its
+screens are only tested by hand, see [Manual tests](#manual-tests).
 
 Lint runs in CI (`lintDebug`) and must have no errors.
 
@@ -1675,7 +2000,8 @@ release:
   `adb shell run-as com.jurakovic.passdroid.debug sqlite3 databases/password.db`,
   `SELECT value FROM system WHERE attribute = 'short_password_reminder';`
   gives 40 characters after each login, different each time, also for a
-  vault with a long master password.
+  vault with a long master password and after a login to fill a login into
+  another app.
 - Set Font to Monospace, then to Default. On the change password screen, a
   password shown with the eye button is in Roboto Mono, then in the default
   font, and so is the hint of the master password dialog before an
@@ -1732,6 +2058,41 @@ release:
   unpinned, and `adb logcat -s Passdroid` shows the failed fill. After
   `chmod 600` and another login the count is 0.
 - The home screen and the About screen show Passdroid++ and the version.
+- Autofill, on emulators with Android 8.0 (API 26), 11 (API 30) and 15 or
+  later, with a test vault. Chrome needs a Google Play image; Firefox
+  installs from its APK. Turn it on in Settings → "Autofill service", whose
+  summary follows; choosing Passdroid++ in Android's settings works too:
+  - In Firefox, on a login page whose host is under an entry's URL, the
+    suggestion "Passdroid++" appears. Tapping it opens the login screen. The
+    password and the fingerprint both unlock, the picker lists the entry
+    first, and a tap fills the username and the password. The same in Chrome
+    with "Autofill using another service" on.
+  - The suggestion is the icon and "Passdroid++", whole on one line, dark
+    text on light with the system's light theme and light text on dark with
+    its dark theme, also with the app's Theme setting the other way. The
+    same on a Samsung phone, if there is one, on several login pages in a
+    browser: its dropdown is narrower on some pages than on others, and
+    stays light in the dark theme.
+  - An entry that doesn't match asks first. Back on the login screen, and in
+    the picker, fills nothing and stays on the page.
+  - After a fill with the default settings, wait 10 seconds and open
+    Passdroid++: the login screen. With "Log out on close" off, a second
+    fill goes straight to the picker. Turning the screen off on the picker
+    logs out and closes it.
+  - In an app with a native login form, e.g. a small test app, the header
+    names the app by its label, also on API 30 and later, the confirmation
+    appears, and the fill works.
+  - A login split over two pages, e.g. Google's sign-in in a browser, fills
+    the login on the first page and the password on the second.
+  - Passdroid++'s own add screen and login screen get no offer. A screenshot
+    of the picker is refused.
+  - On Android 8.0 everything above works, except Chrome.
+  - Turning it off in Settings asks first; afterwards no login form offers
+    Passdroid++. The setting isn't shown on Android 7.x.
+- `aapt2 dump xmltree --file AndroidManifest.xml
+  app/build/outputs/apk/release/app-release-unsigned.apk` shows the autofill
+  service with its permission, the autofill activities not exported, and the
+  `<queries>`.
 
 ## Making changes
 
@@ -1920,6 +2281,15 @@ Use the debug app for test vaults only.
   import, since XML normalizes line ends. Fixing it needs an escape in the
   export format.
 - Import replaces all entries; there is no merge.
+- Autofill has no compatibility mode, so browsers without native autofill
+  support, and Chrome without "Autofill using another service", get no
+  offer. There are no inline suggestions in the keyboard: the system shows
+  its dropdown.
+- Autofill finds the login fields by heuristics: some forms aren't
+  recognized, and some fields are misread.
+- A login split over two pages asks twice, once on each page.
+- Sites are matched without a public suffix list, so an entry URL like
+  `co.uk` would match every site under it.
 - Many strings are hardcoded in English in the code instead of resources.
 
 The open security items, e.g. a strength meter for the master password,

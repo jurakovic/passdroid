@@ -152,7 +152,7 @@ longer password made of a few random words is easy to remember and hard to guess
 <string name="export_description">This will export the password database to a file of your choice.
 In combination with the import function this can be used to move the
 password database to another device or as a way to back up your data.
-The settings are exported as well, except fingerprint unlock.
+The settings are exported as well, except fingerprint unlock and the autofill service.
 If you export the file unencrypted make sure it is
 removed from the phone as quickly as possible since other applications will
 be able to read it.</string>
@@ -304,6 +304,33 @@ would like to transfer this entry to</string>
 <!-- %1$d is how many passwords more than one entry uses, %2$s the entries
      that use them as statistics_entry_count -->
 <string name="statistics_reused">%1$d, in %2$s</string>
+
+<!-- Autofill in other apps, see PassdroidAutofillService. The title of the
+     picker; the suggestion in the system's dropdown shows app_name -->
+<string name="autofill_fill">Fill with Passdroid++</string>
+<!-- The header of the picker. %1$s is the site, e.g. login.example.com, or
+     the app, see autofill_app_name -->
+<string name="autofill_target">Fill a login into %1$s</string>
+<!-- An app: its label, then its package -->
+<string name="autofill_app_name">%1$s (%2$s)</string>
+<string name="autofill_web_page_in_app">The fields are on a web page inside this app, which isn\'t a browser Passdroid++ knows, so the site can\'t be checked.</string>
+<string name="autofill_show_all">Show all entries</string>
+<string name="autofill_no_entries">No entries</string>
+<!-- %1$s is the entry, %2$s the app, see autofill_app_name -->
+<string name="autofill_confirm_app">Fill \"%1$s\" into %2$s? Only fill into apps you trust.</string>
+<!-- %1$s is the entry, %2$s the site -->
+<string name="autofill_confirm_site">Fill \"%1$s\" into %2$s? Its URL doesn\'t match this site.</string>
+<string name="autofill_fill_button">Fill</string>
+<string name="autofill_password_damaged">The password of this entry can\'t be decrypted.</string>
+<string name="autofill_no_login">This entry has no username or email to fill in.</string>
+<string name="autofill_no_vault">Set up Passdroid++ before filling in logins with it.</string>
+<!-- The setting that turns autofill on and off -->
+<string name="autofill_setting_title">Autofill service</string>
+<string name="autofill_setting_on">On: Passdroid++ fills logins into other apps and browsers.</string>
+<string name="autofill_setting_off">Off. Turn it on to fill logins into other apps and browsers.</string>
+<string name="autofill_setting_not_available">Not available on this device.</string>
+<string name="autofill_disable_question">Stop filling logins into other apps?</string>
+<string name="autofill_disable">Turn off</string>
 
 <!-- QR code scanning -->
 <string name="scan_qr_code">Scan QR code</string>

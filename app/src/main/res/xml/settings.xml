@@ -17,6 +17,14 @@
   android:title="@string/biometric_setting_title"
   android:summary="@string/biometric_setting_summary"/>
 
+<!-- Not persisted: the state is whether Passdroid++ is Android's autofill
+     service. SettingsActivity sets the summary, and removes it before
+     Android 8.0. -->
+<Preference
+  android:key="autofill_service"
+  android:persistent="false"
+  android:title="@string/autofill_setting_title"/>
+
 <Preference
   android:key="import_export"
   android:title="Import / Export"

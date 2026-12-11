@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The entries to fill into another app or a site, see
+     AutofillPickerActivity -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:importantForAutofill="noExcludeDescendants"
+  tools:targetApi="o"
+  android:layout_width="fill_parent"
+  android:layout_height="fill_parent"
+  android:orientation="vertical"
+  android:background="@drawable/bg_striped">
+
+  <LinearLayout
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="10dip"
+    android:background="@color/panel_background">
+
+    <!-- The site or the app the entry is filled into -->
+    <TextView
+      android:id="@+id/autofill_target"
+      android:layout_width="fill_parent"
+      android:layout_height="wrap_content"
+      android:textColor="@color/panel_text"
+      android:textSize="16sp"
+      android:textStyle="bold"/>
+
+    <!-- Shown for fields on a web page in an app that isn't a known
+         browser -->
+    <TextView
+      android:id="@+id/autofill_web_page"
+      android:layout_width="fill_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="4dip"
+      android:textColor="@color/panel_text_secondary"
+      android:textSize="14sp"
+      android:text="@string/autofill_web_page_in_app"
+      android:visibility="gone"/>
+
+    <EditText
+      android:imeOptions="flagNoPersonalizedLearning"
+      android:id="@+id/search_field"
+      android:layout_width="fill_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="6dip"
+      android:hint="@string/options_search"
+      android:maxLines="1"
+      android:inputType="text|textNoSuggestions"/>
+  </LinearLayout>
+
+  <FrameLayout
+    android:layout_width="fill_parent"
+    android:layout_height="0dip"
+    android:layout_weight="1">
+
+    <ListView
+      android:id="@android:id/list"
+      android:layout_width="fill_parent"
+      android:layout_height="fill_parent"
+      android:scrollingCache="true"
+      android:divider="@color/list_divider"
+      android:dividerHeight="1px"
+      android:overScrollHeader="#00000000"
+      android:drawSelectorOnTop="true"
+      android:listSelector="@drawable/list_item_selector"
+      android:cacheColorHint="@color/panel_background"/>
+
+    <TextView
+      android:id="@android:id/empty"
+      android:layout_width="fill_parent"
+      android:layout_height="fill_parent"
+      android:gravity="center"
+      android:padding="20dip"
+      android:textColor="#ffffff"
+      android:text="@string/autofill_no_entries"/>
+  </FrameLayout>
+
+  <!-- Shown while the list shows only the entries whose URL matches the
+       site -->
+  <Button
+    android:id="@+id/autofill_show_all"
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:text="@string/autofill_show_all"
+    android:visibility="gone"/>
+</LinearLayout>

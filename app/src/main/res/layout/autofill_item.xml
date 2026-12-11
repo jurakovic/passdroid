@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The suggestion in the system's autofill dropdown, a RemoteViews, see
+     PassdroidAutofillService: the app icon and the app's name. The system
+     inflates it with its own theme, and the dropdown is narrower on some
+     pages than on others. So it shows only the app's name, which fits a
+     narrow dropdown whole, on one line, since some dropdowns cut off a
+     second line, and has its own background and text color, the panel
+     colors, since some dropdowns stay light in the dark theme. -->
+<TextView
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="fill_parent"
+  android:layout_height="wrap_content"
+  android:gravity="center_vertical"
+  android:paddingStart="10dip"
+  android:paddingEnd="10dip"
+  android:paddingTop="8dip"
+  android:paddingBottom="8dip"
+  android:background="@color/panel_background"
+  android:drawableStart="@drawable/safe_icon_small"
+  android:drawablePadding="10dip"
+  android:textSize="16sp"
+  android:textColor="@color/panel_text"
+  android:maxLines="1"
+  android:ellipsize="end"
+  android:text="@string/app_name"/>

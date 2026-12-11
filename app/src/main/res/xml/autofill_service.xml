@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The configuration of PassdroidAutofillService, see AndroidManifest.xml.
+     No settingsActivity: Android's autofill settings show no settings
+     button for it. -->
+<autofill-service xmlns:android="http://schemas.android.com/apk/res/android"/>

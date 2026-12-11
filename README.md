@@ -37,6 +37,8 @@ other password managers](#compared-with-other-password-managers).
 - **2FA codes.** Store 2FA secrets next to the passwords and scan setup QR
   codes with the camera.
 - **Fingerprint unlock** on Android 9 and later.
+- **Autofill** of logins in other apps and browsers on Android 8.0 and
+  later: only the entry you pick, when you pick it.
 - **Encrypted exports** for backups and for moving to another phone.
 
 ## Screenshots
@@ -92,8 +94,9 @@ is encrypted.
 - A new master password needs at least 15 characters. The setup and change
   screens show how many are still missing. If an existing master password is
   shorter, a reminder with a "Change" button appears after each login with
-  it, until you tap "Don't remind me". That choice is stored encrypted,
-  and a copy of the app's data doesn't show it.
+  it, except a login to fill another app, until you tap "Don't remind me".
+  That choice is stored encrypted, and a copy of the app's data doesn't show
+  it.
 - On the setup and change screens an eye button next to each password field
   shows what you typed, and hides it again.
 - The master password can be changed in Settings. If it is forgotten, the
@@ -117,8 +120,9 @@ on in Settings.
 - After Passdroid++ has been in the background for **5 seconds**. You can
   choose 5 or 30 seconds, 1 or 5 minutes, or turn "Log out on close" off.
 - **When the screen turns off** (a setting, on by default).
-- While the system file picker or image picker is open for Passdroid++, you
-  get at least 2 minutes.
+- While the system file picker or image picker, or Android's dialog that
+  makes Passdroid++ the autofill service, is open for Passdroid++, you get
+  at least 2 minutes.
 - Logging out forgets the key and everything that was decrypted.
 - Unsaved changes on the add or edit screen are kept, encrypted, and
   offered after the next login.
@@ -132,6 +136,34 @@ on in Settings.
 - Where Android lets Passdroid++ read the clipboard, which since Android 10 is
   only while it is open, something you copied in another app in the meantime
   is left alone.
+
+### Autofill
+
+On Android 8.0 and later Passdroid++ can fill your logins into other apps
+and browsers. Turn it on in Settings → "Autofill service", which asks
+Android to use Passdroid++, and tap it again to turn it off. Choosing
+Passdroid++ as the autofill service in Android's settings works too. Then,
+in Chrome, tap More (⋮) → Settings → "Autofill and passwords" → "Autofill
+settings", select "Autofill using another service" and tap "Restart Chrome"
+(see [Chrome Help](https://support.google.com/chrome/answer/142893?co=GENIE.Platform%3DAndroid)).
+A browser that has its own password manager and no setting to use another
+autofill service, such as Opera, doesn't ask Passdroid++, so nothing is
+offered there.
+
+- On a login form, Passdroid++ shows up with its icon in the autofill
+  suggestions. Tap it, log in if you aren't logged in, with the master
+  password or the fingerprint, and tap the entry to fill in. Nothing is
+  filled in before you tap an entry, and the usual automatic logout follows.
+- In Chrome, Firefox, Firefox Focus, Brave, Edge, Samsung Internet, Vivaldi
+  and DuckDuckGo, the entries whose URL matches the site come first and fill
+  in right away. Passdroid++ checks by its signature that the browser is the
+  real one.
+- In other apps, and for an entry whose URL doesn't match the site, pick the
+  entry from the list or the search, and confirm that it goes into the app
+  or the site the screen names.
+- The login field gets the username or the email, whichever it asks for,
+  else the other.
+- Passdroid++ doesn't save new logins, and doesn't support passkeys.
 
 ### 2FA codes
 
@@ -172,7 +204,8 @@ on in Settings.
   An encrypted export needs the master password that was current when it was
   made, and a modified file is not imported. An unencrypted export asks for
   the master password first.
-- Exports include your settings, except fingerprint unlock.
+- Exports include your settings, except fingerprint unlock and the autofill
+  service.
 - **Import** an encrypted file made with the current master password directly.
   For other encrypted files Passdroid++ asks for the master password they were
   made with. Exports of the original Passdroid can be imported.
@@ -205,6 +238,10 @@ on in Settings.
   internal messages to the app itself.
 - **Android backup is off**, so the database is not copied to the cloud.
   Encrypted exports are your backup, see [Backups](#backups).
+- **Autofill**, if you turn it on: other apps can ask for a login, but get
+  only the entry you pick, and nothing before you pick it. To name the app
+  that asks, Passdroid++ can see which apps with a launcher icon are
+  installed.
 - Screenshots and the preview in the recent apps are blocked on the screens
   that show your data and where you set up, log in with or change the master
   password.
@@ -223,7 +260,7 @@ on in Settings.
 | Internet access | None | None | Yes | Yes | Yes | Yes |
 | Sync between devices | No, encrypted exports by hand | Through a file you sync yourself | Its cloud or your own server | Its cloud | Its cloud | Your Google account |
 | Platforms | Android | Android; its files open in KeePass apps on all platforms | Android, iOS, desktop, browsers | Android, iOS, desktop, browsers | Android, iOS, desktop, browsers | Android, Chrome, iOS |
-| Autofill in other apps | No | Yes | Yes | Yes | Yes | Yes |
+| Autofill in other apps | Yes | Yes | Yes | Yes | Yes | Yes |
 | Passkeys | No | Yes | Yes | Yes | Yes | Yes |
 | 2FA codes (TOTP) | Yes | Yes | Paid plans | Paid plans | Yes | No |
 | Import from other managers | Only from the original Passdroid | KeePass files | Yes | Yes | Yes | CSV |
@@ -236,8 +273,8 @@ As of November 2026, from each app's own website and documentation.
 
 ## Installing
 
-- Android 7.0 or later. Fingerprint unlock needs Android 9 or later. A camera
-  is optional.
+- Android 7.0 or later. Fingerprint unlock needs Android 9 or later,
+  autofill Android 8.0 or later. A camera is optional.
 - Passdroid++ is not on Google Play. Download `Passdroid_v<version>.apk` from
   the [releases](https://github.com/jurakovic/passdroid/releases) and open it
   on the phone. The first time, Android asks you to allow installing apps
@@ -295,11 +332,12 @@ of Passdroid++.
   empty one.
 - Every logout, also the automatic ones, wipes the key and the decrypted
   entries; 2.3 only did that for a logout from the menu. Passwords and 2FA
-  secrets are only decrypted while they are shown, copied or edited, 2FA
-  secrets also for their codes, and all of them for an export or a change
-  of the encryption key, e.g. to a new master password, which decrypt
-  copies of all entries and drop them afterwards. The statistics decrypt
-  them only into memory that is wiped right away.
+  secrets are only decrypted while they are shown, copied or edited, a
+  password also when you fill it into another app, 2FA secrets also for
+  their codes, and all of them for an export or a change of the encryption
+  key, e.g. to a new master password, which decrypt copies of all entries
+  and drop them afterwards. The statistics decrypt them only into memory
+  that is wiped right away.
 - Copied passwords are removed from the clipboard after 45 seconds and are
   hidden in the clipboard preview. 2.3 only cleared the clipboard when the
   screen turned off.
@@ -314,6 +352,7 @@ of Passdroid++.
 ### New features
 
 - Fingerprint unlock.
+- Autofill of logins in other apps and browsers.
 - Email, 2FA secret and date fields.
 - 2FA codes on the entry and on their own screen, scanning of setup QR codes,
   and showing a secret as a QR code.
