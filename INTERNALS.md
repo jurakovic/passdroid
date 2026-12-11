@@ -711,7 +711,7 @@ by design: the login and password of the entry the user picked, in a
 login fields of other apps and browsers, once the user has chosen
 Passdroid++ as the autofill service, see [Turning it on](#turning-it-on). It
 never holds the key and never answers with data: each request with login
-fields gets one suggestion, "Fill with Passdroid++", which needs
+fields gets one suggestion, the app icon and "Passdroid++", which needs
 authentication and has no values. Tapping it opens Passdroid++'s own screens
 in the other app's task, and only the entry the user then taps is decrypted
 and returned to the system, which fills it. Nothing about the entries leaves
@@ -770,8 +770,8 @@ passwords in the system process.
     on two different sites, e.g. a password in a frame of another site, fill
     only the password.
 - **The response** is one `Dataset`, with the presentation
-  `res/layout/autofill_item.xml` (the small app icon and "Fill with
-  Passdroid++"), `setValue(id, null)` for each login field, and
+  `res/layout/autofill_item.xml` (the small app icon and "Passdroid++"),
+  `setValue(id, null)` for each login field, and
   `setAuthentication()` with the `IntentSender` of
   `PendingIntent.getActivity(…, FLAG_CANCEL_CURRENT | FLAG_IMMUTABLE)` for
   `AutofillActivity`, with the request id as request code. Everything the
@@ -783,13 +783,17 @@ passwords in the system process.
   needs no fill-in.
 - **The presentation** is a `RemoteViews`, which the system inflates in its
   dropdown with its own theme and width, so it uses only what `RemoteViews`
-  allows and sets what it needs itself. Some dropdowns, e.g. Samsung's, are
-  about half the screen wide, cut off a second line, and stay light in the
-  dark theme. So it is one `TextView` with the icon as a compound drawable,
-  the text on one line at 16sp, ellipsized, and its own background and text
-  color, the panel colors. The system takes them from Passdroid++'s
-  resources with its own configuration: the `values-night` ones with the
-  system dark theme, whatever the Theme setting says.
+  allows and sets what it needs itself. The system measures the row up to
+  the dropdown's maximum width, but the app that asks places the window,
+  and on a Samsung phone a browser showed the same row at full width on one
+  page and narrower on another. Some dropdowns, e.g. Samsung's, also cut
+  off a second line and stay light in the dark theme. So it is one
+  `TextView` with the icon as a compound drawable and only the app's name
+  (`app_name`), which fits a narrow dropdown whole, on one line at 16sp,
+  ellipsized, with its own background and text color, the panel colors.
+  The system takes them from Passdroid++'s resources with its own
+  configuration: the `values-night` ones with the system dark theme,
+  whatever the Theme setting says.
 - No response has a `SaveInfo`, so the service never saves a login, and
   `onSaveRequest()`, which isn't called, fails. No request from another app
   makes Passdroid++ write. Only the user's own login for a fill writes, as
@@ -1512,8 +1516,8 @@ autofill service.
 - While it is chosen, every app's login form reaches code in the app's
   process. Reading the form catches every `RuntimeException`, logs nothing
   and uses no key.
-- The service never holds the key, and answers only with "Fill with
-  Passdroid++", without values. Unlocking is the app's own login screen,
+- The service never holds the key, and answers only with one suggestion,
+  "Passdroid++", without values. Unlocking is the app's own login screen,
   under the usual logout rules.
 - Only the entry the user taps is decrypted and returned to the system. The
   names of the entries and the other passwords never leave the app.
@@ -2058,15 +2062,16 @@ release:
   later, with a test vault. Chrome needs a Google Play image; Firefox
   installs from its APK. Turn it on in Settings → "Autofill service", whose
   summary follows; choosing Passdroid++ in Android's settings works too:
-  - In Firefox, on a login page whose host is under an entry's URL, "Fill
-    with Passdroid++" appears. Tapping it opens the login screen. The
+  - In Firefox, on a login page whose host is under an entry's URL, the
+    suggestion "Passdroid++" appears. Tapping it opens the login screen. The
     password and the fingerprint both unlock, the picker lists the entry
     first, and a tap fills the username and the password. The same in Chrome
     with "Autofill using another service" on.
-  - The suggestion is one line with the icon, dark text on light with the
-    system's light theme and light text on dark with its dark theme, also
-    with the app's Theme setting the other way. The same on a Samsung
-    phone, if there is one: its dropdown is about half the screen wide and
+  - The suggestion is the icon and "Passdroid++", whole on one line, dark
+    text on light with the system's light theme and light text on dark with
+    its dark theme, also with the app's Theme setting the other way. The
+    same on a Samsung phone, if there is one, on several login pages in a
+    browser: its dropdown is narrower on some pages than on others, and
     stays light in the dark theme.
   - An entry that doesn't match asks first. Back on the login screen, and in
     the picker, fills nothing and stays on the page.
@@ -2083,7 +2088,7 @@ release:
     of the picker is refused.
   - On Android 8.0 everything above works, except Chrome.
   - Turning it off in Settings asks first; afterwards no login form offers
-    "Fill with Passdroid++". The setting isn't shown on Android 7.x.
+    Passdroid++. The setting isn't shown on Android 7.x.
 - `aapt2 dump xmltree --file AndroidManifest.xml
   app/build/outputs/apk/release/app-release-unsigned.apk` shows the autofill
   service with its permission, the autofill activities not exported, and the

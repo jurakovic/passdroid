@@ -27,8 +27,8 @@ import androidx.annotation.RequiresApi;
  * has chosen Passdroid++ as the autofill service in Android's settings.
  *
  * The service never holds the key and never answers with data. Each request
- * with login fields gets one suggestion, "Fill with Passdroid++", which
- * needs authentication and has no values. Tapping it starts
+ * with login fields gets one suggestion, the app icon and "Passdroid++",
+ * which needs authentication and has no values. Tapping it starts
  * AutofillActivity in the other app's task, which unlocks if needed and lets
  * the user pick an entry in AutofillPickerActivity. Only the picked entry is
  * decrypted and returned to the system, which fills it. Nothing about the
@@ -112,8 +112,8 @@ public class PassdroidAutofillService extends AutofillService {
     }
 
     /**
-     * The suggestion in the system's dropdown: the app icon and "Fill with
-     * Passdroid++".
+     * The suggestion in the system's dropdown: the app icon and
+     * "Passdroid++".
      */
     static RemoteViews createPresentation(Context context) {
         return new RemoteViews(context.getPackageName(), R.layout.autofill_item);

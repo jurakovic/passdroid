@@ -14,8 +14,8 @@ import androidx.annotation.RequiresApi;
 
 /**
  * Started by the system, in the task of the app that asks for a login, when
- * the user taps "Fill with Passdroid++", see PassdroidAutofillService. A
- * translucent screen without a layout: it starts the login screen if the
+ * the user taps the suggestion "Passdroid++", see PassdroidAutofillService.
+ * A translucent screen without a layout: it starts the login screen if the
  * user isn't logged in, then the picker, and passes the picker's result,
  * the entry to fill, back to the system. A cancel at either step fills
  * nothing.

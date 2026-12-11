@@ -150,10 +150,10 @@ A browser that has its own password manager and no setting to use another
 autofill service, such as Opera, doesn't ask Passdroid++, so nothing is
 offered there.
 
-- On a login form, Passdroid++ offers "Fill with Passdroid++". Tap it, log
-  in if you aren't logged in, with the master password or the fingerprint,
-  and tap the entry to fill in. Nothing is filled in before you tap an
-  entry, and the usual automatic logout follows.
+- On a login form, Passdroid++ shows up with its icon in the autofill
+  suggestions. Tap it, log in if you aren't logged in, with the master
+  password or the fingerprint, and tap the entry to fill in. Nothing is
+  filled in before you tap an entry, and the usual automatic logout follows.
 - In Chrome, Firefox, Firefox Focus, Brave, Edge, Samsung Internet, Vivaldi
   and DuckDuckGo, the entries whose URL matches the site come first and fill
   in right away. Passdroid++ checks by its signature that the browser is the

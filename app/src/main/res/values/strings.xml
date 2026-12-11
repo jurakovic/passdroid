@@ -305,8 +305,8 @@ would like to transfer this entry to</string>
      that use them as statistics_entry_count -->
 <string name="statistics_reused">%1$d, in %2$s</string>
 
-<!-- Autofill in other apps, see PassdroidAutofillService. The suggestion in
-     the system's dropdown, and the title of the picker -->
+<!-- Autofill in other apps, see PassdroidAutofillService. The title of the
+     picker; the suggestion in the system's dropdown shows app_name -->
 <string name="autofill_fill">Fill with Passdroid++</string>
 <!-- The header of the picker. %1$s is the site, e.g. login.example.com, or
      the app, see autofill_app_name -->
