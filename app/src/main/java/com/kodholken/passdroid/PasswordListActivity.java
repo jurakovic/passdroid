@@ -20,12 +20,8 @@
 package com.kodholken.passdroid;
 
 import java.util.Date;
-import java.util.List;
-
-import com.kodholken.passdroid.db.Vaults;
 
 import android.annotation.SuppressLint;
-import android.app.ActionBar;
 import android.app.AlertDialog;
 
 import android.content.Context;
@@ -647,30 +643,6 @@ implements PasswordModelListener {
         alertDialog.show();
     }
 
-    /**
-     * Show the name of the vault as the subtitle when there is more than
-     * one, also after it was renamed. Each reload of the list does, also
-     * one the model starts, e.g. after an export loaded the entries.
-     */
-    private void updateVaultName() {
-        ActionBar actionBar = getActionBar();
-        if (actionBar == null) {
-            return;
-        }
-
-        List<Vaults.Vault> vaults = Vaults.list(this);
-        String current = Vaults.getCurrentId(this);
-        String name = null;
-        if (vaults.size() > 1) {
-            for (Vaults.Vault vault : vaults) {
-                if (vault.id.equals(current)) {
-                    name = vault.getName(this);
-                }
-            }
-        }
-        actionBar.setSubtitle(name);
-    }
-
     private void loadPasswords() {
         PasswordEntry [] entries =
             PasswordModel.getInstance(this).getPasswords();
@@ -689,7 +661,10 @@ implements PasswordModelListener {
             list.setVisibility(View.VISIBLE);
         }
 
-        updateVaultName();
+        // The name of the vault as the subtitle when there is more than one,
+        // also after it was renamed. Each reload of the list shows it, also
+        // one the model starts, e.g. after an export loaded the entries.
+        Utils.showVaultName(this);
     }
 
     @Override

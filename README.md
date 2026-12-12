@@ -192,6 +192,8 @@ offered there.
 - A login stored in several vaults is offered only from the vault you are
   logged into. There is no search across vaults: each vault has its own
   master password, and only one is unlocked at a time.
+- With several vaults, the list of entries to fill shows the vault's name
+  at the top, as the app's list of entries does.
 - In Chrome, Firefox, Firefox Focus, Brave, Edge, Samsung Internet, Vivaldi
   and DuckDuckGo, the entries whose URL matches the site come first and fill
   in right away. Passdroid++ checks by its signature that the browser is the

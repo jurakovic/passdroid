@@ -668,9 +668,10 @@ by design: the login and password of the entry the user picked, in a
   whole width it is offered. A long press asks whether to copy the password,
   which is decrypted only on "Yes". The entry is taken from the adapter, not
   the model, so the right one is used while the list is filtered. With more
-  than one vault, the action bar has the vault's name as its subtitle,
-  updated whenever the list reloads: in `onResume()` with `needReload`, and
-  when the model has loaded the entries again, e.g. for an export.
+  than one vault, the action bar has the vault's name as its subtitle
+  (`Utils.showVaultName()`, which the autofill picker uses too), updated
+  whenever the list reloads: in `onResume()` with `needReload`, and when
+  the model has loaded the entries again, e.g. for an export.
   After a login it shows, one after the other: the result of a restore on
   the welcome screen (see
   [Restoring on the welcome screen](#restoring-on-the-welcome-screen)); if
@@ -995,7 +996,10 @@ passwords in the system process.
   `TimeoutListActivity`: `FLAG_SECURE`, the timeout receiver and the resume
   counting. Leaving it starts the usual logout timer, so with the default
   settings the key is gone 5 seconds after a fill; with "Log out on close"
-  off, the next fill skips the login, as the app does.
+  off, the next fill skips the login, as the app does. With more than one
+  vault, its action bar has the vault's name as its subtitle, as the list
+  of entries has (`Utils.showVaultName()`), set in `onResume()`, so that it
+  follows a rename in the app's own task.
   - **The header** names the target: the web domain in a trusted browser,
     otherwise the app's label and package, or the package alone if the label
     can't be read. For fields with a web domain in an app that isn't a
@@ -1442,9 +1446,9 @@ when it comes back.
   restyle `DeviceDefault`. Both set the action bar's style to
   `PassdroidActionBar`, Material's with a subtitle of 14sp instead of 16dp,
   in its color and font (`PassdroidActionBarSubtitle`), for the vault's
-  name on the list of entries. The autofill suggestion, which the system
-  inflates, follows the system dark theme alone, see
-  [The request](#the-request).
+  name on the list of entries and in the autofill picker. The autofill
+  suggestion, which the system inflates, follows the system dark theme
+  alone, see [The request](#the-request).
 - **Fonts**: `FontSetting` applies Roboto Mono (from `assets/fonts`) and a
   scale of 0.85, 1 or 1.2 to the values on the entry screens and in the
   lists. Labels keep their size. Sizes are in `sp`, so the system font size
@@ -2243,7 +2247,8 @@ release:
     the same vault chosen.
   - Autofill while logged out: the login screen's button lists the vaults
     without "Add vault…", and is hidden with one vault. The picker lists
-    the entries of the vault logged into.
+    the entries of the vault logged into, and has its name as its subtitle,
+    at the size of the list's; with one vault it has none.
   - With two vaults, the list has the vault's name as its subtitle, at
     14sp in the light and the dark theme alike, and with one vault none.
     Rename a vault in Settings → "Vault name": the summary, the subtitle
