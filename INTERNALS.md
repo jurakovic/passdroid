@@ -148,10 +148,11 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 
 Resources worth knowing: `res/values-night/` (dark theme colors),
 `res/layout-land/` (landscape layouts of the About screen and the
-generator), `res/values/arrays.xml` (setting values, generator character
-sets, strength ratings), `res/xml/autofill_service.xml` (the autofill
-service, see [Autofill](#autofill)), `assets/fonts/` (Roboto Mono and its
-license).
+generator), `res/values-land/` (the action bar's subtitle in landscape,
+see [Settings, theme and fonts](#settings-theme-and-fonts)),
+`res/values/arrays.xml` (setting values, generator character sets,
+strength ratings), `res/xml/autofill_service.xml` (the autofill service,
+see [Autofill](#autofill)), `assets/fonts/` (Roboto Mono and its license).
 
 Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
 [Tests](#tests).
@@ -1444,11 +1445,14 @@ when it comes back.
   remember the theme they were created with and recreate themselves when it
   changed. The themes are based on `Theme.Material`, because device makers
   restyle `DeviceDefault`. Both set the action bar's style to
-  `PassdroidActionBar`, Material's with a subtitle of 14sp instead of 16dp,
-  in its color and font (`PassdroidActionBarSubtitle`), for the vault's
-  name on the list of entries and in the autofill picker. The autofill
-  suggestion, which the system inflates, follows the system dark theme
-  alone, see [The request](#the-request).
+  `PassdroidActionBar`, Material's with a subtitle of 14sp in portrait
+  instead of 16dp, in its color and font (`PassdroidActionBarSubtitle`),
+  for the vault's name on the list of entries and in the autofill picker.
+  In landscape, where Material's is smaller (12dp on a phone, whose action
+  bar is lower then), the subtitle keeps Material's size
+  (`values-land/themes.xml`). The autofill suggestion, which the system
+  inflates, follows the system dark theme alone, see
+  [The request](#the-request).
 - **Fonts**: `FontSetting` applies Roboto Mono (from `assets/fonts`) and a
   scale of 0.85, 1 or 1.2 to the values on the entry screens and in the
   lists. Labels keep their size. Sizes are in `sp`, so the system font size
@@ -2250,12 +2254,13 @@ release:
     the entries of the vault logged into, and has its name as its subtitle,
     at the size of the list's; with one vault it has none.
   - With two vaults, the list has the vault's name as its subtitle, at
-    14sp in the light and the dark theme alike, and with one vault none.
-    Rename a vault in Settings → "Vault name": the summary, the subtitle
-    and, after a logout, the login screen show the new name. Rename it
-    again, then export from Settings before going back to the list: the
-    subtitle shows the new name. An empty name and the other vault's are
-    refused.
+    14sp in portrait, in the light and the dark theme alike, and with one
+    vault none. Rotated to landscape on a phone, the subtitle gets smaller
+    than in portrait, not bigger, also in the autofill picker. Rename a
+    vault in Settings → "Vault name": the summary, the subtitle and, after
+    a logout, the login screen show the new name. Rename it again, then
+    export from Settings before going back to the list: the subtitle shows
+    the new name. An empty name and the other vault's are refused.
   - Settings → "Delete this vault": Cancel, and "Export first", which opens
     the export screen, keep it. A wrong master password is refused and
     asked for again. The right one returns to the login screen with the
