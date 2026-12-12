@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- On a tablet 14sp in both orientations, smaller than Material's 16dp,
+         which a tablet keeps in landscape too. It takes precedence over
+         values-land/themes.xml, which is for a phone in landscape. -->
+    <style name="PassdroidActionBarSubtitle" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Subtitle">
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>

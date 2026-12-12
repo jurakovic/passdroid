@@ -10,7 +10,7 @@
     </style>
 
     <!-- The action bar of the dark Material theme, with the subtitle of
-         values/themes.xml, smaller in portrait -->
+         values/themes.xml, smaller except on a phone in landscape -->
     <style name="PassdroidActionBar" parent="@android:style/Widget.Material.ActionBar.Solid">
         <item name="android:subtitleTextStyle">@style/PassdroidActionBarSubtitle</item>
     </style>

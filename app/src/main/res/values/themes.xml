@@ -16,16 +16,17 @@
         <item name="android:actionBarStyle">@style/PassdroidActionBar</item>
     </style>
 
-    <!-- The action bar of the Material theme, with a smaller subtitle in
-         portrait, e.g. the name of the vault on the list of entries. The dark
-         theme's is in values-night/themes.xml. -->
+    <!-- The action bar of the Material theme, with a smaller subtitle except
+         on a phone in landscape, e.g. the name of the vault on the list of
+         entries. The dark theme's is in values-night/themes.xml. -->
     <style name="PassdroidActionBar" parent="@android:style/Widget.Material.Light.ActionBar.Solid">
         <item name="android:subtitleTextStyle">@style/PassdroidActionBarSubtitle</item>
     </style>
 
-    <!-- In portrait 14sp instead of the 16dp of the Material subtitle, with
-         its color and font. In landscape the Material size, see
-         values-land/themes.xml. -->
+    <!-- 14sp instead of the 16dp of the Material subtitle, with its color
+         and font. On a phone in landscape the Material size, see
+         values-land/themes.xml, and on a tablet 14sp in both orientations,
+         see values-sw600dp/themes.xml. -->
     <style name="PassdroidActionBarSubtitle" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Subtitle">
         <item name="android:textSize">14sp</item>
     </style>

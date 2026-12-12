@@ -148,8 +148,9 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 
 Resources worth knowing: `res/values-night/` (dark theme colors),
 `res/layout-land/` (landscape layouts of the About screen and the
-generator), `res/values-land/` (the action bar's subtitle in landscape,
-see [Settings, theme and fonts](#settings-theme-and-fonts)),
+generator), `res/values-land/` and `res/values-sw600dp/` (the action
+bar's subtitle on a phone in landscape and on a tablet, see
+[Settings, theme and fonts](#settings-theme-and-fonts)),
 `res/values/arrays.xml` (setting values, generator character sets,
 strength ratings), `res/xml/autofill_service.xml` (the autofill service,
 see [Autofill](#autofill)), `assets/fonts/` (Roboto Mono and its license).
@@ -1445,13 +1446,15 @@ when it comes back.
   remember the theme they were created with and recreate themselves when it
   changed. The themes are based on `Theme.Material`, because device makers
   restyle `DeviceDefault`. Both set the action bar's style to
-  `PassdroidActionBar`, Material's with a subtitle of 14sp in portrait
-  instead of 16dp, in its color and font (`PassdroidActionBarSubtitle`),
-  for the vault's name on the list of entries and in the autofill picker.
-  In landscape, where Material's is smaller (12dp on a phone, whose action
-  bar is lower then), the subtitle keeps Material's size
-  (`values-land/themes.xml`). The autofill suggestion, which the system
-  inflates, follows the system dark theme alone, see
+  `PassdroidActionBar`, Material's with a subtitle of 14sp instead of
+  16dp, in its color and font (`PassdroidActionBarSubtitle`), for the
+  vault's name on the list of entries and in the autofill picker. On a
+  phone in landscape, where Material's is 12dp since the action bar is
+  lower, the subtitle keeps Material's size (`values-land/themes.xml`). A
+  tablet (smallest width 600dp or more), where Material's is 16dp in both
+  orientations, has 14sp in both (`values-sw600dp/themes.xml`, which takes
+  precedence over `values-land`). The autofill suggestion, which the
+  system inflates, follows the system dark theme alone, see
   [The request](#the-request).
 - **Fonts**: `FontSetting` applies Roboto Mono (from `assets/fonts`) and a
   scale of 0.85, 1 or 1.2 to the values on the entry screens and in the
@@ -2256,9 +2259,11 @@ release:
   - With two vaults, the list has the vault's name as its subtitle, at
     14sp in portrait, in the light and the dark theme alike, and with one
     vault none. Rotated to landscape on a phone, the subtitle gets smaller
-    than in portrait, not bigger, also in the autofill picker. Rename a
-    vault in Settings → "Vault name": the summary, the subtitle and, after
-    a logout, the login screen show the new name. Rename it again, then
+    than in portrait, not bigger, also in the autofill picker. On a tablet,
+    or an emulator with a smallest width of 600dp or more, it is 14sp in
+    both orientations, on the list and in the picker. Rename a vault in
+    Settings → "Vault name": the summary, the subtitle and, after a
+    logout, the login screen show the new name. Rename it again, then
     export from Settings before going back to the list: the subtitle shows
     the new name. An empty name and the other vault's are refused.
   - Settings → "Delete this vault": Cancel, and "Export first", which opens
