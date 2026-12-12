@@ -95,6 +95,26 @@ public class PasswordData extends SQLiteOpenHelper {
     }
 
     /**
+     * Insert an entry as a new row.
+     *
+     * @param entry the entry with its values encrypted, see getValues().
+     * @return the id of the new row.
+     * @throws SQLException if the database can't be written, e.g. because the
+     *         storage is full.
+     */
+    public long insert(PasswordEntry entry) {
+        SQLiteDatabase db = null;
+        try {
+            db = getWritableDatabase();
+            return db.insertOrThrow("data", null, getValues(entry));
+        } finally {
+            if (db != null) {
+                db.close();
+            }
+        }
+    }
+
+    /**
      * Write the pin of an entry, and nothing else.
      *
      * @param encPinned the encrypted value, see PasswordEntry.encryptPinned().

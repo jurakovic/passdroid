@@ -183,6 +183,40 @@ public class PasswordEntry {
         return copy;
     }
 
+    /**
+     * A copy of the entry encrypted with another key, e.g. to add it to
+     * another vault. It has every field the entry has and the pin, while a
+     * field the entry never had stays null. It holds only the encrypted
+     * values, and no id: it is a new entry. The entry itself is left as it
+     * is.
+     *
+     * @return the copy, or null if a stored field can't be decrypted with
+     *         key, see isDecrypted(), or a field can't be encrypted with
+     *         newKey, see isEncrypted(), e.g. without one.
+     */
+    public PasswordEntry encryptedCopy(byte [] key, byte [] newKey) {
+        PasswordEntry copy = decryptedCopy(key);
+        copy.id = 0;
+
+        boolean encrypted = copy.isDecrypted();
+        if (encrypted) {
+            copy.encryptAll(newKey);
+            encrypted = copy.isEncrypted();
+        }
+
+        // Only the encrypted values are kept
+        copy.decSystem   = null;
+        copy.decUsername = null;
+        copy.decPassword = null;
+        copy.decNote     = null;
+        copy.decUrl      = null;
+        copy.decEmail    = null;
+        copy.decTotp     = null;
+        copy.decDate     = null;
+        copy.decPinned   = null;
+        return encrypted ? copy : null;
+    }
+
     public void encryptAll(byte [] key) {
         encSystem   = encrypt(key, decSystem);
         encUsername = encrypt(key, decUsername);

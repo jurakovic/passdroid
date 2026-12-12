@@ -119,6 +119,14 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   are logged into: an export holds its entries, and an import replaces
   them. To fill a new vault from a backup, import the backup in its
   Settings.
+- **Copy or move an entry** to another vault with "Copy to vault…" or
+  "Move to vault…" in the menu of the entry screen, below "Pin to top":
+  choose the vault and enter its master password. The entry is copied with
+  all its fields, its 2FA secret and its pin, and a move then deletes it
+  from the vault you are logged into, which you stay logged into. There is
+  no check for duplicates: copying an entry twice gives two entries. The
+  menu has neither with one vault, nor for an entry that can't be
+  decrypted.
 - The settings are the app's, the same in every vault, so importing a
   backup into one vault applies the backup's settings to all of them.
 - **Rename** the vault you are logged into in Settings → "Vault name". With
@@ -378,7 +386,8 @@ of Passdroid++.
   password also when you fill it into another app, 2FA secrets also for
   their codes, and all of them for an export or a change of the encryption
   key, e.g. to a new master password, which decrypt copies of all entries
-  and drop them afterwards. The statistics decrypt them only into memory
+  and drop them afterwards, and an entry's for a copy or a move to another
+  vault. The statistics decrypt them only into memory
   that is wiped right away.
 - Copied passwords are removed from the clipboard after 45 seconds and are
   hidden in the clipboard preview. 2.3 only cleared the clipboard when the

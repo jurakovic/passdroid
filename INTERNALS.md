@@ -267,6 +267,52 @@ name of the vault the user is logged into, and "Delete this vault"
   finishes too, so that `MainActivity` starts the setup of a new first
   vault in `password.db`.
 
+### Copying and moving an entry
+
+The overflow menu of the entry screen has "Copy to vault…" (`MENU_COPY`)
+and "Move to vault…" (`MENU_MOVE`) below "Pin to top", when there is more
+than one vault and the entry isn't damaged (see
+[Entry encryption](#entry-encryption)), since its damaged values can't be
+encrypted again. A pin that repairs the only damaged field brings them back
+(`invalidateOptionsMenu()`).
+
+- **Choosing**: a dialog, "Copy to vault" or "Move to vault", lists the
+  other vaults by name, in the order of `Vaults.list()`, also when there is
+  only one other. It has `FLAG_SECURE` on its window, as the list of vaults
+  on the login screen.
+- **Unlocking**: each vault's entries are encrypted with its own key, and
+  only the vault the user is logged into is unlocked, so the chosen vault
+  is unlocked for this one write. Its master password, typed in the field
+  of `password_dialog.xml` with `FLAG_SECURE` on the dialog's window, is
+  checked against its record with `MasterKey.unlock()` in
+  `Utils.runWithProgress()`, as before deleting a vault; a wrong one asks
+  again. A legacy record unlocks with the legacy key, as at the login, and
+  that vault's next login upgrades the new entry with the others
+  (`DbMigration.changeKey()`). The user isn't logged into the other vault:
+  the session, the current vault and the loaded entries stay as they are,
+  since the current vault only changes while the user is logged out (see
+  [Vaults](#vaults)).
+- **Writing**: on the UI thread, like the other writes of the screen. If
+  the user has been logged out meanwhile, the screen finishes and nothing
+  is written. Otherwise `PasswordEntry.encryptedCopy()` decrypts every
+  field and the pin with the session key and encrypts them with the other
+  vault's key, into a copy without an id that keeps only the encrypted
+  values, and `Vaults.addEntry()` inserts it into that vault's `data` table
+  as a new row. The other key is wiped right after, whatever the outcome.
+  There is no check for duplicates: copying an entry twice gives two
+  entries. A copy that can't be encrypted, a vault whose entries are of an
+  older data version (see [Vaults](#vaults)) and a failed write show "The
+  entry was not copied: …" (or "moved"), and nothing is written.
+- **After a copy** a toast says "Copied to" and the vault's name, and the
+  screen stays. **A move** then deletes the row here, as Delete does
+  (`deleteEntry()`), sets `needReload`, says "Moved to" and the vault's
+  name, and finishes, back to the list or the 2FA codes screen. The two
+  databases are separate files, with no transaction across them, so a move
+  deletes the entry only once the copy is written: a failure can leave it
+  in both vaults, but never in neither. If the delete fails, the screen
+  says "The entry was copied to …, but not deleted here: …" and stays
+  open.
+
 ## Session and automatic logout
 
 `Session` is a process-wide singleton with the key, the login state, a
@@ -539,7 +585,8 @@ vault and don't know of the others. `db/Vaults`:
   before the setup, aren't vaults.
 - **The current vault** is the one that the `(Context)` constructors of the
   helpers open, and with them everything that reads or writes the
-  database. Its id is the `current_vault` setting (see
+  database, except the copy of an entry into another vault (see below).
+  Its id is the `current_vault` setting (see
   [Settings, theme and fonts](#settings-theme-and-fonts)), kept there
   rather than in `Session`, so that it is the same after Android restarts
   the process for the activity on top, which doesn't go through
@@ -556,6 +603,16 @@ vault and don't know of the others. `db/Vaults`:
 - **Renaming and deleting**: `rename()` stores the name, and `delete()`
   deletes the database and the vault's Keystore key, see
   [Renaming and deleting a vault](#renaming-and-deleting-a-vault).
+- **Writing into another vault**: `addEntry()` inserts an entry encrypted
+  with the key of a vault that isn't the current one, for a copy or a move
+  (see [Copying and moving an entry](#copying-and-moving-an-entry)). It
+  prepares that vault's database as choosing it on the login screen does
+  (`verifyTable()`, `preLoginMigration()`), creates its `data` table if it
+  has none yet (`PasswordData.verifyTable()`), and writes with
+  `PasswordData.insert()`. It refuses, writing nothing, a vault whose data
+  version isn't `DbMigration.DATA_VERSION`: the conversion its next login
+  runs on its older entries would destroy one in the current format. In
+  practice no vault has an older one, see [Database](#database).
 
 ## Entry encryption
 
@@ -591,7 +648,9 @@ fails the padding check. An entry with such a field, a damaged pin too, is
 
 - `isDecrypted()` tells whether every stored field of a decrypted copy has
   a value. `DbMigration.changeKey()` uses it to refuse re-encrypting a
-  database with the wrong key, or with a damaged entry.
+  database with the wrong key, or with a damaged entry, and
+  `encryptedCopy()`, the copy of an entry encrypted with another vault's
+  key, to refuse a damaged entry.
 - `canDecrypt()` checks every stored field of an entry without creating a
   string of any value: it decrypts into byte arrays and wipes them. The
   entry screen uses it to find a damaged entry, so that finding one
@@ -723,7 +782,10 @@ by design: the login and password of the entry the user picked, in a
   for a damaged entry, where it repairs a damaged pin and touches nothing
   else. Once exactly one row was written, it sets `needReload`, loads the
   entry again, which updates the entry list through its listener, and shows
-  a toast; the 2FA codes screen loads the entries in `onResume()`.
+  a toast; the 2FA codes screen loads the entries in `onResume()`. Below
+  it, with more than one vault and for an entry that isn't damaged, "Copy
+  to vault…" and "Move to vault…" copy or move the entry to another vault,
+  see [Copying and moving an entry](#copying-and-moving-an-entry).
 - **`EditActivity`**: works on a fully decrypted copy (`decryptedCopy()`),
   encrypts all fields again on save and updates the row. The system name is
   required, as on `AddActivity`. The editors don't edit the pin, so
@@ -754,11 +816,13 @@ by design: the login and password of the entry the user picked, in a
 - A save on the add and edit screens counts only with the session key,
   every field encrypted (`PasswordEntry.isEncrypted()`) and exactly one row
   written; a delete on the entry screen only if exactly one row was
-  deleted, and a pin or unpin only if exactly one row was written. Otherwise
-  the add and edit screens stay open with what was typed and say why the
-  entry wasn't saved, e.g. "the storage is full"
+  deleted, a pin or unpin only if exactly one row was written, and a copy
+  to another vault only with every field decrypted and encrypted again
+  with that vault's key (`isDecrypted()`, `isEncrypted()`) and the row
+  inserted there. Otherwise the add and edit screens stay open with what
+  was typed and say why the entry wasn't saved, e.g. "the storage is full"
   (`Utils.describeWriteError()`), and the entry screen says why it wasn't
-  deleted or pinned. The list reloads only after a success. An import and a master
+  deleted, pinned, copied or moved. The list reloads only after a success. An import and a master
   password change check `isEncrypted()` too, inside their transaction, so a
   failure rolls back.
 - `DateField` stores dates as local time without a time zone,
@@ -1633,6 +1697,13 @@ passphrase is out of reach.
 - Only one vault is open at a time, so the session, the logouts and
   wiping the key work as with one vault. The current vault only changes
   while the user is logged out.
+- Copying or moving an entry to another vault unlocks that vault for one
+  write, with its own master password, without logging into it: it reads
+  none of its entries, and its key is wiped right after the write, so both
+  keys are in memory only meanwhile. If the screen closes while that key
+  is derived, e.g. at a logout, the key is dropped unwiped, as at the
+  login. A move deletes the entry only once the copy is written, so a
+  failure leaves it in both vaults, never in neither.
 - The names of the vaults are in the clear, see
   [Threat model](#threat-model).
 - Deleting a vault asks for its master password and deletes its database
@@ -1760,6 +1831,9 @@ autofill service.
   - an export, a master password change and the upgrade of a legacy key
     decrypt all fields of every entry, into copies that are dropped
     afterwards;
+  - a copy or a move to another vault decrypts all fields of the entry,
+    to encrypt them with that vault's key, into a copy that drops them
+    right away;
   - the statistics screen checks them in byte arrays that it wipes (see
     below);
   - the autofill picker decrypts the password of the entry the user picks,
@@ -1812,21 +1886,23 @@ autofill service.
 #### Screens and input
 
 - The screens that show secrets, those where the master password is typed
-  (login, setup, password change, import password), and the list of vaults
-  on the login screen set `FLAG_SECURE`: no screenshots, screen recordings
-  or casts, and no content in the recent apps. A password field shows each
+  (login, setup, password change, import password), the list of vaults on
+  the login screen and the one to copy or move an entry to set
+  `FLAG_SECURE`: no screenshots, screen recordings or casts, and no
+  content in the recent apps. A password field shows each
   typed character for a moment, so a recording of the login screen would
   give the master password away, and the eye buttons of the setup and
   password change screens show it whole. The setup screen also holds the
   decrypted entries of a backup
   being restored. The 2FA QR code dialog, the master password dialogs of an
-  unencrypted export, of a restore and of deleting a vault, and the
-  confirmation of the autofill picker set it too, since a dialog has its
-  own window.
+  unencrypted export, of a restore, of deleting a vault and of copying or
+  moving an entry to another vault, and the confirmation of the autofill
+  picker set it too, since a dialog has its own window.
 - On the entry, login, setup, password change, import password, search and
   autofill picker screens, in the master password dialogs of an
-  unencrypted export, of a restore and of deleting a vault, and in the
-  dialog that renames a vault, the keyboard is asked not to learn from the
+  unencrypted export, of a restore, of deleting a vault and of copying or
+  moving an entry to another vault, and in the dialog that renames a
+  vault, the keyboard is asked not to learn from the
   text fields (`flagNoPersonalizedLearning`), and these screens are
   excluded from autofill.
 - On Android 14 and later the password, 2FA secret, 2FA code and generated
@@ -1962,7 +2038,8 @@ Trade-offs that were made on purpose:
   That can't be solved on Android; on-demand decryption keeps it to what is
   shown, copied, edited or filled into another app, the 2FA secrets for
   their codes, the URLs the autofill picker matches with the site in a
-  trusted browser, and every entry during an export or a change of the key.
+  trusted browser, an entry copied or moved to another vault, and every
+  entry during an export or a change of the key.
   The statistics screen decrypts into byte arrays, which are wiped.
 
 ### Open items
@@ -2025,7 +2102,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
-| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale |
+| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale |
 | `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, what is stored for a scan, issuer and account, URIs for QR codes |
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
@@ -2266,6 +2343,22 @@ release:
     logout, the login screen show the new name. Rename it again, then
     export from Settings before going back to the list: the subtitle shows
     the new name. An empty name and the other vault's are refused.
+  - With one vault, the menu of the entry screen has no "Copy to vault…"
+    or "Move to vault…". With two, a damaged entry (see the test above
+    that damages two entries) has neither, and still has "Pin to top".
+  - Copy a pinned entry with a 2FA secret, a note, a URL and a date: the
+    dialog lists the other vault, and a screenshot of it and of the master
+    password dialog is refused. A wrong master password asks again, Cancel
+    writes nothing, and the right one shows "Copied to …" and leaves the
+    entry open. Log into the other vault: the entry is there, pinned, with
+    every field and a working 2FA code, and the first vault still has it.
+  - Move an entry, opened from the list, and one opened with a long press
+    on the 2FA codes screen: the screen closes with "Moved to …", the list
+    and the 2FA codes screen no longer have it, and the other vault has it.
+  - With the default settings, a logout after the timeout, and one by
+    turning the screen off, while the master password dialog of a copy is
+    open, and while "Checking…" runs: the entry screen closes, and the
+    other vault has no new entry.
   - Settings → "Delete this vault": Cancel, and "Export first", which opens
     the export screen, keep it. A wrong master password is refused and
     asked for again. The right one returns to the login screen with the
@@ -2344,9 +2437,10 @@ release:
 ### Adding a field to entries
 
 1. `PasswordEntry`: the `enc`/`dec` fields with getters and setters,
-   `decryptAll()`, `encryptAll()`, `decryptedCopy()`, `decryptListFields()`
-   if the list shows or searches it, and a `decryptX()` method if it is
-   decrypted on demand.
+   `decryptAll()`, `encryptAll()`, `decryptedCopy()`, `encryptedCopy()`,
+   which drops the decrypted value, `decryptListFields()` if the list
+   shows or searches it, and a `decryptX()` method if it is decrypted on
+   demand.
 2. `PasswordData`: `COLUMNS`, `onCreate()`, `readEntry()`, `getValues()`.
 3. `Constants.DBVERSION` + 1, and an `ALTER TABLE` step in
    `DbMigration.handleDatabaseUpgrade()`.

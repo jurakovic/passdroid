@@ -19,8 +19,14 @@
 
 package com.kodholken.passdroid;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.db.PasswordData;
+import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
@@ -41,6 +47,7 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.WindowManager.LayoutParams;
+import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -48,25 +55,37 @@ import android.widget.Toast;
 
 /**
  * Activity that displays a password entry and let the user choose to edit,
- * delete or pin the entry. A pinned entry is first in the lists.
+ * delete or pin the entry, or to copy or move it to another vault. A pinned
+ * entry is first in the lists.
  *
  * The password and the 2FA secret are only decrypted when they are shown or
  * copied, and the 2FA secret once more for the live code, of which only the
  * code generator is kept. The entry is passed by its id, so that no
  * decrypted values are passed through the system in the intent.
+ *
+ * A copy or a move unlocks the other vault for that one write, with its
+ * master password, and wipes its key right after. The user stays logged
+ * into this vault.
  */
 public class ShowActivity extends SherlockTimeoutActivity {	
     public static final String EXTRA_ID = "id";
 
     private static final int REQUEST_EDIT = 1;
 
-    // Id of the menu item that pins and unpins the entry
+    // Ids of the menu items that pin and unpin the entry, and that copy and
+    // move it to another vault
     private static final int MENU_PIN = 1;
+    private static final int MENU_COPY = 2;
+    private static final int MENU_MOVE = 3;
 
     private PasswordEntry entry;  // With the fields of the list decrypted
     // A stored field can't be decrypted. The entry can't be edited, since
-    // saving would replace the damaged values with empty ones.
+    // saving would replace the damaged values with empty ones, nor copied or
+    // moved to another vault.
     private boolean damaged;
+    // The master password of another vault is being checked, for a copy or
+    // a move
+    private boolean transferring;
     private Totp totp;            // null if there is no valid 2FA secret
     private boolean hasTotp;      // The entry has a 2FA secret, maybe invalid
     private PasswordToggle passwordToggle;
@@ -252,6 +271,13 @@ public class ShowActivity extends SherlockTimeoutActivity {
                  entry != null && entry.isPinned() ? R.string.unpin_entry :
                                                      R.string.pin_entry);
 
+        // Below it, with another vault to copy or move the entry to. Not for
+        // a damaged entry, whose damaged values can't be encrypted again.
+        if (entry != null && !damaged && Vaults.list(this).size() > 1) {
+            menu.add(Menu.NONE, MENU_COPY, Menu.NONE, R.string.copy_to_vault);
+            menu.add(Menu.NONE, MENU_MOVE, Menu.NONE, R.string.move_to_vault);
+        }
+
         return super.onCreateOptionsMenu(menu);
     }
     
@@ -266,6 +292,11 @@ public class ShowActivity extends SherlockTimeoutActivity {
 
         if (item.getItemId() == MENU_PIN) {
             togglePinned();
+            return true;
+        }
+
+        if (item.getItemId() == MENU_COPY || item.getItemId() == MENU_MOVE) {
+            chooseVault(item.getItemId() == MENU_MOVE);
             return true;
         }
 
@@ -459,7 +490,14 @@ public class ShowActivity extends SherlockTimeoutActivity {
         alertDialog.setButton(AlertDialog.BUTTON1, "Yes",
                 new DialogInterface.OnClickListener() { 
             public void onClick(DialogInterface dialog, int which) {
-                deletePassword();
+                // Close the screen, or show why it failed
+                String reason = deleteEntry();
+                if (reason == null) {
+                    finish();
+                } else {
+                    Utils.alertDialog(ShowActivity.this, getString(R.string.failure),
+                                      getString(R.string.entry_not_deleted, reason));
+                }
             }
         });
 
@@ -473,11 +511,12 @@ public class ShowActivity extends SherlockTimeoutActivity {
     }
 
     /**
-     * Delete the entry and close the screen, or show why it failed.
+     * Delete the entry. Once exactly one row was deleted, the lists load the
+     * entries again.
      *
-     * @return true if the entry was deleted.
+     * @return null if the entry was deleted, else why it wasn't.
      */
-    private boolean deletePassword() {
+    private String deleteEntry() {
         int rows;
         SQLiteDatabase db = null;
         try {
@@ -485,8 +524,7 @@ public class ShowActivity extends SherlockTimeoutActivity {
             rows = db.delete("data", "id=" + entry.getId(), null);
         } catch (SQLException ex) {
             ex.printStackTrace();
-            showNotDeleted(Utils.describeWriteError(this, ex));
-            return false;
+            return Utils.describeWriteError(this, ex);
         } finally {
             if (db != null) {
                 db.close();
@@ -494,18 +532,198 @@ public class ShowActivity extends SherlockTimeoutActivity {
         }
 
         if (rows != 1) {
-            showNotDeleted(getString(R.string.error_entry_not_found));
-            return false;
+            return getString(R.string.error_entry_not_found);
         }
 
         Session.getInstance().setNeedReload(true);
-        finish();
-        return true;
+        return null;
     }
 
-    private void showNotDeleted(String reason) {
+    /**
+     * Let the user choose the vault to copy or move the entry to, from the
+     * other vaults.
+     *
+     * @param move true to move the entry, false to copy it.
+     */
+    private void chooseVault(final boolean move) {
+        if (transferring) {
+            return;
+        }
+
+        String current = Vaults.getCurrentId(this);
+        final List<Vaults.Vault> others = new ArrayList<Vaults.Vault>();
+        for (Vaults.Vault vault : Vaults.list(this)) {
+            if (!vault.id.equals(current)) {
+                others.add(vault);
+            }
+        }
+        if (others.isEmpty()) {
+            // Not offered then; the menu catches up
+            invalidateOptionsMenu();
+            return;
+        }
+
+        CharSequence [] names = new CharSequence[others.size()];
+        for (int i = 0; i < others.size(); i++) {
+            names[i] = others.get(i).getName(this);
+        }
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(move ? R.string.move_to_vault_title : R.string.copy_to_vault_title)
+            .setItems(names, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    Vaults.Vault vault = others.get(which);
+                    unlockVault(vault.id, vault.getName(ShowActivity.this), move);
+                }
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .create();
+        // A dialog has its own window, without the FLAG_SECURE of the
+        // activity, as the list of vaults on the login screen
+        dialog.getWindow().setFlags(LayoutParams.FLAG_SECURE, LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+
+    /**
+     * Unlock the vault to copy or move the entry to, with its master
+     * password. Its key is used for this one write, and then wiped.
+     */
+    private void unlockVault(String vaultId, String name, boolean move) {
+        askVaultPassword(vaultId, name, move, null);
+    }
+
+    /**
+     * Ask for the master password of the vault to copy or move the entry to.
+     *
+     * @param notice shown in front of the prompt, e.g. that the password
+     *               entered before was wrong, or null.
+     */
+    private void askVaultPassword(final String vaultId, final String name,
+                                  final boolean move, String notice) {
+        View view = View.inflate(this, R.layout.password_dialog, null);
+        final EditText field = (EditText) view.findViewById(R.id.dialog_password);
+        FontSetting.applyToPasswordField(field);
+
+        String prompt = getString(move ? R.string.move_to_vault_password :
+                                         R.string.copy_to_vault_password, name);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(move ? R.string.move_to_vault_title : R.string.copy_to_vault_title)
+            .setMessage(notice != null ? notice + " " + prompt : prompt)
+            .setView(view)
+            .setPositiveButton(move ? R.string.move_entry : R.string.copy_entry,
+                               new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    checkVaultPassword(vaultId, name, move, field.getText().toString());
+                }
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .create();
+        // A dialog has its own window, without the FLAG_SECURE of the
+        // activity that keeps it out of screenshots
+        dialog.getWindow().setFlags(LayoutParams.FLAG_SECURE, LayoutParams.FLAG_SECURE);
+        dialog.getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        field.requestFocus();
+    }
+
+    /**
+     * Derive the other vault's key from its master password in the
+     * background, since it is slow, and check it against that vault's
+     * record. The right one copies or moves the entry, a wrong one asks
+     * again. A legacy record unlocks with the legacy key, which encrypts that
+     * vault's entries until its next login upgrades them all, this one too.
+     */
+    private void checkVaultPassword(final String vaultId, final String name,
+                                    final boolean move, final String password) {
+        if (transferring) {
+            return;
+        }
+
+        final String record = new SystemData(this, Vaults.fileName(vaultId)).getKey();
+        final MasterKey [] key = new MasterKey[1];
+
+        transferring = true;
+        Utils.runWithProgress(this, getString(R.string.checking), new Runnable() {
+            @Override
+            public void run() {
+                key[0] = MasterKey.unlock(password, record);
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                transferring = false;
+                if (key[0] == null) {
+                    askVaultPassword(vaultId, name, move,
+                                     getString(R.string.vault_password_wrong));
+                    return;
+                }
+
+                transfer(vaultId, name, move, key[0].getKey());
+            }
+        });
+    }
+
+    /**
+     * Copy the entry to another vault, encrypted with that vault's key, and
+     * for a move delete it here once the copy is written. The two databases
+     * are separate files, so there is no transaction across them: in this
+     * order a failure can leave the entry in both vaults, but never in
+     * neither. Nothing changes here for a copy, the session stays in this
+     * vault, and the other key is wiped, whatever the outcome.
+     *
+     * @param otherKey the key of the other vault, which is wiped.
+     */
+    private void transfer(String vaultId, String name, boolean move, byte [] otherKey) {
+        try {
+            byte [] key = Session.getInstance().getKey();
+            if (!Session.getInstance().isLoggedIn() || key == null) {
+                // Logged out while the key was derived
+                finish();
+                return;
+            }
+
+            PasswordEntry copy = entry.encryptedCopy(key, otherKey);
+            if (copy == null) {
+                showNotTransferred(move, getString(R.string.error_not_encrypted));
+                return;
+            }
+            if (!Vaults.addEntry(this, vaultId, copy)) {
+                showNotTransferred(move, getString(R.string.error_vault_not_ready));
+                return;
+            }
+        } catch (SQLException ex) {
+            ex.printStackTrace();
+            showNotTransferred(move, Utils.describeWriteError(this, ex));
+            return;
+        } finally {
+            Arrays.fill(otherKey, (byte) 0);
+        }
+
+        if (!move) {
+            Toast.makeText(this, getString(R.string.entry_copied, name),
+                           Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String reason = deleteEntry();
+        if (reason != null) {
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.entry_moved_not_deleted, name, reason));
+            return;
+        }
+
+        // Back to the list or the 2FA codes screen, which no longer have it
+        Toast.makeText(this, getString(R.string.entry_moved, name),
+                       Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
+    private void showNotTransferred(boolean move, String reason) {
         Utils.alertDialog(this, getString(R.string.failure),
-                          getString(R.string.entry_not_deleted, reason));
+                          getString(move ? R.string.entry_not_moved :
+                                           R.string.entry_not_copied, reason));
     }
 
     /**
