@@ -20,14 +20,18 @@
 package com.kodholken.passdroid;
 
 import java.util.Arrays;
+import java.util.List;
 
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.db.DbMigration;
 import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,16 +48,23 @@ import android.window.OnBackInvokedDispatcher;
 
 /**
  * Activity that displays the login screen and verifies the master password.
+ *
+ * It logs into the current vault. The button at the top shows it and lets
+ * the user choose another one, or add one, which InitializeActivity sets
+ * up. With one vault it only offers to add one.
  */
 public class LoginActivity extends Activity {
     // Started for a result, to unlock for autofill (see AutofillActivity):
     // after the login it returns RESULT_OK instead of opening the password
     // list, and back returns RESULT_CANCELED instead of leaving the app.
+    // The vault button then offers only the vaults there are: a vault added
+    // here would open the list instead of returning to the app that asked.
     public static final String EXTRA_FOR_RESULT = "for_result";
 
     // Kept across a rotation by RetainedText instead of the saved state
     private static final int [] SECRET_FIELDS = { R.id.login_password };
 
+    private Button vaultButton;
     private Button loginButton;
     private Button fingerprintButton;
     private EditText passwordView;
@@ -129,6 +140,14 @@ public class LoginActivity extends Activity {
             }
         });
 
+        vaultButton = (Button) findViewById(R.id.vault_button);
+        vaultButton.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                handleVaultButton();
+            }
+        });
+
         Utils.applySystemBarInsets(this);
 
         // From Android 13 back events are delivered through callbacks instead
@@ -167,6 +186,19 @@ public class LoginActivity extends Activity {
             FontSetting.applyToPasswordField(passwordView);
         }
 
+        // Also after a vault was added or deleted
+        List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
+        if (vaults.isEmpty()) {
+            // The last vault was deleted: MainActivity, below, starts the
+            // setup
+            if (forResult) {
+                setResult(RESULT_CANCELED);
+            }
+            finish();
+            return;
+        }
+        updateVaultButton(vaults);
+
         // Show the fingerprint prompt automatically, unless the user just
         // logged out
         if (updateFingerprintButton() && !biometricPromptShown &&
@@ -198,6 +230,114 @@ public class LoginActivity extends Activity {
     }
 
     /**
+     * Show the current vault on the vault button, or "Add vault…" if it is
+     * the only one. Hidden with one vault when started for a result, where
+     * no vault is added.
+     */
+    private void updateVaultButton(List<Vaults.Vault> vaults) {
+        if (vaults.size() > 1) {
+            String current = Vaults.getCurrentId(this);
+            for (Vaults.Vault vault : vaults) {
+                if (vault.id.equals(current)) {
+                    vaultButton.setText(getString(R.string.vault_button,
+                                                  vault.getName(this)));
+                }
+            }
+            vaultButton.setVisibility(View.VISIBLE);
+        } else if (!forResult && !vaults.isEmpty()) {
+            vaultButton.setText(R.string.vault_add);
+            vaultButton.setVisibility(View.VISIBLE);
+        } else {
+            vaultButton.setVisibility(View.GONE);
+        }
+    }
+
+    private void handleVaultButton() {
+        if (loggingIn) {
+            return;
+        }
+
+        List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
+        if (vaults.size() > 1) {
+            chooseVault(vaults);
+        } else if (!forResult) {
+            addVault();
+        }
+    }
+
+    /**
+     * Let the user choose the vault to log into from the list of vaults, or
+     * add one.
+     */
+    private void chooseVault(final List<Vaults.Vault> vaults) {
+        String current = Vaults.getCurrentId(this);
+        CharSequence [] names = new CharSequence[vaults.size()];
+        int checked = -1;
+        for (int i = 0; i < vaults.size(); i++) {
+            names[i] = vaults.get(i).getName(this);
+            if (vaults.get(i).id.equals(current)) {
+                checked = i;
+            }
+        }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+            .setTitle(R.string.vault_choose)
+            .setSingleChoiceItems(names, checked, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    dialog.dismiss();
+                    selectVault(vaults.get(which).id);
+                }
+            });
+        if (!forResult) {
+            builder.setPositiveButton(R.string.vault_add, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    addVault();
+                }
+            });
+        }
+        AlertDialog dialog = builder.create();
+        // A dialog has its own window, without the FLAG_SECURE of the
+        // activity
+        dialog.getWindow().setFlags(LayoutParams.FLAG_SECURE, LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+
+    /**
+     * Make a vault the current one, the one the next login opens, and
+     * prepare its database as MainActivity does at the start. The password
+     * typed for the other vault is cleared, and the fingerprint prompt opens
+     * if the vault has fingerprint unlock turned on.
+     */
+    private void selectVault(String id) {
+        if (id.equals(Vaults.getCurrentId(this)) || Session.getInstance().isLoggedIn()) {
+            return;
+        }
+
+        Vaults.setCurrent(this, id);
+        SystemData system = new SystemData(this);
+        system.verifyTable();
+        DbMigration.preLoginMigration(system);
+
+        passwordView.setText("");
+        updateVaultButton(Vaults.checkCurrent(this));
+        if (updateFingerprintButton()) {
+            biometricPromptShown = true;
+            startBiometricUnlock();
+        }
+    }
+
+    /**
+     * Set up a new vault. Back returns here.
+     */
+    private void addVault() {
+        Intent intent = new Intent(this, InitializeActivity.class);
+        intent.putExtra(InitializeActivity.EXTRA_ADD_VAULT, true);
+        startActivity(intent);
+    }
+
+    /**
      * Show the fingerprint button if biometric unlock is turned on.
      *
      * @return true if the button is shown.
@@ -210,11 +350,20 @@ public class LoginActivity extends Activity {
     }
 
     private void startBiometricUnlock() {
+        // The key is of this vault, and is checked against its record
+        final String vault = Vaults.getCurrentId(this);
         BiometricUnlock.unlock(this, new BiometricUnlock.Listener() {
             @Override
             public void onSuccess(byte [] key) {
-                if (!isFinishing() && !isDestroyed() &&
-                    !Session.getInstance().isLoggedIn()) {
+                if (isFinishing() || isDestroyed()) {
+                    Arrays.fill(key, (byte) 0);
+                } else if (Session.getInstance().isLoggedIn() ||
+                           !vault.equals(Vaults.getCurrentId(LoginActivity.this))) {
+                    // The user logged in, or chose another vault, on another
+                    // login screen meanwhile
+                    Arrays.fill(key, (byte) 0);
+                    catchUp();
+                } else {
                     biometricLogin(key);
                 }
             }
@@ -290,6 +439,25 @@ public class LoginActivity extends Activity {
     }
 
     /**
+     * Catch up with another login screen, e.g. the one autofill opens in
+     * another app, once a login here was given up because the user logged
+     * in there, or chose another vault there, meanwhile. In split screen,
+     * from Android 10 on, both screens stay resumed, so onResume() doesn't
+     * run here to do it. Logged in, this screen is done, as in onResume();
+     * otherwise it shows the vault now current, the one its next login
+     * opens.
+     */
+    private void catchUp() {
+        if (Session.getInstance().isLoggedIn()) {
+            finishLoggedIn();
+            return;
+        }
+
+        updateVaultButton(Vaults.checkCurrent(this));
+        updateFingerprintButton();
+    }
+
+    /**
      * Handler for when the user press the login button after entering the
      * master password. If the correct password is entered we flag the user as
      * logged in and return control to the MainActivity which will launch the
@@ -304,6 +472,8 @@ public class LoginActivity extends Activity {
         // Not left in the field, which stays below the password list for
         // the whole session
         passwordView.setText("");
+        // The key is of this vault, and is checked against its record
+        final String vault = Vaults.getCurrentId(this);
         final String record = new SystemData(this).getKey();
         final MasterKey [] keys = new MasterKey[2];
 
@@ -323,6 +493,21 @@ public class LoginActivity extends Activity {
             @Override
             public void run() {
                 loggingIn = false;
+                // Another vault was chosen meanwhile, e.g. on the login
+                // screen that autofill opens in another app, so the key is
+                // not the current vault's, or the user logged in there and
+                // the session has a key
+                if (Session.getInstance().isLoggedIn() ||
+                    !vault.equals(Vaults.getCurrentId(LoginActivity.this))) {
+                    for (MasterKey key : keys) {
+                        if (key != null) {
+                            Arrays.fill(key.getKey(), (byte) 0);
+                        }
+                    }
+                    catchUp();
+                    return;
+                }
+
                 loginDone(keys[0] != null ? keys[0].getKey() : null, keys[1],
                           MasterKey.isTooShort(password));
             }

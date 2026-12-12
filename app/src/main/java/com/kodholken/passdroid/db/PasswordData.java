@@ -38,8 +38,18 @@ public class PasswordData extends SQLiteOpenHelper {
         "date", "pinned"
     };
 
+    /**
+     * Open the database of the current vault, see Vaults.
+     */
     public PasswordData(Context ctx) {
-        super(ctx, Constants.DBNAME, null, Constants.DBVERSION);
+        this(ctx, Vaults.getCurrentFile(ctx));
+    }
+
+    /**
+     * @param dbName the file of a vault's database, see Vaults.fileName().
+     */
+    public PasswordData(Context ctx, String dbName) {
+        super(ctx, dbName, null, Constants.DBVERSION);
     }
 
     @Override

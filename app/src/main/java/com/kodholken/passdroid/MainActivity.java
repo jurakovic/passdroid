@@ -19,8 +19,11 @@
 
 package com.kodholken.passdroid;
 
+import java.util.List;
+
 import com.kodholken.passdroid.db.DbMigration;
 import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -50,16 +53,19 @@ public class MainActivity extends Activity {
     /*
      * This method launch different activities depending on the application
      * state. If the user is flagged as logged in we proceed to the password
-     * list activity. If the database was written by a version that stored the
-     * data differently we perform migration steps. if we detect that this is the
-     * first time the application is run we prompt the user for a master
-     * password.
+     * list activity. If the database of the current vault was written by a
+     * version that stored the data differently we perform migration steps.
+     * if we detect that this is the first time the application is run we
+     * prompt the user for a master password.
      */
     private void startup() {
     	if (Session.getInstance().isLoggedIn()) {
     		Utils.startPasswordActivity(this);
     		return;
     	}
+
+    	// The current vault is one of them, if there are any
+    	List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
 
     	SystemData system = new SystemData(this);
     	system.verifyTable();
@@ -68,8 +74,9 @@ public class MainActivity extends Activity {
     	// LoginActivity#loginDone
     	DbMigration.preLoginMigration(system);
 
-    	// First time logins is detected by the absence of a master password
-    	if (system.hasKey()) {
+    	// First time logins is detected by the absence of a vault, a
+    	// database with a master password
+    	if (!vaults.isEmpty()) {
         	Intent i = new Intent(this, LoginActivity.class);
         	startActivity(i);
     	} else {

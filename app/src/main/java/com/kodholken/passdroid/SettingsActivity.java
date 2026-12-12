@@ -19,8 +19,11 @@
 
 package com.kodholken.passdroid;
 
+import java.util.Arrays;
+
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -28,6 +31,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener;
+import android.database.SQLException;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,7 +40,12 @@ import android.preference.Preference;
 import android.preference.Preference.OnPreferenceChangeListener;
 import android.preference.Preference.OnPreferenceClickListener;
 import android.provider.Settings;
+import android.text.InputFilter;
+import android.view.View;
+import android.view.WindowManager.LayoutParams;
 import android.view.autofill.AutofillManager;
+import android.widget.EditText;
+import android.widget.Toast;
 
 import androidx.annotation.RequiresApi;
 
@@ -45,6 +54,10 @@ public class SettingsActivity extends TimeoutPreferenceActivity
     private static final int REQUEST_AUTOFILL_SERVICE = 1;
 
     private CheckBoxPreference biometricPreference;
+    // The name of the vault the user is logged into, see Vaults
+    private Preference vaultNamePreference;
+    // A master password is being checked before the vault is deleted
+    private boolean checking;
     // Whether Passdroid++ is Android's autofill service. null before
     // Android 8.0, which has no autofill.
     private Preference autofillPreference;
@@ -65,6 +78,22 @@ public class SettingsActivity extends TimeoutPreferenceActivity
                 new Intent(this, ChangePasswordActivity.class));
         findPreference("import_export").setIntent(
                 new Intent(this, ImportExportActivity.class));
+
+        vaultNamePreference = findPreference("vault_name");
+        vaultNamePreference.setOnPreferenceClickListener(new OnPreferenceClickListener() {
+            @Override
+            public boolean onPreferenceClick(Preference preference) {
+                renameVault();
+                return true;
+            }
+        });
+        findPreference("delete_vault").setOnPreferenceClickListener(new OnPreferenceClickListener() {
+            @Override
+            public boolean onPreferenceClick(Preference preference) {
+                confirmDeleteVault();
+                return true;
+            }
+        });
 
         biometricPreference = (CheckBoxPreference) findPreference("biometric_unlock");
         biometricPreference.setOnPreferenceChangeListener(new OnPreferenceChangeListener() {
@@ -106,6 +135,14 @@ public class SettingsActivity extends TimeoutPreferenceActivity
             recreate();
             return;
         }
+
+        if (!Session.getInstance().isLoggedIn()) {
+            // Finished by the base class
+            return;
+        }
+
+        vaultNamePreference.setSummary(
+                Vaults.getName(this, Vaults.getCurrentId(this)));
 
         // Biometric unlock may have been turned off, e.g. after the
         // master password was changed.
@@ -198,6 +235,182 @@ public class SettingsActivity extends TimeoutPreferenceActivity
             Utils.alertDialog(this, getString(R.string.failure),
                               getString(R.string.autofill_setting_not_available));
         }
+    }
+
+    /**
+     * Ask for a new name of the vault the user is logged into. It must not
+     * be empty or another vault's, as when a vault is added.
+     */
+    private void renameVault() {
+        View view = View.inflate(this, R.layout.vault_name_dialog, null);
+        final EditText field = (EditText) view.findViewById(R.id.dialog_vault_name);
+        field.setFilters(new InputFilter [] {
+            new InputFilter.LengthFilter(Vaults.MAX_NAME_LENGTH)
+        });
+        field.setText(Vaults.getName(this, Vaults.getCurrentId(this)));
+        field.setSelection(field.getText().length());
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.vault_name_setting)
+            .setView(view)
+            .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    storeVaultName(field.getText().toString());
+                }
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .create();
+        dialog.getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        field.requestFocus();
+    }
+
+    private void storeVaultName(String text) {
+        if (!Session.getInstance().isLoggedIn()) {
+            return;
+        }
+
+        String id = Vaults.getCurrentId(this);
+        String name = Vaults.cleanName(text);
+        if (name == null) {
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.vault_name_required));
+            return;
+        }
+        if (Vaults.isNameTaken(this, Vaults.list(this), name, id)) {
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.vault_name_taken));
+            return;
+        }
+
+        try {
+            Vaults.rename(this, id, name);
+        } catch (SQLException ex) {
+            ex.printStackTrace();
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.vault_rename_failed) + " " +
+                              Utils.describeWriteError(this, ex));
+            return;
+        }
+        vaultNamePreference.setSummary(name);
+        // The list shows the name
+        Session.getInstance().setNeedReload(true);
+    }
+
+    /**
+     * Ask whether to delete the vault the user is logged into, and suggest
+     * an export first, since it can't be undone.
+     */
+    private void confirmDeleteVault() {
+        String name = Vaults.getName(this, Vaults.getCurrentId(this));
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.vault_delete_setting)
+            .setMessage(getString(R.string.vault_delete_question, name))
+            .setPositiveButton(R.string.vault_delete, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    askDeletePassword(false);
+                }
+            })
+            .setNeutralButton(R.string.vault_delete_export, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    startActivity(new Intent(SettingsActivity.this, FileExportActivity.class));
+                }
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .show();
+    }
+
+    /**
+     * Ask for the vault's master password before it is deleted, as before
+     * an unencrypted export, so that whoever holds the unlocked app can't
+     * delete it without knowing the password. The fingerprint isn't offered.
+     *
+     * @param wrong true if the password entered before was wrong.
+     */
+    private void askDeletePassword(boolean wrong) {
+        View view = View.inflate(this, R.layout.password_dialog, null);
+        final EditText field = (EditText) view.findViewById(R.id.dialog_password);
+        FontSetting.applyToPasswordField(field);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.vault_delete_setting)
+            .setMessage(wrong ? R.string.vault_delete_password_wrong :
+                                R.string.vault_delete_password)
+            .setView(view)
+            .setPositiveButton(R.string.vault_delete, new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    checkDeletePassword(field.getText().toString());
+                }
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .create();
+        // A dialog has its own window, without the FLAG_SECURE of the
+        // activity that keeps it out of screenshots
+        dialog.getWindow().setFlags(LayoutParams.FLAG_SECURE, LayoutParams.FLAG_SECURE);
+        dialog.getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        dialog.show();
+        field.requestFocus();
+    }
+
+    /**
+     * Check the master password against the vault's record in the
+     * background, since it is slow. The right one deletes the vault, a
+     * wrong one asks again.
+     */
+    private void checkDeletePassword(final String password) {
+        if (checking) {
+            return;
+        }
+
+        final String record = new SystemData(this).getKey();
+        final boolean [] correct = new boolean[1];
+
+        checking = true;
+        Utils.runWithProgress(this, getString(R.string.checking), new Runnable() {
+            @Override
+            public void run() {
+                MasterKey key = MasterKey.unlock(password, record);
+                if (key != null) {
+                    // Only the check is needed
+                    Arrays.fill(key.getKey(), (byte) 0);
+                    correct[0] = true;
+                }
+            }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                checking = false;
+                if (!Session.getInstance().isLoggedIn()) {
+                    finish();
+                    return;
+                }
+
+                if (correct[0]) {
+                    deleteVault();
+                } else {
+                    askDeletePassword(true);
+                }
+            }
+        });
+    }
+
+    /**
+     * Log out and delete the vault. The list, below this screen, finishes
+     * after the logout, and the login screen opens another vault, or
+     * finishes too if this was the last one, so that the setup starts.
+     */
+    private void deleteVault() {
+        String id = Vaults.getCurrentId(this);
+        Session.getInstance().logout();
+        if (!Vaults.delete(this, id)) {
+            Utils.error("Failed to delete the vault");
+            Toast.makeText(this, R.string.vault_delete_failed, Toast.LENGTH_LONG).show();
+        }
+        finish();
     }
 
     private void enableBiometricUnlock() {

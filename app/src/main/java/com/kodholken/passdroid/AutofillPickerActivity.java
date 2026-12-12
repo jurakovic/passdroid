@@ -151,6 +151,11 @@ public class AutofillPickerActivity extends TimeoutListActivity {
             return;
         }
 
+        // The name of the vault the entries are from, as the list of entries
+        // shows it: with more than one vault, also after it was renamed in
+        // the app's own task
+        Utils.showVaultName(this);
+
         // The model loads the entries again after a change, e.g. in the
         // app's own task
         if (PasswordModel.getInstance(this).getPasswords() != source) {

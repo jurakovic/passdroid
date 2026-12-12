@@ -19,6 +19,11 @@
 
 package com.kodholken.passdroid;
 
+import java.util.List;
+
+import com.kodholken.passdroid.db.Vaults;
+
+import android.app.ActionBar;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.ProgressDialog;
@@ -101,6 +106,31 @@ public class Utils {
                 return WindowInsets.CONSUMED;
             }
         });
+    }
+
+    /**
+     * Show the name of the current vault as the subtitle of an activity's
+     * action bar when there is more than one vault, and no subtitle with
+     * one. Call it again whenever the name may have changed, e.g. after a
+     * rename in the settings.
+     */
+    public static void showVaultName(Activity activity) {
+        ActionBar actionBar = activity.getActionBar();
+        if (actionBar == null) {
+            return;
+        }
+
+        List<Vaults.Vault> vaults = Vaults.list(activity);
+        String current = Vaults.getCurrentId(activity);
+        String name = null;
+        if (vaults.size() > 1) {
+            for (Vaults.Vault vault : vaults) {
+                if (vault.id.equals(current)) {
+                    name = vault.getName(activity);
+                }
+            }
+        }
+        actionBar.setSubtitle(name);
     }
 
     /**

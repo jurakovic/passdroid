@@ -1,0 +1,107 @@
+package com.kodholken.passdroid.db;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.security.SecureRandom;
+import java.util.HashSet;
+import java.util.Set;
+
+import org.junit.Test;
+
+import com.kodholken.passdroid.Constants;
+
+/**
+ * Tests for the files of the vaults.
+ */
+public class VaultsTest {
+    private static final String ID = "0123456789abcdef";
+
+    @Test
+    public void theDefaultVaultIsTheDatabaseOfOneVault() {
+        assertEquals("password.db", Constants.DBNAME);
+        assertEquals(Constants.DBNAME, Vaults.fileName(Vaults.DEFAULT_ID));
+        assertEquals(Vaults.DEFAULT_ID, Vaults.idOf(Constants.DBNAME));
+    }
+
+    @Test
+    public void otherVaultsHaveFilesOfTheirOwn() {
+        assertEquals("vault-" + ID + ".db", Vaults.fileName(ID));
+        assertEquals(ID, Vaults.idOf("vault-" + ID + ".db"));
+        assertEquals(ID, Vaults.idOf(Vaults.fileName(ID)));
+    }
+
+    @Test
+    public void otherFilesAreNoVaults() {
+        // Journals and the files of the write-ahead log
+        assertNull(Vaults.idOf("password.db-journal"));
+        assertNull(Vaults.idOf("password.db-wal"));
+        assertNull(Vaults.idOf("password.db-shm"));
+        assertNull(Vaults.idOf("vault-" + ID + ".db-journal"));
+        assertNull(Vaults.idOf("vault-" + ID + ".db-wal"));
+
+        // Other names
+        assertNull(Vaults.idOf("other.db"));
+        assertNull(Vaults.idOf("password"));
+        assertNull(Vaults.idOf("Password.db"));
+        assertNull(Vaults.idOf("vault-default.db"));
+        assertNull(Vaults.idOf("vault-.db"));
+        assertNull(Vaults.idOf("vault-0123456789ABCDEF.db"));
+        assertNull(Vaults.idOf("vault-0123456789abcde.db"));
+        assertNull(Vaults.idOf("vault-0123456789abcdef0.db"));
+        assertNull(Vaults.idOf("vault-" + ID + ".sqlite"));
+        assertNull(Vaults.idOf("x-vault-" + ID + ".db"));
+        assertNull(Vaults.idOf("vault-../" + ID + ".db"));
+        assertNull(Vaults.idOf(""));
+        assertNull(Vaults.idOf(null));
+    }
+
+    @Test
+    public void eachVaultHasAKeystoreKeyOfItsOwn() {
+        // The key of the versions with one vault, so that fingerprint
+        // unlock goes on working after an update
+        assertEquals("passdroid_biometric_unlock", Vaults.keystoreAlias(Vaults.DEFAULT_ID));
+
+        assertEquals("passdroid_biometric_unlock_" + ID, Vaults.keystoreAlias(ID));
+        assertNotEquals(Vaults.keystoreAlias(ID), Vaults.keystoreAlias("fedcba9876543210"));
+        assertNotEquals(Vaults.keystoreAlias(ID), Vaults.keystoreAlias(Vaults.DEFAULT_ID));
+    }
+
+    @Test
+    public void newIdsAreRandomIdsOfVaults() {
+        SecureRandom random = new SecureRandom();
+        Set<String> ids = new HashSet<String>();
+        for (int i = 0; i < 100; i++) {
+            String id = Vaults.newId(random);
+            assertTrue(id, Vaults.isId(id));
+            assertEquals(id, Vaults.idOf(Vaults.fileName(id)));
+            ids.add(id);
+        }
+        assertEquals(100, ids.size());
+    }
+
+    @Test
+    public void namesAreStoredWithoutTheSpacesAround() {
+        assertEquals("Work", Vaults.cleanName("Work"));
+        assertEquals("Work stuff", Vaults.cleanName("  Work stuff \n"));
+        assertNull(Vaults.cleanName(""));
+        assertNull(Vaults.cleanName(" \t "));
+        assertNull(Vaults.cleanName(null));
+    }
+
+    @Test
+    public void idsOfVaults() {
+        assertTrue(Vaults.isId(Vaults.DEFAULT_ID));
+        assertTrue(Vaults.isId(ID));
+
+        // E.g. a setting changed by hand: the default vault is current
+        assertFalse(Vaults.isId(null));
+        assertFalse(Vaults.isId(""));
+        assertFalse(Vaults.isId("Default"));
+        assertFalse(Vaults.isId("0123456789ABCDEF"));
+        assertFalse(Vaults.isId("../password"));
+    }
+}

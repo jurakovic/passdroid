@@ -15,16 +15,37 @@
   android:orientation="vertical">
   
   <TextView
+      android:id="@+id/initialize_heading"
       android:text="@string/initialize_welcome"
       android:layout_width="fill_parent"
       android:layout_height="wrap_content"
       android:textStyle="bold"/>  
 
   <TextView
+    android:id="@+id/initialize_text"
     android:paddingTop="10dip"
     android:text="@string/initialize_text"
     android:layout_width="fill_parent"
     android:layout_height="wrap_content"/>
+
+  <!-- Only when a vault is added, see InitializeActivity -->
+  <TextView
+    android:id="@+id/vault_name_label"
+    android:labelFor="@+id/vault_name"
+    android:paddingTop="10dip"
+    android:text="@string/vault_name_label"
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:visibility="gone"/>
+
+  <EditText
+    android:imeOptions="flagNoPersonalizedLearning"
+    android:id="@+id/vault_name"
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:maxLines="1"
+    android:inputType="text|textCapSentences"
+    android:visibility="gone"/>
   
   <!-- Shown while a backup waits for a master password, see
        InitializeActivity -->

@@ -1,6 +1,7 @@
 package com.kodholken.passdroid;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -12,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.Test;
+
+import com.kodholken.passdroid.db.Vaults;
 
 public class SettingsBackupTest {
     private static Map<String, String> current() {
@@ -77,6 +80,21 @@ public class SettingsBackupTest {
         imported.put("biometric_unlock", "true");
         imported.put("unknown", "1");
 
+        assertTrue(SettingsBackup.changes(current(), imported).isEmpty());
+    }
+
+    /**
+     * The current vault is a setting of the device, like fingerprint unlock:
+     * it is neither exported nor imported.
+     */
+    @Test
+    public void theCurrentVaultIsNotExported() {
+        assertFalse(Arrays.asList(SettingsBackup.ORDER).contains(Vaults.PREFERENCE));
+        assertFalse(Arrays.asList(SettingsBackup.BOOLEANS).contains(Vaults.PREFERENCE));
+        assertFalse(SettingsBackup.getLists().containsKey(Vaults.PREFERENCE));
+
+        Map<String, String> imported = new HashMap<String, String>();
+        imported.put(Vaults.PREFERENCE, "0123456789abcdef");
         assertTrue(SettingsBackup.changes(current(), imported).isEmpty());
     }
 

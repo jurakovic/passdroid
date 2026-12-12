@@ -203,7 +203,7 @@ public class DbMigration {
 
     /*
      * Since we have two SQLiteOpenHelper derived classes (PasswordData and
-     * SystemData) that work on the same database table (Constants.DBNAME) all
+     * SystemData) that work on the same database (a vault's, see Vaults) all
      * update processing needs to be done in a common function since we do not 
      * know which class will trigger the update callback. I.e. the onUpgrade()
      * implementations should call this, and only this, method.

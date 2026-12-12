@@ -29,6 +29,30 @@ so they cannot be read without it.
 <string name="login_failure_title">Failure</string>
 <string name="login_failure">The supplied password was incorrect.</string>
 
+<!-- Vaults -->
+<!-- Shown for a vault without a name, e.g. the first one -->
+<string name="vault_default_name">Default</string>
+<!-- The login screen's button with the vault it opens -->
+<string name="vault_button">%1$s ▾</string>
+<string name="vault_add">Add vault…</string>
+<string name="vault_choose">Choose a vault</string>
+<string name="vault_add_title">Add a vault</string>
+<string name="vault_add_text">Choose a name and a master password for the new vault. If this password is forgotten, the entries stored in the vault are not recoverable.</string>
+<string name="vault_name_label">Name:</string>
+<string name="vault_name_required">Enter a name for the vault.</string>
+<string name="vault_name_taken">There is already a vault with this name.</string>
+<string name="vault_create_failed">The vault could not be created.</string>
+<string name="vault_name_setting">Vault name</string>
+<string name="vault_rename_failed">The vault could not be renamed.</string>
+<string name="vault_delete_setting">Delete this vault</string>
+<string name="vault_delete_summary">Asks for its master password, and suggests an export first</string>
+<string name="vault_delete_question">Delete the vault \"%1$s\" and all its entries? This can\'t be undone. Export the entries first if you may need them.</string>
+<string name="vault_delete">Delete</string>
+<string name="vault_delete_export">Export first</string>
+<string name="vault_delete_password">Enter the master password of this vault to delete it.</string>
+<string name="vault_delete_password_wrong">The master password entered is incorrect. Enter the master password of this vault to delete it.</string>
+<string name="vault_delete_failed">The vault could not be deleted.</string>
+
 <!-- Biometric unlock -->
 <string name="biometric_setting_title">Unlock with fingerprint</string>
 <string name="biometric_setting_summary">Use your fingerprint instead of the master password to log in.</string>

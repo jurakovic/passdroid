@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The name field of the dialog that renames a vault, see SettingsActivity -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:importantForAutofill="noExcludeDescendants"
+  tools:targetApi="o"
+  android:layout_width="fill_parent"
+  android:layout_height="wrap_content"
+  android:paddingLeft="20dip"
+  android:paddingRight="20dip"
+  android:orientation="vertical">
+
+  <EditText
+    android:id="@+id/dialog_vault_name"
+    android:imeOptions="flagNoPersonalizedLearning"
+    android:hint="@string/vault_name_setting"
+    android:layout_width="fill_parent"
+    android:layout_height="wrap_content"
+    android:maxLines="1"
+    android:inputType="text|textCapSentences"/>
+
+</LinearLayout>

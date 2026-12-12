@@ -10,6 +10,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.annotation.TargetApi;
 import android.app.Activity;
@@ -32,6 +33,10 @@ import android.security.keystore.KeyProperties;
  * with a key in the Android Keystore and stored in the database. The Keystore
  * key can only be used right after biometric authentication, and the system
  * invalidates it when biometrics are added to the device.
+ *
+ * It is turned on for each vault on its own: each has a Keystore key of its
+ * own (Vaults.keystoreAlias()), and the encrypted key is stored in the
+ * vault's database. The methods work on the current vault.
  */
 public class BiometricUnlock {
     /**
@@ -40,7 +45,6 @@ public class BiometricUnlock {
     public static final String DB_ATTRIBUTE = "biometric_key";
 
     private static final String KEYSTORE = "AndroidKeyStore";
-    private static final String KEY_ALIAS = "passdroid_biometric_unlock";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int GCM_TAG_BITS = 128;
 
@@ -100,10 +104,13 @@ public class BiometricUnlock {
             return;
         }
 
+        // The vault it is turned on for, also if the user is logged out
+        // and chooses another one while the prompt is shown
+        final String vault = Vaults.getCurrentId(activity);
         final Cipher cipher;
         try {
             cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, generateKey());
+            cipher.init(Cipher.ENCRYPT_MODE, generateKey(Vaults.keystoreAlias(vault)));
         } catch (Exception ex) {
             ex.printStackTrace();
             listener.onFailure(activity.getString(R.string.biometric_enable_failed));
@@ -133,7 +140,7 @@ public class BiometricUnlock {
                 try {
                     byte [] encrypted = cipher.doFinal(key);
 
-                    SystemData system = new SystemData(activity);
+                    SystemData system = new SystemData(activity, Vaults.fileName(vault));
                     if (system.hasAttribute(DB_ATTRIBUTE)) {
                         system.removeAttribute(DB_ATTRIBUTE);
                     }
@@ -164,13 +171,15 @@ public class BiometricUnlock {
         final byte [] encrypted;
         final Cipher cipher;
         try {
-            String [] parts = new SystemData(activity).getAttribute(DB_ATTRIBUTE).split("\\$");
+            String vault = Vaults.getCurrentId(activity);
+            String [] parts = new SystemData(activity, Vaults.fileName(vault))
+                .getAttribute(DB_ATTRIBUTE).split("\\$");
             byte [] iv = Base64.decode(parts[0]);
             encrypted = Base64.decode(parts[1]);
 
             KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
             keyStore.load(null);
-            SecretKey key = (SecretKey) keyStore.getKey(KEY_ALIAS, null);
+            SecretKey key = (SecretKey) keyStore.getKey(Vaults.keystoreAlias(vault), null);
             if (key == null) {
                 // E.g. the database was restored from a backup on a new device
                 throw new KeyPermanentlyInvalidatedException();
@@ -207,26 +216,36 @@ public class BiometricUnlock {
     }
 
     /**
-     * Turn off biometric unlock.
+     * Turn off biometric unlock for the current vault. The other vaults keep
+     * theirs.
      */
     public static void disable(Context context) {
-        SystemData system = new SystemData(context);
+        String vault = Vaults.getCurrentId(context);
+        SystemData system = new SystemData(context, Vaults.fileName(vault));
         if (system.hasAttribute(DB_ATTRIBUTE)) {
             system.removeAttribute(DB_ATTRIBUTE);
         }
 
+        deleteKey(Vaults.keystoreAlias(vault));
+    }
+
+    /**
+     * Delete a vault's Keystore key, see Vaults.keystoreAlias(), e.g. when
+     * the vault is deleted. Nothing happens if there is none.
+     */
+    public static void deleteKey(String alias) {
         try {
             KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
             keyStore.load(null);
-            keyStore.deleteEntry(KEY_ALIAS);
+            keyStore.deleteEntry(alias);
         } catch (Exception ex) {
             ex.printStackTrace();
         }
     }
 
     @TargetApi(Build.VERSION_CODES.P)
-    private static SecretKey generateKey() throws Exception {
-        KeyGenParameterSpec.Builder builder = new KeyGenParameterSpec.Builder(KEY_ALIAS,
+    private static SecretKey generateKey(String alias) throws Exception {
+        KeyGenParameterSpec.Builder builder = new KeyGenParameterSpec.Builder(alias,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
