@@ -9,6 +9,15 @@
   android:persistent="false"
   android:title="@string/vault_name_setting"/>
 
+<!-- Not persisted: adds a vault, and the user stays logged into this one,
+     see InitializeActivity. Its intent is set in SettingsActivity, as those
+     of change_password and import_export. -->
+<Preference
+  android:key="add_vault"
+  android:persistent="false"
+  android:title="@string/vault_add_setting"
+  android:summary="@string/vault_add_summary"/>
+
 <!-- The intents of change_password and import_export are set in
      SettingsActivity, since an <intent> here would have to hardcode the
      application id. -->

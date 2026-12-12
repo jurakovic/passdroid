@@ -143,7 +143,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup` |
 | 2FA | `Totp`, `TotpListActivity`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
-| Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity` |
+| Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
 | Misc | `Utils`, `Version`, `Constants`, `AboutActivity`, `RetainedText` |
 
 Resources worth knowing: `res/values-night/` (dark theme colors),
@@ -178,7 +178,8 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
    the three of `ChangePasswordActivity`. It can also restore a backup
    before there is a master password, see
    [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
-   With `EXTRA_ADD_VAULT` it adds a vault instead, see
+   With `EXTRA_ADD_VAULT`, from the login screen, or
+   `EXTRA_ADD_VAULT_IN_SESSION`, from Settings, it adds a vault instead, see
    [Choosing and adding a vault](#choosing-and-adding-a-vault).
 4. `LoginActivity` logs into the current vault. It derives the key in a
    background thread, runs the data migrations and fills the empty pins
@@ -192,8 +193,8 @@ Back handling: back on the login screen and on the welcome screen exits the
 app. It sets `Session.setExitMain(true)` so that `MainActivity` finishes
 itself instead of starting that screen again. A login screen started for
 autofill returns to the app that asked instead, and the setup of an added
-vault to the login screen. Back on the password list
-closes the search, or else asks whether to log out. Back on the add and
+vault to the login screen or to Settings, whichever started it. Back on the
+password list closes the search, or else asks whether to log out. Back on the add and
 edit screens asks whether to discard unsaved changes, if there are any. On Android 13 and later
 back is handled with an `OnBackInvokedCallback`, since Android 16 doesn't
 deliver `onBackPressed()` to apps that target it.
@@ -202,17 +203,17 @@ deliver `onBackPressed()` to apps that target it.
 
 A full-width button at the top of the login screen (`vault_button` in
 `login.xml`) shows the current vault's name with a ▾ when there are several
-vaults, and "Add vault…" when there is one, so that with one vault the
-screen otherwise looks as it did before there were vaults. It is as wide as
-the login buttons below it and at least 56dp tall, so that it can be
+vaults. With one vault it is hidden, so that the screen looks as it did
+before there were vaults; a vault is then added in Settings. It is as wide
+as the login buttons below it and at least 56dp tall, so that it can be
 tapped anywhere along its width, not only on its text. It is flat, with a
 faint rounded fill lighter than theirs (`drawable/vault_button.xml`), and
 a gap of 24dp below it (`layout_marginBottom`) sets it apart from the
 prompt "Enter your master password". `onResume()` updates it, after
 `Vaults.checkCurrent()`.
 
-- **Choosing**: with several vaults the button opens a dialog with the
-  vaults, the current one checked, and "Add vault…". Choosing another vault
+- **Choosing**: the button opens a dialog with the vaults, the current one
+  checked, and "Add vault…". Choosing another vault
   makes it current, runs `verifyTable()` and `preLoginMigration()` for it as
   `MainActivity` does, empties the password field, shows the fingerprint
   button if that vault has fingerprint unlock, and then opens its prompt. A
@@ -230,8 +231,8 @@ prompt "Enter your master password". `onResume()` updates it, after
   either way leads to the other. It reads the vaults again first
   (`checkCurrent()`), as a tap does, and then does what choosing that vault
   in the dialog does (`selectVault()`), its fingerprint prompt included. It
-  does nothing with one vault, while a password login is under way, or once
-  the user is logged in. `HorizontalSwipe` tells a swipe from a tap with
+  does nothing while a password login is under way, or once the user is
+  logged in. `HorizontalSwipe` tells a swipe from a tap with
   the platform's thresholds (`GestureDetector`, `ViewConfiguration`): a
   touch that moves further than the touch slop is no tap, so the button
   gets a cancel and doesn't click when the finger lifts on it, and it is a
@@ -239,33 +240,54 @@ prompt "Enter your master password". `onResume()` updates it, after
   went further sideways than the paging touch slop and at least twice as
   far sideways as up or down. A shorter, slower or mostly vertical drag
   does nothing. A tap, a key and a click by an accessibility service such
-  as TalkBack (`performClick()`) still open the dialog, or with one vault
-  the setup of a new one.
-- **Adding**: "Add vault…" starts `InitializeActivity` with
-  `EXTRA_ADD_VAULT`. It asks for a name above the password fields: trimmed
-  (`Vaults.cleanName()`), required, at most 50 characters, and not the name
-  of another vault, ignoring case (`Vaults.isNameTaken()`). It has no
-  restore: a backup is imported into the vault once it is there. Continue
-  derives the key as a setup does, and only then `Vaults.create()` creates
-  the database: the `system` table, the data version, the name, and last the
-  key record, which makes it a vault (the `data` table is created when
-  `PasswordModel` is made for the vault); if a write fails, the file is
-  deleted again. The new vault becomes current and the user is logged into
-  it. So Back leaves nothing behind and returns to the login screen, which
-  stays below the list as after a login. If the user has logged in
-  meanwhile, e.g. to fill a login into another app, it creates nothing and
-  closes.
-- **Started for autofill**, the login screen offers no "Add vault…": the
-  setup would open the list instead of returning to the app that asked.
-  The dialog lists only the vaults, and with one vault the button is
-  hidden. With several, a swipe switches the vault as on the app's own
-  login screen.
+  as TalkBack (`performClick()`) still open the dialog.
+- **Adding**: "Add vault…" starts `InitializeActivity`: in Settings
+  (`add_vault`) with `EXTRA_ADD_VAULT_IN_SESSION`, and in the login
+  screen's dialog with `EXTRA_ADD_VAULT`. Either way it asks for a name
+  above the password fields: trimmed (`Vaults.cleanName()`), required, at
+  most 50 characters, and not the name of another vault, ignoring case
+  (`Vaults.isNameTaken()`). It has no restore: a backup is imported into
+  the vault once it is there. Continue derives the key as a setup does, and
+  only then `Vaults.create()` creates the database: the `system` table, the
+  data version, the name, and last the key record, which makes it a vault
+  (the `data` table is created when `PasswordModel` is made for the vault,
+  or when an entry is copied into it with `addEntry()`); if a write fails,
+  the file is deleted again. `create()` doesn't make the vault current, and
+  the vault has no fingerprint unlock until it is turned on while logged
+  into it. So Back leaves nothing behind. The two ways differ in the
+  session, and in what follows:
+  - **From Settings**, while logged in, the user stays logged into the
+    vault they are in. Creating a vault needs only its key record, so the
+    new key is wiped in the background thread as soon as it is derived. The
+    new vault doesn't become current, and the session, its key and the
+    loaded entries stay as they are. The screen sets `needReload`, so that
+    the list shows the vault's name as its subtitle, which it does with
+    more than one vault, and returns to Settings with "Vault "<name>"
+    added"; Back returns there too. It is a screen of the session, though
+    it doesn't extend a timeout base class: it registers the timeout
+    receiver, counts its resumes and pauses in the session, and finishes
+    when it finds the user logged out, as those do (see
+    [Logging out](#logging-out)). So the logout timer starts only when the
+    app goes to the background, and a logout, by the timeout or when the
+    screen turns off, finishes it and creates nothing, also while the key
+    is being derived: the result is dropped, and the key is wiped already.
+  - **From the login screen**, while logged out, the new vault becomes
+    current and the user is logged into it. Back returns to the login
+    screen, which stays below the list as after a login. If the user has
+    logged in meanwhile, e.g. to fill a login into another app, it creates
+    nothing and closes.
+- **Started for autofill**, the login screen's dialog lists only the
+  vaults, without "Add vault…": the setup would open the list instead of
+  returning to the app that asked. A swipe switches the vault as on the
+  app's own login screen.
 
 ### Renaming and deleting a vault
 
 Settings has "Vault name" (`vault_name`) at the top, whose summary is the
-name of the vault the user is logged into, and "Delete this vault"
-(`delete_vault`) after "Import / Export". Neither is persisted.
+name of the vault the user is logged into, "Add vault…" (`add_vault`) below
+it (see [Choosing and adding a vault](#choosing-and-adding-a-vault)), and
+"Delete this vault" (`delete_vault`) after "Import / Export". None of them
+is persisted.
 
 - **Renaming**: a dialog with the name (`vault_name_dialog.xml`), checked
   as when a vault is added, and stored with `Vaults.rename()`. It sets
@@ -280,8 +302,9 @@ name of the vault the user is logged into, and "Delete this vault"
   (`Session.logout()`), deletes the vault with `Vaults.delete()`, its
   database with `Context.deleteDatabase()`, which deletes its journal too,
   and its Keystore key, and closes Settings. The list below finishes after
-  the logout, and the login screen shows the first of the other vaults,
-  which `delete()` made current. After the last vault the login screen
+  the logout, and the login screen opens the first of the other vaults,
+  which `delete()` made current, and hides its vault button if that is the
+  only one left. After the last vault the login screen
   finishes too, so that `MainActivity` starts the setup of a new first
   vault in `password.db`.
 
@@ -385,7 +408,11 @@ set `FLAG_SECURE` themselves, first thing in `onCreate()`, as does the
 autofill trampoline `AutofillActivity`, which shows nothing and runs
 `Session.clearTimeoutTimer()` itself before it checks the login. The
 autofill picker is a `TimeoutListActivity` like the list, though it runs in
-the task of another app, see [Autofill](#autofill).
+the task of another app, see [Autofill](#autofill). `InitializeActivity`
+adding a vault from Settings is a screen of the session all the same, and
+does the rest itself: the timeout receiver, the resume counting, and
+finishing in `onResume()` if the session is no longer logged in, see
+[Choosing and adding a vault](#choosing-and-adding-a-vault).
 
 ### The timeout
 
@@ -615,8 +642,10 @@ vault and don't know of the others. `db/Vaults`:
   before the setup, aren't vaults.
 - **The current vault** is the one that the `(Context)` constructors of the
   helpers open, and with them everything that reads or writes the
-  database, except the copy of an entry into another vault (see below).
-  Its id is the `current_vault` setting (see
+  database, except adding a vault, from the login screen or from Settings
+  (`create()`), and the copy of an entry into another vault
+  (`addEntry()`), which write into a vault that isn't the current one (see
+  below). Its id is the `current_vault` setting (see
   [Settings, theme and fonts](#settings-theme-and-fonts)), kept there
   rather than in `Session`, so that it is the same after Android restarts
   the process for the activity on top, which doesn't go through
@@ -628,8 +657,11 @@ vault and don't know of the others. `db/Vaults`:
   a setting changed by hand, counts as the default vault.
 - **Adding a vault**: `create()` creates `vault-<id>.db`, with a new random
   id, and stores its name and master key record, see
-  [Choosing and adding a vault](#choosing-and-adding-a-vault). The setup on
-  the welcome screen, without a vault, sets up the default vault.
+  [Choosing and adding a vault](#choosing-and-adding-a-vault). It doesn't
+  make the vault current: adding one on the login screen does that
+  afterwards, while logged out, and adding one in Settings leaves the
+  current vault as it is. The setup on the welcome screen, without a vault,
+  sets up the default vault.
 - **Renaming and deleting**: `rename()` stores the name, and `delete()`
   deletes the database and the vault's Keystore key, see
   [Renaming and deleting a vault](#renaming-and-deleting-a-vault).
@@ -1523,6 +1555,7 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
 | `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, chosen on the login screen, see [Vaults](#vaults) | no |
 | `vault_name`, `delete_vault` | not persisted: the name is stored in the vault | `SettingsActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | no |
+| `add_vault` | not persisted: it starts `InitializeActivity` | `SettingsActivity`, see [Choosing and adding a vault](#choosing-and-adding-a-vault) | no |
 
 `SettingsBackup.get()` collects the exported settings (after applying the
 defaults, so unchanged settings are included too). `SettingsBackup.apply()`
@@ -1733,6 +1766,11 @@ passphrase is out of reach.
 - Only one vault is open at a time, so the session, the logouts and
   wiping the key work as with one vault. The current vault only changes
   while the user is logged out.
+- Adding a vault in Settings doesn't log into it: the session keeps the
+  key of the vault the user is in, and the new vault's key, of which only
+  the key record is needed, is wiped as soon as it is derived. A logout
+  while the screen is open finishes it, as any screen of the session, and
+  creates nothing.
 - Copying or moving an entry to another vault unlocks that vault for one
   write, with its own master password or fingerprint unlock, without
   logging into it: it reads none of its entries, and its key is wiped
@@ -2325,8 +2363,8 @@ release:
   the settings and log out: the last character typed in the login field,
   shown for a moment while the system's "Show passwords" setting is on, is
   in the font chosen. On a fresh install the setup screen has the default
-  font; with Font set to Monospace, the setup of a vault added with "Add
-  vault…" on the login screen has Roboto Mono.
+  font; with Font set to Monospace, the screen of Settings → "Add vault…"
+  has Roboto Mono.
 - On the setup and the change password screen, each eye button shows and
   hides only its field, the cursor stays where it was, and the keyboard
   offers no suggestions while a field is shown. After a rotation all fields
@@ -2344,19 +2382,33 @@ release:
 - Vaults, in a debug build installed over the previous release, with a
   vault that has fingerprint unlock on:
   - The login, the entries and fingerprint unlock work as before, and the
-    login screen shows only "Add vault…" above the prompt, with a gap of
-    24dp between the button and the prompt. A swipe on it does nothing.
-  - "Add vault…", tapped at one end of its button, away from the text:
-    the setup asks for a name. No name, the name of the other vault (also
-    in another case, and "Default"), and a short or mismatched password are
-    refused. Back returns to the login screen, and
+    login screen has no vault button: it looks as it did before there were
+    vaults.
+  - Settings → "Add vault…", below "Vault name": the screen asks for a
+    name. No name, the name of the vault logged into (also in another case,
+    and "Default"), and a short or mismatched password are refused. A
+    screenshot is refused, the keyboard offers no suggestions, and a
+    rotation keeps the name. Back returns to Settings, and
     `adb shell run-as com.jurakovic.passdroid.debug ls databases` shows no
-    new file. A rotation keeps the name. Continue opens the new vault's
-    empty list.
-  - Log out: the login screen shows the new vault's name with ▾, and its
-    dialog both vaults, the current one checked. Switch between them: each
-    master password opens only its own vault, and the entries are
-    separate. Export from one vault and import the file into the other.
+    new file. Continue returns to Settings with "Vault "<name>" added",
+    still logged into the same vault: "Vault name" shows its name, and back
+    on the list are its entries, now with its name as the subtitle. Open an
+    entry: "Copy to vault…" lists the new vault, and a copy into it with
+    the new master password works.
+  - With the default settings, stay on the screen of Settings → "Add
+    vault…" for 30 seconds: no logout. A logout after the timeout, and one
+    by turning the screen off, while that screen is open, and one by
+    turning the screen off while "Creating key…" runs: the screen, Settings
+    and the list close, the login screen shows, and `ls databases` shows no
+    new file.
+  - Log out: the login screen shows the name of the vault logged out of
+    with ▾, with a gap of 24dp between the button and the prompt. Tapped
+    at one end of the button, away from the text, it opens the dialog with
+    both vaults, the current one checked, and "Add vault…". The new vault
+    has fingerprint unlock off. Switch between them: each master password
+    opens only its own vault, and the entries are separate, the copied
+    entry in the new one. Export from one vault and import the file into
+    the other.
   - Swipe the login screen's button to the left, then to the right, with
     text in the password field: each swipe switches to the other vault and
     empties the field, and no dialog opens, whether the finger lifts on the
@@ -2365,10 +2417,13 @@ release:
     short drag, and one mostly up or down, switch nothing and open no
     dialog. Nor does a swipe that ends while "Logging in…" is shown, begun
     before the login with a second finger on Log in.
-  - Add a third vault: a swipe to the left leads to the next vault in the
-    order of the dialog, one to the right to the one before, and they wrap
-    around: from the last vault a swipe to the left leads to the first,
-    and from the first one to the right to the last.
+  - Add a third vault with "Add vault…" in the login screen's dialog: the
+    screen asks for a name, with the same checks as in Settings, Back
+    returns to the login screen and leaves no new file, and Continue opens
+    the new vault's empty list. Log out: a swipe to the left leads to the
+    next vault in the order of the dialog, one to the right to the one
+    before, and they wrap around: from the last vault a swipe to the left
+    leads to the first, and from the first one to the right to the last.
   - Turn fingerprint unlock on in both vaults: choosing a vault opens its
     prompt, and so does a swipe to it, and each fingerprint opens its own
     vault. Turn it off in one vault, or change that vault's master
@@ -2421,7 +2476,8 @@ release:
     asked for again. The right one returns to the login screen with the
     other vault, whose fingerprint unlock still works, and
     `adb shell run-as com.jurakovic.passdroid.debug ls databases` no longer
-    shows the deleted vault's file. Deleting the last vault leads to the
+    shows the deleted vault's file. Deleting down to one vault hides the
+    login screen's vault button again. Deleting the last vault leads to the
     welcome screen, whose setup creates `password.db` again.
 - Open the password generator in portrait and landscape and change the
   length and the characters: the rating and the bar follow.
@@ -2657,9 +2713,10 @@ Use the debug app for test vaults only.
 
 - `Utils.debug()` logs in every build, release builds too; nothing secret is
   logged.
-- The four `Timeout*Activity` base classes are copies of each other, and
-  each screen that starts an external activity repeats the timeout check in
-  `onActivityResult()`.
+- The four `Timeout*Activity` base classes are copies of each other,
+  `InitializeActivity` repeats their session handling for a vault added
+  from Settings, and each screen that starts an external activity repeats
+  the timeout check in `onActivityResult()`.
 - Re-encrypting all entries (password change, legacy upgrade) runs on the UI
   thread.
 - The pure Java PBKDF2 of Android 7.0–7.1 hashes the HMAC pads again in

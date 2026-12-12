@@ -108,12 +108,16 @@ Keep entries apart in vaults, e.g. one for work and one for home. Each
 vault has its own master password and its own entries, and fingerprint
 unlock is turned on for each vault on its own. One vault is open at a time.
 
-- **Add a vault** with "Add vault…" at the top of the login screen: give it
-  a name and a master password. Back leaves nothing behind.
+- **Add a vault** in Settings → "Add vault…": give it a name and a master
+  password. You stay logged into the vault you are in; log out to open the
+  new one. With more than one vault, the list of vaults on the login screen
+  has "Add vault…" too, which logs you into the new vault. Back leaves
+  nothing behind.
 - With more than one vault, the login screen shows the name of the vault it
   opens. Tap it to choose another one, or swipe it to the left for the next
   vault and to the right for the one before, in the order of the list.
-  Passdroid++ opens the vault chosen last.
+  Passdroid++ opens the vault chosen last. With one vault, the login screen
+  looks as it did before there were vaults.
 - Autofill fills logins from the vault you are logged into, see
   [Autofill](#autofill).
 - The master password change, exports and imports work on the vault you
@@ -138,8 +142,8 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   vault". It asks for the vault's master password and can't be undone, so
   export its entries first if you may need them. After the last vault,
   Passdroid++ starts again with the welcome screen.
-- The names of the vaults show on the login screen, so anyone holding the
-  phone sees which vaults there are.
+- With more than one vault, the names of the vaults show on the login
+  screen, so anyone holding the phone sees which vaults there are.
 
 ### Fingerprint unlock
 

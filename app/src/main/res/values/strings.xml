@@ -32,8 +32,9 @@ so they cannot be read without it.
 <!-- Vaults -->
 <!-- Shown for a vault without a name, e.g. the first one -->
 <string name="vault_default_name">Default</string>
-<!-- The login screen's button with the vault it opens -->
+<!-- The login screen's button with the vault it opens, with more than one vault -->
 <string name="vault_button">%1$s ▾</string>
+<!-- In the login screen's list of vaults -->
 <string name="vault_add">Add vault…</string>
 <string name="vault_choose">Choose a vault</string>
 <string name="vault_add_title">Add a vault</string>
@@ -43,6 +44,11 @@ so they cannot be read without it.
 <string name="vault_name_taken">There is already a vault with this name.</string>
 <string name="vault_create_failed">The vault could not be created.</string>
 <string name="vault_name_setting">Vault name</string>
+<!-- Adding a vault from the settings, which keeps the user logged into the vault they are in -->
+<string name="vault_add_setting">Add vault…</string>
+<string name="vault_add_summary">Creates another vault with its own master password</string>
+<!-- %1$s is the name of the new vault -->
+<string name="vault_added">Vault \"%1$s\" added</string>
 <string name="vault_rename_failed">The vault could not be renamed.</string>
 <string name="vault_delete_setting">Delete this vault</string>
 <string name="vault_delete_summary">Asks for its master password, and suggests an export first</string>
