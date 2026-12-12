@@ -120,6 +120,23 @@ public class Vaults {
     }
 
     /**
+     * @param next true for the vault after the given one, false for the one
+     *             before it.
+     * @return the id of the vault after or before a vault in a list of
+     *         vaults, wrapping around at the ends, or null if the list has
+     *         no other vault or doesn't have that one.
+     */
+    public static String neighbor(List<Vault> vaults, String id, boolean next) {
+        int size = vaults.size();
+        for (int i = 0; i < size; i++) {
+            if (vaults.get(i).id.equals(id)) {
+                return size > 1 ? vaults.get((i + (next ? 1 : size - 1)) % size).id : null;
+            }
+        }
+        return null;
+    }
+
+    /**
      * @return the alias of the Keystore key of a vault's fingerprint unlock,
      *         see BiometricUnlock. The default vault keeps the one of the
      *         versions with one vault, so that fingerprint unlock goes on

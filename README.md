@@ -111,8 +111,9 @@ unlock is turned on for each vault on its own. One vault is open at a time.
 - **Add a vault** with "Add vault…" at the top of the login screen: give it
   a name and a master password. Back leaves nothing behind.
 - With more than one vault, the login screen shows the name of the vault it
-  opens. Tap it to choose another one. Passdroid++ opens the vault chosen
-  last.
+  opens. Tap it to choose another one, or swipe it to the left for the next
+  vault and to the right for the one before, in the order of the list.
+  Passdroid++ opens the vault chosen last.
 - Autofill fills logins from the vault you are logged into, see
   [Autofill](#autofill).
 - The master password change, exports and imports work on the vault you

@@ -7,7 +7,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.Test;
@@ -15,10 +18,12 @@ import org.junit.Test;
 import com.kodholken.passdroid.Constants;
 
 /**
- * Tests for the files of the vaults.
+ * Tests for the vaults: their files, their Keystore keys, their ids and
+ * names, and the vault after and before another.
  */
 public class VaultsTest {
     private static final String ID = "0123456789abcdef";
+    private static final String OTHER_ID = "fedcba9876543210";
 
     @Test
     public void theDefaultVaultIsTheDatabaseOfOneVault() {
@@ -90,6 +95,43 @@ public class VaultsTest {
         assertNull(Vaults.cleanName(""));
         assertNull(Vaults.cleanName(" \t "));
         assertNull(Vaults.cleanName(null));
+    }
+
+    @Test
+    public void withTwoVaultsEitherWayLeadsToTheOther() {
+        List<Vaults.Vault> vaults = Arrays.asList(new Vaults.Vault(Vaults.DEFAULT_ID, null),
+                                                  new Vaults.Vault(ID, "Work"));
+        assertEquals(ID, Vaults.neighbor(vaults, Vaults.DEFAULT_ID, true));
+        assertEquals(ID, Vaults.neighbor(vaults, Vaults.DEFAULT_ID, false));
+        assertEquals(Vaults.DEFAULT_ID, Vaults.neighbor(vaults, ID, true));
+        assertEquals(Vaults.DEFAULT_ID, Vaults.neighbor(vaults, ID, false));
+    }
+
+    @Test
+    public void theNextAndThePreviousVaultWrapAroundAtTheEnds() {
+        List<Vaults.Vault> vaults = Arrays.asList(new Vaults.Vault(Vaults.DEFAULT_ID, null),
+                                                  new Vaults.Vault(ID, "Home"),
+                                                  new Vaults.Vault(OTHER_ID, "Work"));
+        assertEquals(ID, Vaults.neighbor(vaults, Vaults.DEFAULT_ID, true));
+        assertEquals(OTHER_ID, Vaults.neighbor(vaults, ID, true));
+        assertEquals(Vaults.DEFAULT_ID, Vaults.neighbor(vaults, OTHER_ID, true));
+
+        assertEquals(OTHER_ID, Vaults.neighbor(vaults, Vaults.DEFAULT_ID, false));
+        assertEquals(ID, Vaults.neighbor(vaults, OTHER_ID, false));
+        assertEquals(Vaults.DEFAULT_ID, Vaults.neighbor(vaults, ID, false));
+    }
+
+    @Test
+    public void noNeighborWithOneVaultOrForOneNotInTheList() {
+        List<Vaults.Vault> one = Collections.singletonList(new Vaults.Vault(ID, null));
+        assertNull(Vaults.neighbor(one, ID, true));
+        assertNull(Vaults.neighbor(one, ID, false));
+
+        List<Vaults.Vault> two = Arrays.asList(new Vaults.Vault(Vaults.DEFAULT_ID, null),
+                                               new Vaults.Vault(ID, "Work"));
+        assertNull(Vaults.neighbor(two, OTHER_ID, true));
+        assertNull(Vaults.neighbor(two, OTHER_ID, false));
+        assertNull(Vaults.neighbor(Collections.<Vaults.Vault>emptyList(), ID, true));
     }
 
     @Test

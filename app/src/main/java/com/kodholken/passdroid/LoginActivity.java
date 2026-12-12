@@ -51,7 +51,8 @@ import android.window.OnBackInvokedDispatcher;
  *
  * It logs into the current vault. The button at the top shows it and lets
  * the user choose another one, or add one, which InitializeActivity sets
- * up. With one vault it only offers to add one.
+ * up. A swipe on it to the left switches to the next vault, one to the right
+ * to the one before. With one vault it only offers to add one.
  */
 public class LoginActivity extends Activity {
     // Started for a result, to unlock for autofill (see AutofillActivity):
@@ -145,6 +146,14 @@ public class LoginActivity extends Activity {
             @Override
             public void onClick(View v) {
                 handleVaultButton();
+            }
+        });
+        // A swipe to the left goes to the next vault, one to the right to the
+        // one before. A tap is still a click, handled above.
+        HorizontalSwipe.attach(vaultButton, new HorizontalSwipe.Listener() {
+            @Override
+            public void onSwipe(boolean left) {
+                switchVault(left);
             }
         });
 
@@ -262,6 +271,25 @@ public class LoginActivity extends Activity {
             chooseVault(vaults);
         } else if (!forResult) {
             addVault();
+        }
+    }
+
+    /**
+     * Switch to the next vault, or to the one before, in the order of the
+     * list of vaults, wrapping around at the ends, as choosing it in the
+     * list does. Nothing with one vault, while a login is under way, or once
+     * the user is logged in (see selectVault()).
+     */
+    private void switchVault(boolean next) {
+        if (loggingIn) {
+            return;
+        }
+
+        // Also after a vault was added or deleted elsewhere
+        List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
+        String id = Vaults.neighbor(vaults, Vaults.getCurrentId(this), next);
+        if (id != null) {
+            selectVault(id);
         }
     }
 

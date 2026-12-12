@@ -132,7 +132,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 
 | Area | Classes |
 |---|---|
-| Startup | `PassdroidApplication`, `MainActivity`, `InitializeActivity`, `PasswordLengthHint`, `LoginActivity`, `ShortPasswordReminder` |
+| Startup | `PassdroidApplication`, `MainActivity`, `InitializeActivity`, `PasswordLengthHint`, `LoginActivity`, `HorizontalSwipe`, `ShortPasswordReminder` |
 | Session | `Session`, the four `Timeout*Activity` base classes, `ScreenOffListener` |
 | Crypto | `MasterKey` (key derivation), `Crypto` (legacy key, AES helpers), `PasswordEntry` (field encryption), `Base64` |
 | Data | `db/PasswordData`, `db/SystemData`, `db/DbMigration`, `db/Vaults`, `PasswordModel`, `PasswordModelListener` |
@@ -224,6 +224,23 @@ prompt "Enter your master password". `onResume()` updates it, after
   chosen, which its next login opens, and its fingerprint button. In split
   screen, from Android 10 on, both login screens stay resumed, so
   `onResume()` doesn't run there to do it.
+- **Switching**: a swipe on the button to the left makes the next vault
+  current, and one to the right the one before, in the order of the dialog
+  (`Vaults.neighbor()`), wrapping around at the ends, so with two vaults
+  either way leads to the other. It reads the vaults again first
+  (`checkCurrent()`), as a tap does, and then does what choosing that vault
+  in the dialog does (`selectVault()`), its fingerprint prompt included. It
+  does nothing with one vault, while a password login is under way, or once
+  the user is logged in. `HorizontalSwipe` tells a swipe from a tap with
+  the platform's thresholds (`GestureDetector`, `ViewConfiguration`): a
+  touch that moves further than the touch slop is no tap, so the button
+  gets a cancel and doesn't click when the finger lifts on it, and it is a
+  swipe if it ends in a fling, faster than the minimum fling velocity, that
+  went further sideways than the paging touch slop and at least twice as
+  far sideways as up or down. A shorter, slower or mostly vertical drag
+  does nothing. A tap, a key and a click by an accessibility service such
+  as TalkBack (`performClick()`) still open the dialog, or with one vault
+  the setup of a new one.
 - **Adding**: "Add vault…" starts `InitializeActivity` with
   `EXTRA_ADD_VAULT`. It asks for a name above the password fields: trimmed
   (`Vaults.cleanName()`), required, at most 50 characters, and not the name
@@ -241,7 +258,8 @@ prompt "Enter your master password". `onResume()` updates it, after
 - **Started for autofill**, the login screen offers no "Add vault…": the
   setup would open the list instead of returning to the app that asked.
   The dialog lists only the vaults, and with one vault the button is
-  hidden.
+  hidden. With several, a swipe switches the vault as on the app's own
+  login screen.
 
 ### Renaming and deleting a vault
 
@@ -2138,7 +2156,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
-| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; ids, and texts that aren't one |
+| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one |
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There
@@ -2327,7 +2345,7 @@ release:
   vault that has fingerprint unlock on:
   - The login, the entries and fingerprint unlock work as before, and the
     login screen shows only "Add vault…" above the prompt, with a gap of
-    24dp between the button and the prompt.
+    24dp between the button and the prompt. A swipe on it does nothing.
   - "Add vault…", tapped at one end of its button, away from the text:
     the setup asks for a name. No name, the name of the other vault (also
     in another case, and "Default"), and a short or mismatched password are
@@ -2339,19 +2357,32 @@ release:
     dialog both vaults, the current one checked. Switch between them: each
     master password opens only its own vault, and the entries are
     separate. Export from one vault and import the file into the other.
+  - Swipe the login screen's button to the left, then to the right, with
+    text in the password field: each swipe switches to the other vault and
+    empties the field, and no dialog opens, whether the finger lifts on the
+    button or off it, and also when it rests for a moment before it moves.
+    A tap, and a double tap with TalkBack on, still open the dialog. A
+    short drag, and one mostly up or down, switch nothing and open no
+    dialog. Nor does a swipe that ends while "Logging in…" is shown, begun
+    before the login with a second finger on Log in.
+  - Add a third vault: a swipe to the left leads to the next vault in the
+    order of the dialog, one to the right to the one before, and they wrap
+    around: from the last vault a swipe to the left leads to the first,
+    and from the first one to the right to the last.
   - Turn fingerprint unlock on in both vaults: choosing a vault opens its
-    prompt, and each fingerprint opens its own vault. Turn it off in one
-    vault, or change that vault's master password: the other's still
-    works. Adding a fingerprint to the phone turns it off in both, each at
-    its next unlock.
+    prompt, and so does a swipe to it, and each fingerprint opens its own
+    vault. Turn it off in one vault, or change that vault's master
+    password: the other's still works. Adding a fingerprint to the phone
+    turns it off in both, each at its next unlock.
   - A logout after the timeout, one by turning the screen off, and a
     process restart (the developer option "Don't keep activities", or the
     app swiped away from the recent apps) return to the login screen with
     the same vault chosen.
   - Autofill while logged out: the login screen's button lists the vaults
-    without "Add vault…", and is hidden with one vault. The picker lists
-    the entries of the vault logged into, and has its name as its subtitle,
-    at the size of the list's; with one vault it has none.
+    without "Add vault…", a swipe on it switches the vault, and it is
+    hidden with one vault. The picker lists the entries of the vault logged
+    into, and has its name as its subtitle, at the size of the list's; with
+    one vault it has none.
   - With two vaults, the list has the vault's name as its subtitle, at
     14sp in portrait, in the light and the dark theme alike, and with one
     vault none. Rotated to landscape on a phone, the subtitle gets smaller
