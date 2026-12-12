@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Background of the vault button on the login screen: a faint rounded fill,
+     lighter and more transparent than the login buttons (color/login_button),
+     so that it reads as a button. The insets, padding and corners are those
+     of the Material buttons, so that it lines up with the login buttons below
+     it. The ripple has a mask of its own, across the whole fill: masked by
+     the faint fill itself, it can be as faint as the fill. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="4dip"
+    android:insetTop="6dip"
+    android:insetRight="4dip"
+    android:insetBottom="6dip">
+    <ripple android:color="?android:attr/colorControlHighlight">
+        <item>
+            <shape android:shape="rectangle">
+                <solid android:color="#1fffffff"/>
+                <corners android:radius="2dip"/>
+                <padding
+                    android:left="8dip"
+                    android:top="4dip"
+                    android:right="8dip"
+                    android:bottom="4dip"/>
+            </shape>
+        </item>
+        <item android:id="@android:id/mask">
+            <shape android:shape="rectangle">
+                <solid android:color="#ffffffff"/>
+                <corners android:radius="2dip"/>
+            </shape>
+        </item>
+    </ripple>
+</inset>

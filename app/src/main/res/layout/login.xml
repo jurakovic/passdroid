@@ -11,13 +11,16 @@
     android:theme="@android:style/Theme.Material">
 
     <!-- The vault to log into, or "Add vault…" with one vault, see
-         LoginActivity -->
+         LoginActivity. As wide as the login buttons, so that it can be
+         tapped anywhere along its width, not only on its text. Flat, as a
+         borderless button, but with a faint fill of its own. -->
     <Button
         android:id="@+id/vault_button"
         style="?android:attr/borderlessButtonStyle"
-        android:layout_width="wrap_content"
+        android:layout_width="fill_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
+        android:minHeight="56dip"
+        android:background="@drawable/vault_button"
         android:textAllCaps="false"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="16sp"

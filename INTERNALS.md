@@ -198,11 +198,14 @@ deliver `onBackPressed()` to apps that target it.
 
 ### Choosing and adding a vault
 
-A borderless button at the top of the login screen (`vault_button` in
+A full-width button at the top of the login screen (`vault_button` in
 `login.xml`) shows the current vault's name with a ▾ when there are several
 vaults, and "Add vault…" when there is one, so that with one vault the
-screen otherwise looks as it did before there were vaults. `onResume()`
-updates it, after `Vaults.checkCurrent()`.
+screen otherwise looks as it did before there were vaults. It is as wide as
+the login buttons below it and at least 56dp tall, so that it can be
+tapped anywhere along its width, not only on its text. It is flat, with a
+faint rounded fill lighter than theirs (`drawable/vault_button.xml`).
+`onResume()` updates it, after `Vaults.checkCurrent()`.
 
 - **Choosing**: with several vaults the button opens a dialog with the
   vaults, the current one checked, and "Add vault…". Choosing another vault
@@ -2212,9 +2215,10 @@ release:
   vault that has fingerprint unlock on:
   - The login, the entries and fingerprint unlock work as before, and the
     login screen shows only "Add vault…" above the prompt.
-  - "Add vault…": the setup asks for a name. No name, the name of the
-    other vault (also in another case, and "Default"), and a short or
-    mismatched password are refused. Back returns to the login screen, and
+  - "Add vault…", tapped at one end of its button, away from the text:
+    the setup asks for a name. No name, the name of the other vault (also
+    in another case, and "Default"), and a short or mismatched password are
+    refused. Back returns to the login screen, and
     `adb shell run-as com.jurakovic.passdroid.debug ls databases` shows no
     new file. A rotation keeps the name. Continue opens the new vault's
     empty list.
