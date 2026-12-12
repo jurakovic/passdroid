@@ -36,7 +36,8 @@ import android.security.keystore.KeyProperties;
  *
  * It is turned on for each vault on its own: each has a Keystore key of its
  * own (Vaults.keystoreAlias()), and the encrypted key is stored in the
- * vault's database. The methods work on the current vault.
+ * vault's database. The methods work on the current vault, unless they are
+ * given another one, e.g. to unlock it for a copy of an entry there.
  */
 public class BiometricUnlock {
     /**
@@ -86,10 +87,18 @@ public class BiometricUnlock {
     }
 
     /**
-     * @return true if biometric unlock has been turned on.
+     * @return true if biometric unlock has been turned on for the current
+     *         vault.
      */
     public static boolean isEnabled(Context context) {
-        return new SystemData(context).hasAttribute(DB_ATTRIBUTE);
+        return isEnabled(context, Vaults.getCurrentId(context));
+    }
+
+    /**
+     * @return true if biometric unlock has been turned on for a vault.
+     */
+    public static boolean isEnabled(Context context, String vault) {
+        return new SystemData(context, Vaults.fileName(vault)).hasAttribute(DB_ATTRIBUTE);
     }
 
     /**
@@ -160,9 +169,23 @@ public class BiometricUnlock {
     }
 
     /**
-     * Get the master key. The user is asked to authenticate.
+     * Get the master key of the current vault, to log into it. The user is
+     * asked to authenticate.
      */
-    public static void unlock(final Activity activity, final Listener listener) {
+    public static void unlock(Activity activity, Listener listener) {
+        unlock(activity, Vaults.getCurrentId(activity),
+               activity.getString(R.string.biometric_unlock_title), listener);
+    }
+
+    /**
+     * Get the master key of a vault. The user is asked to authenticate. If
+     * the fingerprints of the device have changed, biometric unlock is
+     * turned off for this vault.
+     *
+     * @param title the title of the prompt.
+     */
+    public static void unlock(final Activity activity, String vault, String title,
+                              final Listener listener) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             listener.onFailure(activity.getString(R.string.biometric_not_available));
             return;
@@ -171,7 +194,6 @@ public class BiometricUnlock {
         final byte [] encrypted;
         final Cipher cipher;
         try {
-            String vault = Vaults.getCurrentId(activity);
             String [] parts = new SystemData(activity, Vaults.fileName(vault))
                 .getAttribute(DB_ATTRIBUTE).split("\\$");
             byte [] iv = Base64.decode(parts[0]);
@@ -188,7 +210,7 @@ public class BiometricUnlock {
             cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
         } catch (KeyPermanentlyInvalidatedException ex) {
-            disable(activity);
+            disable(activity, vault);
             listener.onFailure(activity.getString(R.string.biometric_invalidated));
             return;
         } catch (Exception ex) {
@@ -197,7 +219,7 @@ public class BiometricUnlock {
             return;
         }
 
-        authenticate(activity, cipher, activity.getString(R.string.biometric_unlock_title),
+        authenticate(activity, cipher, title,
                      activity.getString(R.string.biometric_use_password), new Runnable() {
             @Override
             public void run() {
@@ -220,7 +242,13 @@ public class BiometricUnlock {
      * theirs.
      */
     public static void disable(Context context) {
-        String vault = Vaults.getCurrentId(context);
+        disable(context, Vaults.getCurrentId(context));
+    }
+
+    /**
+     * Turn off biometric unlock for a vault. The other vaults keep theirs.
+     */
+    public static void disable(Context context, String vault) {
         SystemData system = new SystemData(context, Vaults.fileName(vault));
         if (system.hasAttribute(DB_ATTRIBUTE)) {
             system.removeAttribute(DB_ATTRIBUTE);

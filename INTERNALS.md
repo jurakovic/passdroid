@@ -282,11 +282,23 @@ encrypted again. A pin that repairs the only damaged field brings them back
   on the login screen.
 - **Unlocking**: each vault's entries are encrypted with its own key, and
   only the vault the user is logged into is unlocked, so the chosen vault
-  is unlocked for this one write. Its master password, typed in the field
-  of `password_dialog.xml` with `FLAG_SECURE` on the dialog's window, is
-  checked against its record with `MasterKey.unlock()` in
-  `Utils.runWithProgress()`, as before deleting a vault; a wrong one asks
-  again. A legacy record unlocks with the legacy key, as at the login, and
+  is unlocked for this one write.
+  - With fingerprint unlock on for that vault, available on the device,
+    and a record that isn't legacy, the prompt opens first, titled
+    "Unlock" and the vault's name, with "Use password" (see
+    [Fingerprint unlock](#fingerprint-unlock)). Its key is checked against
+    that vault's record with `MasterKey.verifyKey()`, as at the login; one
+    that doesn't match turns that vault's fingerprint unlock off. "Use
+    password" and a cancel ask for the master password, and so does a
+    failure, with its message in front of the prompt, e.g. that
+    fingerprint unlock was turned off because the fingerprints of the
+    device have changed.
+  - The master password, typed in the field of `password_dialog.xml` with
+    `FLAG_SECURE` on the dialog's window, is checked against the vault's
+    record with `MasterKey.unlock()` in `Utils.runWithProgress()`, as
+    before deleting a vault; a wrong one asks again.
+
+  A legacy record unlocks with the legacy key, as at the login, and
   that vault's next login upgrades the new entry with the others
   (`DbMigration.changeKey()`). The user isn't logged into the other vault:
   the session, the current vault and the loaded entries stay as they are,
@@ -865,7 +877,11 @@ by design: the login and password of the entry the user picked, in a
 ## Fingerprint unlock
 
 `BiometricUnlock`, Android 9 and later. It is turned on for each vault on
-its own, and works on the current vault (see [Vaults](#vaults)).
+its own, and works on the current vault (see [Vaults](#vaults)), or on the
+vault it is given: `isEnabled()`, `unlock()` and `disable()` have an
+overload with the vault's id, which the entry screen uses to unlock
+another vault for a copy or a move (see
+[Copying and moving an entry](#copying-and-moving-an-entry)).
 
 - **Keystore key**: AES-256-GCM, one per vault, in the `AndroidKeyStore`,
   with `setUserAuthenticationRequired(true)` and
@@ -890,7 +906,9 @@ its own, and works on the current vault (see [Vaults](#vaults)).
   checked against the master key record (`MasterKey.verifyKey()`) before the
   login. A legacy record is never used with fingerprint unlock. The login
   screen ignores the key, and wipes it, if another vault has been chosen
-  since the prompt opened.
+  since the prompt opened. The entry screen unlocks another vault the same
+  way, with that vault's name in the prompt's title, checks the key
+  against that vault's record, and wipes it after the write.
 - **Invalidation**: when a fingerprint is added, the Keystore keys of all
   vaults become unusable (`KeyPermanentlyInvalidatedException`); a missing
   key (e.g. the data was copied to another device) is treated the same.
@@ -1698,12 +1716,13 @@ passphrase is out of reach.
   wiping the key work as with one vault. The current vault only changes
   while the user is logged out.
 - Copying or moving an entry to another vault unlocks that vault for one
-  write, with its own master password, without logging into it: it reads
-  none of its entries, and its key is wiped right after the write, so both
-  keys are in memory only meanwhile. If the screen closes while that key
-  is derived, e.g. at a logout, the key is dropped unwiped, as at the
-  login. A move deletes the entry only once the copy is written, so a
-  failure leaves it in both vaults, never in neither.
+  write, with its own master password or fingerprint unlock, without
+  logging into it: it reads none of its entries, and its key is wiped
+  right after the write, so both keys are in memory only meanwhile. If the
+  screen closes while that key is derived from the password, e.g. at a
+  logout, the key is dropped unwiped, as at the login. A move deletes the
+  entry only once the copy is written, so a failure leaves it in both
+  vaults, never in neither.
 - The names of the vaults are in the clear, see
   [Threat model](#threat-model).
 - Deleting a vault asks for its master password and deletes its database
@@ -2359,6 +2378,13 @@ release:
     turning the screen off, while the master password dialog of a copy is
     open, and while "Checking…" runs: the entry screen closes, and the
     other vault has no new entry.
+  - With fingerprint unlock on in the other vault, a copy opens the
+    prompt with "Unlock" and that vault's name: the fingerprint copies the
+    entry, and "Use password" and Back open the master password dialog.
+    After adding a fingerprint to the phone, a copy says that fingerprint
+    unlock was turned off and asks for the master password. The current
+    vault keeps fingerprint unlock on until its own next fingerprint
+    unlock, which turns it off there too.
   - Settings → "Delete this vault": Cancel, and "Export first", which opens
     the export screen, keep it. A wrong master password is refused and
     asked for again. The right one returns to the login screen with the

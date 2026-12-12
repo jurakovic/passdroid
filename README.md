@@ -121,7 +121,8 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   Settings.
 - **Copy or move an entry** to another vault with "Copy to vault…" or
   "Move to vault…" in the menu of the entry screen, below "Pin to top":
-  choose the vault and enter its master password. The entry is copied with
+  choose the vault and unlock it with its fingerprint, if it has
+  fingerprint unlock on, or its master password. The entry is copied with
   all its fields, its 2FA secret and its pin, and a move then deletes it
   from the vault you are logged into, which you stay logged into. There is
   no check for duplicates: copying an entry twice gives two entries. The

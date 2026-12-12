@@ -64,8 +64,8 @@ import android.widget.Toast;
  * decrypted values are passed through the system in the intent.
  *
  * A copy or a move unlocks the other vault for that one write, with its
- * master password, and wipes its key right after. The user stays logged
- * into this vault.
+ * fingerprint unlock if it has it turned on, else with its master password,
+ * and wipes its key right after. The user stays logged into this vault.
  */
 public class ShowActivity extends SherlockTimeoutActivity {	
     public static final String EXTRA_ID = "id";
@@ -586,11 +586,53 @@ public class ShowActivity extends SherlockTimeoutActivity {
     }
 
     /**
-     * Unlock the vault to copy or move the entry to, with its master
-     * password. Its key is used for this one write, and then wiped.
+     * Unlock the vault to copy or move the entry to, with its fingerprint
+     * unlock if it has it turned on, else with its master password. Its key
+     * is used for this one write, and then wiped. "Use password" and a
+     * cancelled prompt ask for the password, and so does a failure, with
+     * its message.
      */
-    private void unlockVault(String vaultId, String name, boolean move) {
-        askVaultPassword(vaultId, name, move, null);
+    private void unlockVault(final String vaultId, final String name, final boolean move) {
+        final String record = new SystemData(this, Vaults.fileName(vaultId)).getKey();
+        if (record == null || MasterKey.isLegacy(record) ||
+            !BiometricUnlock.isEnabled(this, vaultId) || !BiometricUnlock.isAvailable(this)) {
+            askVaultPassword(vaultId, name, move, null);
+            return;
+        }
+
+        BiometricUnlock.unlock(this, vaultId,
+                               getString(R.string.biometric_unlock_vault_title, name),
+                               new BiometricUnlock.Listener() {
+            @Override
+            public void onSuccess(byte [] key) {
+                if (isFinishing() || isDestroyed()) {
+                    Arrays.fill(key, (byte) 0);
+                    return;
+                }
+
+                // The stored key should always match the vault's master key,
+                // since it is removed when the key is changed. Checked anyway,
+                // as at the login, rather than writing an entry that vault
+                // can't decrypt.
+                if (!MasterKey.verifyKey(key, record)) {
+                    Arrays.fill(key, (byte) 0);
+                    BiometricUnlock.disable(ShowActivity.this, vaultId);
+                    askVaultPassword(vaultId, name, move,
+                                     getString(R.string.biometric_unlock_failed) + " " +
+                                     getString(R.string.biometric_turned_off));
+                    return;
+                }
+
+                transfer(vaultId, name, move, key);
+            }
+
+            @Override
+            public void onFailure(String message) {
+                if (!isFinishing() && !isDestroyed()) {
+                    askVaultPassword(vaultId, name, move, message);
+                }
+            }
+        });
     }
 
     /**

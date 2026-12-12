@@ -61,6 +61,8 @@ so they cannot be read without it.
 <string name="biometric_enable_failed">Fingerprint unlock could not be turned on.</string>
 <string name="biometric_enable_upgrade_first">Fingerprint unlock can be turned on after the password database has been upgraded. Log out and log in again with your master password.</string>
 <string name="biometric_unlock_title">Unlock Passdroid++</string>
+<!-- Unlocking another vault to copy or move an entry there; %1$s is its name -->
+<string name="biometric_unlock_vault_title">Unlock %1$s</string>
 <string name="biometric_unlock_button">Unlock with fingerprint</string>
 <string name="biometric_use_password">Use password</string>
 <string name="theme_title">Theme</string>
