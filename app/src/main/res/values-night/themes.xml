@@ -6,6 +6,13 @@
         <item name="android:colorPrimaryDark">@color/action_bar</item>
         <item name="android:colorBackground">@color/window_background</item>
         <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:actionBarStyle">@style/PassdroidActionBar</item>
+    </style>
+
+    <!-- The action bar of the dark Material theme, with the smaller subtitle
+         of values/themes.xml -->
+    <style name="PassdroidActionBar" parent="@android:style/Widget.Material.ActionBar.Solid">
+        <item name="android:subtitleTextStyle">@style/PassdroidActionBarSubtitle</item>
     </style>
 
     <!-- The old Theme.Dialog has light buttons, which would be unreadable with

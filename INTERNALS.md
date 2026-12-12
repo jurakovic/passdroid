@@ -1439,7 +1439,10 @@ when it comes back.
   sets it to 1, which would replace the user's font size. Activities
   remember the theme they were created with and recreate themselves when it
   changed. The themes are based on `Theme.Material`, because device makers
-  restyle `DeviceDefault`. The autofill suggestion, which the system
+  restyle `DeviceDefault`. Both set the action bar's style to
+  `PassdroidActionBar`, Material's with a subtitle of 14sp instead of 16dp,
+  in its color and font (`PassdroidActionBarSubtitle`), for the vault's
+  name on the list of entries. The autofill suggestion, which the system
   inflates, follows the system dark theme alone, see
   [The request](#the-request).
 - **Fonts**: `FontSetting` applies Roboto Mono (from `assets/fonts`) and a
@@ -2241,12 +2244,13 @@ release:
   - Autofill while logged out: the login screen's button lists the vaults
     without "Add vault…", and is hidden with one vault. The picker lists
     the entries of the vault logged into.
-  - With two vaults, the list has the vault's name as its subtitle, and
-    with one vault none. Rename a vault in Settings → "Vault name": the
-    summary, the subtitle and, after a logout, the login screen show the
-    new name. Rename it again, then export from Settings before going back
-    to the list: the subtitle shows the new name. An empty name and the
-    other vault's are refused.
+  - With two vaults, the list has the vault's name as its subtitle, at
+    14sp in the light and the dark theme alike, and with one vault none.
+    Rename a vault in Settings → "Vault name": the summary, the subtitle
+    and, after a logout, the login screen show the new name. Rename it
+    again, then export from Settings before going back to the list: the
+    subtitle shows the new name. An empty name and the other vault's are
+    refused.
   - Settings → "Delete this vault": Cancel, and "Export first", which opens
     the export screen, keep it. A wrong master password is refused and
     asked for again. The right one returns to the login screen with the
