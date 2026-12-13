@@ -58,6 +58,8 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     // Lists the app's settings in the file that would change, and whether
     // to apply them. Shown only when some would.
     private CheckBox appSettingsBox;
+    // The picked file with its decrypted entries; null before it is read and
+    // once it is imported
     private FileImporter fileImporter;
     private Uri importUri;
     private boolean selectingFile;
@@ -117,9 +119,9 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
     /**
      * Keep the file across a rotation, and the recreation after a theme
-     * change, once its content is known, so that a file decrypted with a
-     * password the user entered doesn't ask for it again. It stays inside the
-     * process, unlike the saved state.
+     * change, once its content is known and until it is imported, so that a
+     * file decrypted with a password the user entered doesn't ask for it
+     * again. It stays inside the process, unlike the saved state.
      */
     @Override
     public Object onRetainNonConfigurationInstance() {
@@ -261,6 +263,11 @@ public class FileImportActivity extends SherlockTimeoutActivity {
      * offer to delete it.
      */
     private void importChosen() {
+        if (fileImporter == null) {
+            // Already imported
+            return;
+        }
+
         boolean applyAppSettings = appSettingsBox.getVisibility() == View.VISIBLE &&
                                    appSettingsBox.isChecked();
         String settings = storeImport(applyAppSettings);
@@ -269,7 +276,14 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             return;
         }
 
+        // The stored entries leave memory, and a rotation reads the file
+        // again. Import is turned off, since Back closes the message below
+        // and leaves the screen open.
         int count = fileImporter.getPasswordEntries().length;
+        fileImporter = null;
+        appSettingsBox.setVisibility(View.GONE);
+        importButton.setEnabled(false);
+
         String message = getResources().getQuantityString(R.plurals.import_done, count, count) +
                          settings;
         if (cleartext) {

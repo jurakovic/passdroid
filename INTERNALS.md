@@ -1463,12 +1463,15 @@ message then counts the entries that were exported incomplete.
    `SettingsBackup.describe()`), a changed start view first, or nothing if
    none did. For a file in the clear the app then offers to delete it
    (`Utils.deleteDocument()`, which calls
-   `DocumentsContract.deleteDocument()`).
+   `DocumentsContract.deleteDocument()`). Once stored, the screen drops the
+   file with its decrypted entries and turns Import off, since Back closes
+   the message and leaves the screen open.
 
 A rotation, and the recreation after a theme change, keep the file read
-(`onRetainNonConfigurationInstance()`), so the password of a file
-decrypted with one isn't asked for again, and the saved state keeps the
-tick of the box. Nothing is stored before Import.
+until it is imported (`onRetainNonConfigurationInstance()`), so the
+password of a file decrypted with one isn't asked for again, and the saved
+state keeps the tick of the box. Nothing is stored before Import. A
+rotation after the import reads the file again.
 
 `FileImporter.parse()` decodes the bytes as UTF-8 itself (dropping a byte
 order mark) and hands the parser a `StringReader`, so the parser can't pick
@@ -2069,8 +2072,9 @@ autofill service.
     decrypt all fields of every entry, into copies that are dropped
     afterwards;
   - an import decrypts every entry of the file, and holds it while its
-    screen shows what the file holds, until it is stored or the screen
-    closes, e.g. at a logout; a rotation keeps it inside the process;
+    screen shows what the file holds, until it is stored, which drops it,
+    or the screen closes, e.g. at a logout; a rotation before that keeps it
+    inside the process;
   - a copy or a move to another vault decrypts all fields of the entry,
     to encrypt them with that vault's key, into a copy that drops them
     right away;
@@ -2457,9 +2461,11 @@ release:
   rotation keeps the box and its tick. Import: the entries are those of the
   file, the message lists those five with their old values, "Screen after
   login" first, and back on Settings the check boxes, the summaries and the
-  theme are the imported ones. Importing the same file again shows no box
-  and lists no settings, nor does an export of the original Passdroid,
-  which imports its entries and leaves "Screen after login" as it is.
+  theme are the imported ones. Back on the message instead of OK leaves the
+  import screen with Import turned off and no box. Importing the same file
+  again shows no box and lists no settings, nor does an export of the
+  original Passdroid, which imports its entries and leaves "Screen after
+  login" as it is.
   Repeat the changes and import with the box unticked: the entries and
   "Screen after login" are the file's, the four keep their values, and the
   message names only "Screen after login". The export in the clear does
