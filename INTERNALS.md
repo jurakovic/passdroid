@@ -293,17 +293,22 @@ prompt "Enter your master password". `onResume()` updates it, after
 
 ### Renaming and deleting a vault
 
-Settings has "Vault name" (`vault_name`) at the top, whose summary is the
-name of the vault the user is logged into, "Screen after login"
-(`start_view`) below it, "Add vault…" (`add_vault`) below that (see
-[Choosing and adding a vault](#choosing-and-adding-a-vault)), and "Delete
-this vault" (`delete_vault`) after "Import / Export". None of them is
-persisted.
+Settings starts with the group of the vault the user is logged into
+(`vault_group`), titled `Vault "<name>"`, see
+[Settings, theme and fonts](#settings-theme-and-fonts): "Vault name"
+(`vault_name`), whose summary is the vault's name, "Screen after login"
+(`start_view`), "Change master password", fingerprint unlock, "Import /
+Export" and "Delete this vault" (`delete_vault`). "Add vault…"
+(`add_vault`, see
+[Choosing and adding a vault](#choosing-and-adding-a-vault)) doesn't act
+on that vault, and is the first item of the App group below it. None of
+`vault_name`, `start_view`, `add_vault` and `delete_vault` is persisted.
 
 - **Renaming**: a dialog with the name (`vault_name_dialog.xml`), checked
-  as when a vault is added, and stored with `Vaults.rename()`. It sets
-  `needReload`, so the list shows the new name as its subtitle, which it
-  shows with more than one vault.
+  as when a vault is added, and stored with `Vaults.rename()`. The
+  summary of "Vault name" and the title of the vault's group show the new
+  name at once. It sets `needReload`, so the list shows the new name as
+  its subtitle, which it shows with more than one vault.
 - **Screen after login**: whether the list opens with the vault's entries,
   the default, or its 2FA codes, a list whose summary is the choice.
   `SettingsActivity` sets its value from `Vaults.getStartView()` in
@@ -1247,11 +1252,12 @@ all of them.
 ### Turning it on
 
 The user turns it on in Settings → "Autofill service" (`autofill_service`, a
-`Preference` after `biometric_unlock` that isn't persisted), or chooses
-Passdroid++ as the autofill service in Android's settings.
+`Preference` in the App group after `add_vault` that isn't persisted), or
+chooses Passdroid++ as the autofill service in Android's settings.
 `SettingsActivity`:
 
-- removes the preference below Android 8.0;
+- removes the preference from the App group (`app_group`) below Android
+  8.0, which leaves "Add vault…" alone there;
 - in `onResume()`, sets its summary from
   `AutofillManager.hasEnabledAutofillServices()`, i.e. whether Passdroid++
   is the autofill service now, also after a change in Android's settings, or
@@ -1660,9 +1666,9 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `close_logout` | `true` | `Session.setTimeoutTimer()` | yes |
 | `logout_delay` | `5` (seconds: 5, 30, 60, 300) | `Session.getTimeout()` | yes |
 | `screen_off_logout` | `true` | `Session.screenOff()`, `clearTimeoutTimer()` | yes |
-| `display_username` | `true` | the password list and the 2FA codes screen | yes |
 | `tap_to_copy` | `true` | `ShowActivity` | yes |
 | `clear_clipboard` | `true` | `ClipboardClearReceiver` | yes |
+| `display_username` | `true` | the password list and the 2FA codes screen | yes |
 | `theme` | `system` (`light`, `dark`) | `ThemeSetting` | yes |
 | `font` | `default` (`monospace`) | `FontSetting` | yes |
 | `font_size` | `normal` (`small`, `large`) | `FontSetting` | yes |
@@ -1674,6 +1680,22 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `vault_name`, `delete_vault` | not persisted: the name is stored in the vault | `SettingsActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | no |
 | `start_view` | `entries` (`codes`); not persisted: stored in the vault | `PasswordListActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | with the vault, in `<vault-settings>` |
 | `add_vault` | not persisted: it starts `InitializeActivity` | `SettingsActivity`, see [Choosing and adding a vault](#choosing-and-adding-a-vault) | no |
+
+The settings screen, `SettingsActivity`, has four groups
+(`PreferenceCategory`). The first, `vault_group`, holds what is stored in
+the vault the user is logged into or acts on it, and is titled
+`Vault "<name>"` with that vault's name, which `SettingsActivity` sets in
+`onResume()` and after a rename: `vault_name`, `start_view`,
+`change_password`, `biometric_unlock`, `import_export` (the sub-screen of
+`ImportExportActivity`) and `delete_vault`. The others hold the app's
+settings, the same in every vault: "App" (`app_group`: `add_vault`,
+`autofill_service`), "Logout and clipboard" (`logout_group`:
+`close_logout`, `logout_delay`, `screen_off_logout`, `tap_to_copy`,
+`clear_clipboard`) and "Appearance" (`appearance_group`:
+`display_username`, `theme`, `font`, `font_size`, `date_format`).
+`SettingsBackup.ORDER` follows this order. `findPreference()` looks into
+the groups, while `removePreference()` only removes a direct child of the
+group it is called on.
 
 `SettingsBackup.get()` collects the exported settings (after applying the
 defaults, so unchanged settings are included too). `SettingsBackup.apply()`
@@ -2566,16 +2588,27 @@ release:
   username, email, URL and date are back, the password, 2FA secret and note
   are empty, since they aren't in the saved state.
 - Turn fingerprint unlock on and off, log in with it.
+- Settings shows the groups `Vault "<name>"`, with the name of the vault
+  logged into ("Vault name", "Screen after login", "Change master
+  password", "Unlock with fingerprint", "Import / Export", "Delete this
+  vault"), App ("Add vault…", "Autofill service"), "Logout and clipboard"
+  ("Log out on close", "Logout delay", "Log out when the screen turns off",
+  "Tap to copy", "Auto clear clipboard") and Appearance ("Display
+  username", "Theme", "Font", "Font size", "Date format"). "Import /
+  Export" opens its sub-screen, and "Delete this vault" → "Export first"
+  opens the export. With "Log out on close" off, "Logout delay" is greyed
+  out. On Android 7.x the App group has only "Add vault…". An import that
+  changes the app's settings lists them in the order of the screen.
 - Vaults, in a debug build installed over the previous release, with a
   vault that has fingerprint unlock on:
   - The login, the entries and fingerprint unlock work as before, and the
     login screen has no vault button: it looks as it did before there were
     vaults.
-  - Settings → "Add vault…", below "Screen after login": the screen asks
-    for a name. No name, the name of the vault logged into (also in another
-    case, and "Default"), and a short or mismatched password are refused. A
-    screenshot is refused, the keyboard offers no suggestions, and a
-    rotation keeps the name. Back returns to Settings, and
+  - Settings → "Add vault…", the first item of the App group: the screen
+    asks for a name. No name, the name of the vault logged into (also in
+    another case, and "Default"), and a short or mismatched password are
+    refused. A screenshot is refused, the keyboard offers no suggestions,
+    and a rotation keeps the name. Back returns to Settings, and
     `adb shell run-as com.jurakovic.passdroid.debug ls databases` shows no
     new file. Continue returns to Settings with "Vault "<name>" added",
     still logged into the same vault: "Vault name" shows its name, and back
@@ -2637,8 +2670,9 @@ release:
     the autofill picker. On a tablet,
     or an emulator with a smallest width of 600dp or more, it is 14sp in
     both orientations, on the list and in the picker. Rename a vault in
-    Settings → "Vault name": the summary, the subtitle and, after a
-    logout, the login screen show the new name. Rename it again, then
+    Settings → "Vault name": the summary and the title of the vault's group
+    at once, the subtitle and, after a logout, the login screen show the
+    new name. Rename it again, then
     export from Settings before going back to the list: the subtitle shows
     the new name. An empty name and the other vault's are refused.
   - Settings → "Screen after login" is below "Vault name", with "Entries"
@@ -2798,7 +2832,10 @@ release:
 
 ### Adding a setting
 
-Add it to `res/xml/settings.xml`. If it should be exported, add it to
+Add it to `res/xml/settings.xml`, in its group (see
+[Settings, theme and fonts](#settings-theme-and-fonts)): the vault's,
+`vault_group`, only for what is stored in the vault or acts on it, else
+one of the app's. If it should be exported, add it to
 `SettingsBackup`: the boolean list, or the list map with the array resource
 of its allowed values and the map with its labels; its title; and its place
 in `ORDER`, the order of the settings screen, in which an import lists what

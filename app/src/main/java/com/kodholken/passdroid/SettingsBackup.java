@@ -33,8 +33,8 @@ public class SettingsBackup {
      * writes the settings in here, see changes().
      */
     static final String [] ORDER = {
-        "close_logout", "logout_delay", "screen_off_logout", "display_username",
-        "tap_to_copy", "clear_clipboard", ThemeSetting.PREFERENCE, FontSetting.PREFERENCE,
+        "close_logout", "logout_delay", "screen_off_logout", "tap_to_copy",
+        "clear_clipboard", "display_username", ThemeSetting.PREFERENCE, FontSetting.PREFERENCE,
         FontSetting.SIZE_PREFERENCE, DateField.PREFERENCE
     };
 

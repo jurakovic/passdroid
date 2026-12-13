@@ -136,7 +136,9 @@ unlock is turned on for each vault on its own. One vault is open at a time.
 - The settings are the app's, the same in every vault, except "Screen
   after login", which an import sets for that vault alone. Importing a
   backup into one vault applies the backup's app settings to all of them
-  only if you choose to, and the import shows those that would change.
+  only if you choose to, and the import shows those that would change. In
+  Settings, the group titled with the vault's name holds what belongs to
+  the vault you are logged into, and the groups below it are the app's.
 - **Rename** the vault you are logged into in Settings → "Vault name". With
   more than one vault, the list of entries and the 2FA codes screen show
   the vault's name at the top.

@@ -153,8 +153,14 @@ longer password made of a few random words is easy to remember and hard to guess
 <string name="empty_list_help">Press the menu button and choose <b>Add Password</b> to create new password entries.</string>
 
 <string name="settings_title">Settings</string>
+<!-- The groups of the settings screen. %1$s is the name of the vault the user is logged into. -->
+<string name="settings_vault_group">Vault \"%1$s\"</string>
+<string name="settings_app_group">App</string>
+<string name="settings_logout_group">Logout and clipboard</string>
+<string name="settings_appearance_group">Appearance</string>
 
 <string name="import_export_title">Import / Export</string>
+<string name="import_export_summary">Exports this vault to a file, or imports a file into it</string>
 <string name="file_export_title">Export to file</string>
 <string name="file_import_title">Import from file</string>
 <string name="encrypt_export">Encrypt the exported file</string>

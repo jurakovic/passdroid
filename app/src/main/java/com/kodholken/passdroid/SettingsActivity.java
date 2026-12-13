@@ -40,6 +40,8 @@ import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.Preference.OnPreferenceChangeListener;
 import android.preference.Preference.OnPreferenceClickListener;
+import android.preference.PreferenceCategory;
+import android.preference.PreferenceGroup;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.view.View;
@@ -51,18 +53,22 @@ import android.widget.Toast;
 import androidx.annotation.RequiresApi;
 
 /**
- * The settings, which are the app's and the same in every vault, and what
- * belongs to the vault the user is logged into: its name, the screen it
- * opens with after a login, its master password, its fingerprint unlock,
- * its import and export, and deleting it.
- * "Add vault…" adds another vault with InitializeActivity, and the user
- * stays logged into this one.
+ * The settings, in groups (res/xml/settings.xml): first what belongs to the
+ * vault the user is logged into, under the vault's name: its name, the
+ * screen it opens with after a login, its master password, its fingerprint
+ * unlock, its import and export, and deleting it. Then the app's settings,
+ * the same in every vault: "Add vault…", which adds another vault with
+ * InitializeActivity while the user stays logged into this one, and the
+ * autofill service; logout and clipboard; appearance.
  */
 public class SettingsActivity extends TimeoutPreferenceActivity
                               implements OnSharedPreferenceChangeListener {
     private static final int REQUEST_AUTOFILL_SERVICE = 1;
 
     private CheckBoxPreference biometricPreference;
+    // The group of what belongs to the vault the user is logged into,
+    // titled with its name
+    private PreferenceCategory vaultGroup;
     // The name of the vault the user is logged into, see Vaults
     private Preference vaultNamePreference;
     // The view the list opens with after a login to that vault, see Vaults
@@ -94,6 +100,8 @@ public class SettingsActivity extends TimeoutPreferenceActivity
                 new Intent(this, InitializeActivity.class)
                     .putExtra(InitializeActivity.EXTRA_ADD_VAULT_IN_SESSION, true));
 
+        // findPreference() looks into the groups too
+        vaultGroup = (PreferenceCategory) findPreference("vault_group");
         vaultNamePreference = findPreference("vault_name");
         vaultNamePreference.setOnPreferenceClickListener(new OnPreferenceClickListener() {
             @Override
@@ -135,7 +143,9 @@ public class SettingsActivity extends TimeoutPreferenceActivity
 
         autofillPreference = findPreference("autofill_service");
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            getPreferenceScreen().removePreference(autofillPreference);
+            // The screen's removePreference() only looks at its direct
+            // children, the groups
+            ((PreferenceGroup) findPreference("app_group")).removePreference(autofillPreference);
             autofillPreference = null;
         } else {
             autofillPreference.setOnPreferenceClickListener(new OnPreferenceClickListener() {
@@ -163,8 +173,9 @@ public class SettingsActivity extends TimeoutPreferenceActivity
             return;
         }
 
-        vaultNamePreference.setSummary(
-                Vaults.getName(this, Vaults.getCurrentId(this)));
+        String name = Vaults.getName(this, Vaults.getCurrentId(this));
+        vaultGroup.setTitle(getString(R.string.settings_vault_group, name));
+        vaultNamePreference.setSummary(name);
         // Also after an import, which may have changed it
         startViewPreference.setValue(
                 Vaults.getStartView(this, Vaults.getCurrentId(this)));
@@ -318,6 +329,7 @@ public class SettingsActivity extends TimeoutPreferenceActivity
                               Utils.describeWriteError(this, ex));
             return;
         }
+        vaultGroup.setTitle(getString(R.string.settings_vault_group, name));
         vaultNamePreference.setSummary(name);
         // The list shows the name
         Session.getInstance().setNeedReload(true);
