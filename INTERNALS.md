@@ -141,7 +141,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
 | Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup` |
-| 2FA | `Totp`, `TotpListActivity`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
+| 2FA | `Totp`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
 | Misc | `Utils`, `Version`, `Constants`, `AboutActivity`, `RetainedText` |
@@ -194,7 +194,8 @@ app. It sets `Session.setExitMain(true)` so that `MainActivity` finishes
 itself instead of starting that screen again. A login screen started for
 autofill returns to the app that asked instead, and the setup of an added
 vault to the login screen or to Settings, whichever started it. Back on the
-password list closes the search, or else asks whether to log out. Back on the add and
+password list closes the search, else returns from the 2FA codes to the
+entries, else asks whether to log out. Back on the add and
 edit screens asks whether to discard unsaved changes, if there are any. On Android 13 and later
 back is handled with an `OnBackInvokedCallback`, since Android 16 doesn't
 deliver `onBackPressed()` to apps that target it.
@@ -788,19 +789,30 @@ by design: the login and password of the entry the user picked, in a
 `Dataset`, to the system, which fills them into the other app, see
 [Autofill](#autofill).
 
-- **`PasswordListActivity`**: `PasswordAdapter` filters by a lowercase
-  substring of the system, username or email, and keeps the order of the
-  model, so a pinned match comes before the others. A pinned entry has a pin
+- **`PasswordListActivity`**: two views of the vault in `password.xml`,
+  the entries and their 2FA codes (see
+  [2FA codes screen](#2fa-codes-screen)), of which it shows one
+  (`codesShown`, kept across a rotation). The action bar is the same in
+  both: the app's name, the search, the menu, and an item that switches to
+  the other view (`OPTION_MENU_VIEW`), with the clock icon
+  (`ic_menu_totp.xml`) in the entries and the list icon
+  (`ic_menu_entries.xml`) in the codes. `updateViewMenuItem()` sets them on
+  the item, since `invalidateOptionsMenu()` would make the search's action
+  view again and close it. `PasswordAdapter` filters by
+  `PasswordEntry.matchesSearch()`, a lowercase substring of the system,
+  username or email, and keeps the order of the model, so a pinned match
+  comes before the others. The search filters both views, and its text
+  stays across a switch. A pinned entry has a pin
   icon at the end of its row (`password_row.xml`). The search field is an action
   view in the action bar (`collapsable_search.xml`). The action bar measures
   action views as `wrap_content`, so its root, `FullWidthLayout`, takes the
   whole width it is offered. A long press asks whether to copy the password,
   which is decrypted only on "Yes". The entry is taken from the adapter, not
   the model, so the right one is used while the list is filtered. With more
-  than one vault, the action bar has the vault's name as its subtitle
-  (`Utils.showVaultName()`, which the autofill picker uses too), updated
-  whenever the list reloads: in `onResume()` with `needReload`, and when
-  the model has loaded the entries again, e.g. for an export.
+  than one vault, the action bar has the vault's name as its subtitle in
+  both views (`Utils.showVaultName()`, which the autofill picker uses too),
+  updated whenever the list reloads: in `onResume()` with `needReload`, and
+  when the model has loaded the entries again, e.g. for an export.
   After a login it shows, one after the other: the result of a restore on
   the welcome screen (see
   [Restoring on the welcome screen](#restoring-on-the-welcome-screen)); if
@@ -1502,19 +1514,32 @@ since a dialog has its own window, and is dismissed in `onPause()`.
 
 ### 2FA codes screen
 
-`TotpListActivity` decrypts the secrets of all entries each time it is
-shown and keeps only the `Totp` generators, which hold the decoded keys,
-and the code each row shows. Entries with another period than the 30
+The 2FA codes are the second view of `PasswordListActivity` (see
+[Screens and data flow](#screens-and-data-flow)), with the action bar of
+the entries: the app's name, the vault's name as the subtitle with more
+than one vault, the search, which filters the codes as it filters the
+entries (`TotpCodeAdapter.setFilterString()`), the list icon, which returns
+to the entries, and the menu. Back closes the search, else returns to the
+entries. The view (`codes_view` in `password.xml`) has the time bar above
+the list of codes, or a text when no entry has a 2FA secret.
+
+`loadCodes()` decrypts the secrets of all entries each time the codes are
+shown, on a switch to them and in every `onResume()` while they are shown,
+and keeps only the `Totp` generators, which hold the decoded keys, and the
+code each row shows, in a new `TotpCodeAdapter`, so that the font settings
+apply after a change in Settings. A switch to the entries drops the adapter
+and with it the generators. Entries with another period than the 30
 seconds of the bar show their own seconds left. A handler runs every 50 ms
-to move the bar, and once a second rebinds the list if a row shows
-something new: a code whose period has ended, or the seconds left of a code
-with another period. A row computes its code again only when the code's
-period has ended (`Totp.getCounter()`), however often it is bound. A tap
-copies the code, a long press opens the entry. The title is the system,
-followed by the username (or the email) in parentheses if
-`display_username` is on. The rows are in the order of the entry list, so
-the pinned entries come first, each with a pin icon after its title
-(`totp_row.xml`).
+while the codes are shown, from `onResume()` or the switch until
+`onPause()` or the switch back, to move the bar, and once a second rebinds
+the list if a row shows something new: a code whose period has ended, or
+the seconds left of a code with another period. A row computes its code
+again only when the code's period has ended (`Totp.getCounter()`), however
+often it is bound. A tap copies the code, a long press opens the entry. The
+title is the system, followed by the username (or the email) in
+parentheses if `display_username` is on. The rows are in the order of the
+entry list, so the pinned entries come first, each with a pin icon after
+its title (`totp_row.xml`).
 
 ## Password generator
 
@@ -1909,7 +1934,8 @@ autofill service.
   - the edit screen decrypts all fields of its entry into its fields;
   - the entry screen and the 2FA codes screen decrypt the 2FA secrets for
     the live codes, and keep only the code generators and, on the 2FA codes
-    screen, the code each row shows;
+    screen, the code each row shows. The list drops those of the 2FA codes
+    screen when it switches to its entries;
   - an export, a master password change and the upgrade of a legacy key
     decrypt all fields of every entry, into copies that are dropped
     afterwards;
@@ -2184,7 +2210,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
-| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale |
+| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username or email in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
 | `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, what is stored for a scan, issuer and account, URIs for QR codes |
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
@@ -2292,11 +2318,23 @@ release:
 - Open the search: the field fills the action bar, without an x. Type: the
   x appears. Tap it: the field is empty and keeps the keyboard, all entries
   show, and the x is gone. Edit or delete an entry found by a search and go
-  back: the list is still filtered.
-- Open the 2FA codes screen, with "Display username" on and off: the codes
-  change when the bar runs out. A code with another period, e.g. an
-  `otpauth://totp/` secret with `period=60`, counts its seconds down and
-  changes when they run out.
+  back: the list is still filtered. The same on the 2FA codes screen, whose
+  search finds the codes by system, username and email. Switch between the
+  entries and the codes while searching: the other view is filtered by the
+  same text.
+- Open the 2FA codes screen with the clock icon in the list, with "Display
+  username" on and off: the action bar has "Passdroid++", the search, the
+  list icon and the menu (Add Password, Password Generator, Statistics,
+  Settings, About, Logout), and the codes change when the bar runs out. A
+  code with another period, e.g. an `otpauth://totp/` secret with
+  `period=60`, counts its seconds down and changes when they run out. A
+  rotation and a theme change keep the codes; Font size and "Display
+  username", changed from its menu, apply on return from Settings. A vault
+  without 2FA secrets shows the text that there are none, and no bar. Back
+  closes the search, then returns to the entries, as does the list icon;
+  Back on the entries asks whether to log out. A logout by the timeout or
+  by turning the screen off while the codes are shown shows the login
+  screen.
 - Open Statistics from the list menu: the numbers match the entries. Add an
   entry with the password of another entry and go back to Statistics:
   Entries, Passwords and Reused passwords have changed, and Pinned follows
@@ -2452,8 +2490,9 @@ release:
     one vault it has none.
   - With two vaults, the list has the vault's name as its subtitle, at
     14sp in portrait, in the light and the dark theme alike, and with one
-    vault none. Rotated to landscape on a phone, the subtitle gets smaller
-    than in portrait, not bigger, also in the autofill picker. On a tablet,
+    vault none; so has the 2FA codes screen. Rotated to landscape on a
+    phone, the subtitle gets smaller than in portrait, not bigger, also in
+    the autofill picker. On a tablet,
     or an emulator with a smallest width of 600dp or more, it is 14sp in
     both orientations, on the list and in the picker. Rename a vault in
     Settings → "Vault name": the summary, the subtitle and, after a

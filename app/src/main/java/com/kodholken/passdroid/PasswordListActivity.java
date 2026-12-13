@@ -19,7 +19,9 @@
 
 package com.kodholken.passdroid;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
@@ -30,6 +32,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -41,12 +45,13 @@ import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemLongClickListener;
 import android.widget.EditText;
 import android.widget.ListView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 /**
- * Activity that displays the user passwords.
+ * The list of entries, with their 2FA codes as a second view.
  */
 public class PasswordListActivity extends TimeoutListActivity
 implements PasswordModelListener {
@@ -66,7 +71,7 @@ implements PasswordModelListener {
     private static final int OPTION_MENU_LOGOUT   = 6;
     private static final int OPTION_MENU_GENERATE = 7;
     private static final int OPTION_MENU_SEARCH   = 8;
-    private static final int OPTION_MENU_TOTP     = 9;
+    private static final int OPTION_MENU_VIEW     = 9;
     private static final int OPTION_MENU_STATISTICS = 10;
 
     private ListView list;
@@ -93,6 +98,40 @@ implements PasswordModelListener {
     
     MenuItem searchMenuItem;
 
+    // The 2FA codes view: the current codes of the entries that have a 2FA
+    // secret, with a bar that shows how long they are valid, see showCodes().
+    // The menu item switches between the views.
+    private boolean codesShown;
+    private static final String STATE_CODES = "codes_shown";
+    private View entriesView;
+    private View codesView;
+    private ListView codesList;
+    private TextView codesEmpty;
+    private ProgressBar timeBar;
+    // Only while the codes are shown, so that their decoded keys are only
+    // kept then
+    private TotpCodeAdapter codesAdapter;
+    private MenuItem viewMenuItem;
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private long checkedSecond;  // When the codes were last checked for a change
+
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            long now = System.currentTimeMillis();
+            long period = TotpCodeAdapter.PERIOD * 1000L;
+            timeBar.setProgress((int) (period - now % period));
+
+            if (now / 1000 != checkedSecond && codesAdapter != null) {
+                checkedSecond = now / 1000;
+                codesAdapter.update(now);
+            }
+
+            handler.postDelayed(this, 50);
+        }
+    };
+
     public PasswordListActivity() {
         listPosition = 0;
     }
@@ -110,6 +149,7 @@ implements PasswordModelListener {
 
         list = (ListView) findViewById(android.R.id.list);
         initLongClickListener();
+        initCodesView();
 
         // Make sure the password entries is loaded from the database
         Session.getInstance().setNeedReload(true);
@@ -130,7 +170,9 @@ implements PasswordModelListener {
         } else {
             restoreResultPending = savedInstanceState.getBoolean(STATE_RESTORE_RESULT);
             reminderPending = savedInstanceState.getBoolean(STATE_REMINDER);
+            codesShown = savedInstanceState.getBoolean(STATE_CODES);
         }
+        applyView();
         showLoginDialogs();
 
         emptyListHelp = (TextView) findViewById(R.id.empty_list_help);
@@ -170,6 +212,18 @@ implements PasswordModelListener {
         } else {
             Utils.debug("Skipping loadPassword()");
         }
+
+        // Entries may have been changed on the entry screen
+        if (codesShown) {
+            loadCodes();
+            startTicker();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(ticker);
+        super.onPause();
     }
     
     @Override
@@ -177,6 +231,7 @@ implements PasswordModelListener {
         super.onSaveInstanceState(outState);
         outState.putBoolean(STATE_RESTORE_RESULT, restoreResultPending);
         outState.putBoolean(STATE_REMINDER, reminderPending);
+        outState.putBoolean(STATE_CODES, codesShown);
     }
 
     @Override
@@ -226,6 +281,10 @@ implements PasswordModelListener {
                     passwordAdapter.setFilterString(searchFilter);
                     passwordAdapter.notifyDataSetChanged();
                 }
+                if (codesAdapter != null) {
+                    codesAdapter.setFilterString(searchFilter);
+                    codesAdapter.notifyDataSetChanged();
+                }
             }
 
             @Override
@@ -270,6 +329,10 @@ implements PasswordModelListener {
                 searchFilter = null;
                 passwordAdapter.setFilterString(null);
                 passwordAdapter.notifyDataSetChanged();
+                if (codesAdapter != null) {
+                    codesAdapter.setFilterString(null);
+                    codesAdapter.notifyDataSetChanged();
+                }
 
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
                 imm.hideSoftInputFromWindow(searchField.getWindowToken(), InputMethodManager.HIDE_IMPLICIT_ONLY);
@@ -278,9 +341,11 @@ implements PasswordModelListener {
             }
         });
         
-        menu.add(Menu.NONE, OPTION_MENU_TOTP, Menu.NONE, getString(R.string.totp_list_title))
-        .setIcon(R.drawable.ic_menu_totp)
-        .setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+        // Its icon and title are those of the other view, see updateViewMenuItem()
+        viewMenuItem = menu.add(Menu.NONE, OPTION_MENU_VIEW, Menu.NONE,
+                                getString(R.string.totp_list_title));
+        viewMenuItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+        updateViewMenuItem();
 
         menu.add(Menu.NONE, OPTION_MENU_ADD, Menu.NONE, getString(R.string.options_add))
         .setIcon(R.drawable.ic_menu_add);
@@ -318,19 +383,18 @@ implements PasswordModelListener {
             break;
         case OPTION_MENU_SETTINGS:
             startActivity(new Intent(this, SettingsActivity.class));
-            listPosition = list.getFirstVisiblePosition();
+            rememberListPosition();
             break;
         case OPTION_MENU_ADD:
             startActivity(new Intent(this, AddActivity.class));
-            listPosition = list.getFirstVisiblePosition();
+            rememberListPosition();
             break;
-        case OPTION_MENU_TOTP:
-            startActivity(new Intent(this, TotpListActivity.class));
-            listPosition = list.getFirstVisiblePosition();
+        case OPTION_MENU_VIEW:
+            showCodes(!codesShown);
             break;
         case OPTION_MENU_STATISTICS:
             startActivity(new Intent(this, StatisticsActivity.class));
-            listPosition = list.getFirstVisiblePosition();
+            rememberListPosition();
             break;
         case OPTION_MENU_GENERATE:
             Intent generateIntent = new Intent(this,
@@ -357,7 +421,7 @@ implements PasswordModelListener {
 
         Intent i = ShowActivity.createIntent(this, entry);
 
-        listPosition = list.getFirstVisiblePosition();
+        rememberListPosition();
 
         i.setFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
         startActivity(i);
@@ -376,9 +440,116 @@ implements PasswordModelListener {
     private void handleBack() {
         if (searchMenuItem != null && searchMenuItem.isActionViewExpanded()) {
             searchMenuItem.collapseActionView();
+        } else if (codesShown) {
+            showCodes(false);
         } else {
             confirmLogout();
         }
+    }
+
+    /**
+     * Keep the position of the entries, which a reload of the list returns
+     * to. Only while they are shown: a hidden list isn't laid out, so after
+     * a reload it has no position of its own until it is shown again.
+     */
+    private void rememberListPosition() {
+        if (!codesShown) {
+            listPosition = list.getFirstVisiblePosition();
+        }
+    }
+
+    /**
+     * Set up the 2FA codes view: a tap on a code copies it, a long press
+     * opens its entry.
+     */
+    private void initCodesView() {
+        entriesView = findViewById(R.id.entries_view);
+        codesView = findViewById(R.id.codes_view);
+        codesList = (ListView) findViewById(R.id.codes);
+        codesEmpty = (TextView) findViewById(R.id.codes_empty);
+        timeBar = (ProgressBar) findViewById(R.id.time_bar);
+        timeBar.setMax(TotpCodeAdapter.PERIOD * 1000);
+
+        codesList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(AdapterView<?> parent, View view,
+                                    int position, long id) {
+                Totp totp = ((TotpCodeAdapter.Code) parent.getItemAtPosition(position)).totp;
+                if (totp != null) {
+                    Utils.copyTotpCode(PasswordListActivity.this, totp);
+                }
+            }
+        });
+
+        codesList.setOnItemLongClickListener(new OnItemLongClickListener() {
+            @Override
+            public boolean onItemLongClick(AdapterView<?> parent, View view,
+                                           int position, long id) {
+                PasswordEntry entry =
+                    ((TotpCodeAdapter.Code) parent.getItemAtPosition(position)).entry;
+                startActivity(ShowActivity.createIntent(PasswordListActivity.this, entry));
+                return true;
+            }
+        });
+    }
+
+    /**
+     * Switch between the entries and their 2FA codes. The codes are loaded
+     * each time they are shown, and dropped with their decoded keys when the
+     * entries are shown again.
+     */
+    private void showCodes(boolean show) {
+        if (show == codesShown) {
+            return;
+        }
+
+        rememberListPosition();
+        codesShown = show;
+        applyView();
+
+        if (show) {
+            loadCodes();
+            startTicker();
+        } else {
+            handler.removeCallbacks(ticker);
+            codesList.setAdapter(null);
+            codesAdapter = null;
+        }
+    }
+
+    /**
+     * Show the view of codesShown, and the menu item that switches to the
+     * other one.
+     */
+    private void applyView() {
+        entriesView.setVisibility(codesShown ? View.GONE : View.VISIBLE);
+        codesView.setVisibility(codesShown ? View.VISIBLE : View.GONE);
+        updateViewMenuItem();
+    }
+
+    /**
+     * The clock in the entries, the list in the codes. Set on the item, not
+     * with invalidateOptionsMenu(), which would make the search's action view
+     * again and close it.
+     */
+    private void updateViewMenuItem() {
+        if (viewMenuItem == null) {
+            return;
+        }
+
+        if (codesShown) {
+            viewMenuItem.setIcon(R.drawable.ic_menu_entries)
+                        .setTitle(R.string.view_entries);
+        } else {
+            viewMenuItem.setIcon(R.drawable.ic_menu_totp)
+                        .setTitle(R.string.totp_list_title);
+        }
+    }
+
+    private void startTicker() {
+        checkedSecond = 0;
+        handler.removeCallbacks(ticker);
+        handler.post(ticker);
     }
 
     /**
@@ -667,8 +838,37 @@ implements PasswordModelListener {
         Utils.showVaultName(this);
     }
 
+    /**
+     * Load the codes of the entries with a 2FA secret. The secrets are only
+     * decrypted while the codes are shown, and only their code generators
+     * are kept, with the code each row shows. A new adapter each time, as
+     * for the entries, applies the font settings after a change in Settings.
+     */
+    private void loadCodes() {
+        byte [] key = Session.getInstance().getKey();
+        // The same setting as for the entries
+        boolean showAccount = PreferenceManager.getDefaultSharedPreferences(this)
+                .getBoolean("display_username", true);
+        List<TotpCodeAdapter.Code> codes = new ArrayList<TotpCodeAdapter.Code>();
+        for (PasswordEntry entry : PasswordModel.getInstance(this).getPasswords()) {
+            String secret = entry.decryptTotp(key);
+            if (secret != null && secret.length() > 0) {
+                codes.add(new TotpCodeAdapter.Code(entry, Utils.systemName(this, entry),
+                                                   Totp.parse(secret), showAccount));
+            }
+        }
+
+        codesAdapter = new TotpCodeAdapter(this);
+        codesAdapter.setFilterString(searchFilter);
+        codesAdapter.setCodes(codes);
+        codesList.setAdapter(codesAdapter);
+        codesEmpty.setVisibility(codes.isEmpty() ? View.VISIBLE : View.GONE);
+        timeBar.setVisibility(codes.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+    }
+
     @Override
     public void onPasswordModelChange(PasswordModel model) {
+        // The codes are loaded again in onResume()
         loadPasswords();
     }
 }

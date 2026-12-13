@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Locale;
 
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
@@ -141,6 +142,31 @@ public class PasswordEntry {
         decUsername = decrypt(key, encUsername);
         decEmail    = encEmail != null ? decrypt(key, encEmail) : null;
         decPinned   = encPinned != null ? decrypt(key, encPinned) : null;
+    }
+
+    /**
+     * Whether a search finds the entry, in the list of entries, its 2FA codes
+     * and the autofill picker: the text is part of the decrypted system,
+     * username or email, ignoring case. A field that is null or didn't
+     * decrypt matches nothing.
+     *
+     * Case is ignored by lower-casing with Locale.ROOT: in the default locale
+     * e.g. a Turkish "I" doesn't lower-case to "i".
+     *
+     * @param text the search, null or empty to match every entry.
+     */
+    public boolean matchesSearch(String text) {
+        if (text == null || text.isEmpty()) {
+            return true;
+        }
+
+        String filter = text.toLowerCase(Locale.ROOT);
+        return contains(decSystem, filter) || contains(decUsername, filter) ||
+               contains(decEmail, filter);
+    }
+
+    private static boolean contains(String value, String filter) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(filter);
     }
 
     public String decryptPassword(byte [] key) {

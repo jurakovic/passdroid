@@ -673,4 +673,58 @@ public class PasswordEntryTest {
         Arrays.sort(entries, PasswordEntry.LIST_ORDER);
         return entries;
     }
+
+    private static PasswordEntry searchEntry(String system, String username, String email) {
+        PasswordEntry entry = listEntry(1, system, username);
+        entry.setDecEmail(email);
+        return entry;
+    }
+
+    @Test
+    public void searchMatchesPartOfTheSystemUsernameOrEmailInAnyCase() {
+        assertTrue(searchEntry("My Bank", null, null).matchesSearch("bANK"));
+        assertTrue(searchEntry(null, "Alice", null).matchesSearch("LIC"));
+        assertTrue(searchEntry(null, null, "Bob@Example.com").matchesSearch("bob@EXAMPLE"));
+        assertTrue(searchEntry("Mail", "alice", "bob@example.com").matchesSearch("MAIL"));
+
+        assertFalse(searchEntry("My Bank", "Alice", "bob@example.com").matchesSearch("carol"));
+        // Each field on its own, not across two
+        assertFalse(searchEntry("Bank", "Alice", null).matchesSearch("bankalice"));
+    }
+
+    @Test
+    public void anEmptySearchMatchesEveryEntry() {
+        assertTrue(searchEntry("Bank", "alice", "alice@example.com").matchesSearch(null));
+        assertTrue(searchEntry("Bank", "alice", "alice@example.com").matchesSearch(""));
+        assertTrue(searchEntry(null, null, null).matchesSearch(null));
+        assertTrue(searchEntry(null, null, null).matchesSearch(""));
+    }
+
+    @Test
+    public void aFieldThatIsNullOrDidntDecryptMatchesNothing() throws Exception {
+        assertFalse(searchEntry(null, null, null).matchesSearch("a"));
+
+        byte [] key = randomBytes(32);
+        PasswordEntry entry = encryptedEntry(key);
+        entry.setEncSystem(damage(entry.getEncSystem()));
+        entry.decryptListFields(key);
+
+        // The system "Mail" didn't decrypt, the username and email did
+        assertFalse(entry.matchesSearch("mail"));
+        assertTrue(entry.matchesSearch("alice"));
+    }
+
+    @Test
+    public void searchDoesNotDependOnTheLocale() {
+        Locale locale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            // In a Turkish locale "I" lower-cases to a dotless i
+            assertTrue(searchEntry("Instagram", null, null).matchesSearch("insta"));
+            assertTrue(searchEntry("instagram", null, null).matchesSearch("INSTA"));
+            assertTrue(searchEntry(null, "MIKE", null).matchesSearch("mike"));
+        } finally {
+            Locale.setDefault(locale);
+        }
+    }
 }

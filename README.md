@@ -136,8 +136,8 @@ unlock is turned on for each vault on its own. One vault is open at a time.
 - The settings are the app's, the same in every vault, so importing a
   backup into one vault applies the backup's settings to all of them.
 - **Rename** the vault you are logged into in Settings → "Vault name". With
-  more than one vault, the list of entries shows the vault's name at the
-  top.
+  more than one vault, the list of entries and the 2FA codes screen show
+  the vault's name at the top.
 - **Delete** the vault you are logged into in Settings → "Delete this
   vault". It asks for the vault's master password and can't be undone, so
   export its entries first if you may need them. After the last vault,
@@ -228,7 +228,9 @@ offered there.
   all entries, with a bar that shows how long they are valid. A tap copies a
   code, a long press opens the entry. Like the list, it shows the username
   or email next to the system unless "Display username" is off, and it lists
-  the pinned entries first.
+  the pinned entries first. It has the list's search and menu, and with
+  more than one vault the vault's name at the top. The list icon and Back
+  return to the list.
 - **Scan a setup QR code** with the camera, or read it from an image such as
   a screenshot. Empty system, email and username fields are filled in from
   the QR code. The camera permission is asked for when the scanner is first
