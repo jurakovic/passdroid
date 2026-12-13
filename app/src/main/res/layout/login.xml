@@ -10,8 +10,8 @@
     android:padding="10dip"
     android:theme="@android:style/Theme.Material">
 
-    <!-- The vault to log into, or "Add vault…" with one vault, see
-         LoginActivity. As wide as the login buttons, so that it can be
+    <!-- The vault to log into, with more than one vault; hidden with one,
+         see LoginActivity. As wide as the login buttons, so that it can be
          tapped anywhere along its width, not only on its text. Flat, as a
          borderless button, but with a faint fill of its own. A gap of 24dp
          below it sets it apart from the prompt. -->

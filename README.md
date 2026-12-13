@@ -108,17 +108,31 @@ Keep entries apart in vaults, e.g. one for work and one for home. Each
 vault has its own master password and its own entries, and fingerprint
 unlock is turned on for each vault on its own. One vault is open at a time.
 
-- **Add a vault** with "Add vault…" at the top of the login screen: give it
-  a name and a master password. Back leaves nothing behind.
+- **Add a vault** in Settings → "Add vault…": give it a name and a master
+  password. You stay logged into the vault you are in; log out to open the
+  new one. With more than one vault, the list of vaults on the login screen
+  has "Add vault…" too, which logs you into the new vault. Back leaves
+  nothing behind.
 - With more than one vault, the login screen shows the name of the vault it
-  opens. Tap it to choose another one. Passdroid++ opens the vault chosen
-  last.
+  opens. Tap it to choose another one, or swipe it to the left for the next
+  vault and to the right for the one before, in the order of the list.
+  Passdroid++ opens the vault chosen last. With one vault, the login screen
+  looks as it did before there were vaults.
 - Autofill fills logins from the vault you are logged into, see
   [Autofill](#autofill).
 - The master password change, exports and imports work on the vault you
   are logged into: an export holds its entries, and an import replaces
   them. To fill a new vault from a backup, import the backup in its
   Settings.
+- **Copy or move an entry** to another vault with "Copy to vault…" or
+  "Move to vault…" in the menu of the entry screen, below "Pin to top":
+  choose the vault and unlock it with its fingerprint, if it has
+  fingerprint unlock on, or its master password. The entry is copied with
+  all its fields, its 2FA secret and its pin, and a move then deletes it
+  from the vault you are logged into, which you stay logged into. There is
+  no check for duplicates: copying an entry twice gives two entries. The
+  menu has neither with one vault, nor for an entry that can't be
+  decrypted.
 - The settings are the app's, the same in every vault, so importing a
   backup into one vault applies the backup's settings to all of them.
 - **Rename** the vault you are logged into in Settings → "Vault name". With
@@ -128,8 +142,8 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   vault". It asks for the vault's master password and can't be undone, so
   export its entries first if you may need them. After the last vault,
   Passdroid++ starts again with the welcome screen.
-- The names of the vaults show on the login screen, so anyone holding the
-  phone sees which vaults there are.
+- With more than one vault, the names of the vaults show on the login
+  screen, so anyone holding the phone sees which vaults there are.
 
 ### Fingerprint unlock
 
@@ -378,7 +392,8 @@ of Passdroid++.
   password also when you fill it into another app, 2FA secrets also for
   their codes, and all of them for an export or a change of the encryption
   key, e.g. to a new master password, which decrypt copies of all entries
-  and drop them afterwards. The statistics decrypt them only into memory
+  and drop them afterwards, and an entry's for a copy or a move to another
+  vault. The statistics decrypt them only into memory
   that is wiped right away.
 - Copied passwords are removed from the clipboard after 45 seconds and are
   hidden in the clipboard preview. 2.3 only cleared the clipboard when the

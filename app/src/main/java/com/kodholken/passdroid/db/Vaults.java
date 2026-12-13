@@ -10,6 +10,7 @@ import java.util.regex.Pattern;
 
 import com.kodholken.passdroid.BiometricUnlock;
 import com.kodholken.passdroid.Constants;
+import com.kodholken.passdroid.PasswordEntry;
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.Utils;
 
@@ -116,6 +117,23 @@ public class Vaults {
             }
         }
         return false;
+    }
+
+    /**
+     * @param next true for the vault after the given one, false for the one
+     *             before it.
+     * @return the id of the vault after or before a vault in a list of
+     *         vaults, wrapping around at the ends, or null if the list has
+     *         no other vault or doesn't have that one.
+     */
+    public static String neighbor(List<Vault> vaults, String id, boolean next) {
+        int size = vaults.size();
+        for (int i = 0; i < size; i++) {
+            if (vaults.get(i).id.equals(id)) {
+                return size > 1 ? vaults.get((i + (next ? 1 : size - 1)) % size).id : null;
+            }
+        }
+        return null;
     }
 
     /**
@@ -262,7 +280,8 @@ public class Vaults {
     /**
      * Create a vault, its database with the system table, the data version,
      * the name and the master key record. The data table is created when
-     * PasswordModel is made for the vault. It doesn't become current.
+     * PasswordModel is made for the vault, or when an entry is copied into
+     * it, see addEntry(). It doesn't become current.
      *
      * @param keyRecord the record of the new master key, see MasterKey.
      * @return the id of the new vault.
@@ -311,6 +330,33 @@ public class Vaults {
         } else {
             system.setAttribute(NAME_ATTRIBUTE, name);
         }
+    }
+
+    /**
+     * Add an entry to a vault other than the current one, e.g. a copy of an
+     * entry of the current vault. The vault's database is prepared as when
+     * it is chosen on the login screen, and gets its data table if it has
+     * none yet, as when PasswordModel is made for it.
+     *
+     * @param encrypted the entry encrypted with the vault's key, see
+     *                  PasswordEntry.encryptedCopy().
+     * @return false if nothing was written because the vault's entries are of
+     *         an older data version: the conversion its next login runs
+     *         would destroy an entry of the current one, see DbMigration.
+     * @throws SQLException if the database can't be written.
+     */
+    public static boolean addEntry(Context context, String id, PasswordEntry encrypted) {
+        SystemData system = new SystemData(context, fileName(id));
+        system.verifyTable();
+        DbMigration.preLoginMigration(system);
+        if (system.getDataVersion() != DbMigration.DATA_VERSION) {
+            return false;
+        }
+
+        PasswordData data = new PasswordData(context, fileName(id));
+        data.verifyTable();
+        data.insert(encrypted);
+        return true;
     }
 
     /**

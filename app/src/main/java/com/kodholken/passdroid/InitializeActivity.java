@@ -32,6 +32,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -47,6 +48,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -54,10 +56,21 @@ import android.window.OnBackInvokedDispatcher;
  * The welcome screen: sets up the master password, or restores a backup
  * before there is one. It sets up the default vault, the first one.
  *
- * With EXTRA_ADD_VAULT, started from the login screen, it adds a vault
- * instead: with a name, and without the restore, since a backup can be
- * imported into the vault once it is there. The vault is only created once
- * the master key is, so back leaves nothing behind.
+ * It can add a vault instead: with a name, and without the restore, since a
+ * backup can be imported into the vault once it is there. The vault is only
+ * created once the master key is, so back leaves nothing behind. There are
+ * two ways to add one, which differ in the session and in what follows:
+ * - With EXTRA_ADD_VAULT, from the list of vaults of the login screen, while
+ *   logged out: the new vault becomes current and the user is logged into
+ *   it.
+ * - With EXTRA_ADD_VAULT_IN_SESSION, from the settings, while logged in: the
+ *   user stays logged into the vault they are in. The new vault doesn't
+ *   become current, and the session, its key and the loaded entries stay as
+ *   they are; the new vault's key is only needed for its key record and is
+ *   wiped right away. Here the screen is one of the session, as those that
+ *   extend a timeout base class: a logout finishes it, and it creates
+ *   nothing then, also when the logout delay has passed while the key was
+ *   derived and the timeout broadcast hasn't come yet.
  *
  * A restore reads the file and, for an encrypted one, asks for the password
  * it was exported with. That password can be kept as the master password;
@@ -68,7 +81,11 @@ import android.window.OnBackInvokedDispatcher;
  * so nobody can finish it with a password of their own later.
  */
 public class InitializeActivity extends Activity {
+    // Add a vault from the login screen, while logged out, and log into it
     public static final String EXTRA_ADD_VAULT = "add_vault";
+    // Add a vault from the settings, while logged in, and stay logged into
+    // the vault the user is in
+    public static final String EXTRA_ADD_VAULT_IN_SESSION = "add_vault_in_session";
 
     // Kept across a rotation by RetainedText instead of the saved state
     private static final int [] SECRET_FIELDS = {
@@ -80,7 +97,13 @@ public class InitializeActivity extends Activity {
     Button okButton;
     private Button restoreButton;
     private TextView restoreNotice;
+    // Adds a vault, in either way
     private boolean addVault;
+    // Adds a vault from the settings, as a screen of the session
+    private boolean inSession;
+    // The timeout receiver of a screen of the session, see TimeoutActivity;
+    // null otherwise
+    private BroadcastReceiver timeoutReceiver;
     private boolean initializing = false;
     private boolean decrypting = false;
     // Between onStart() and onStop()
@@ -130,11 +153,32 @@ public class InitializeActivity extends Activity {
         // which sets it.
         getWindow().setFlags(LayoutParams.FLAG_SECURE, LayoutParams.FLAG_SECURE);
 
+        inSession = getIntent().getBooleanExtra(EXTRA_ADD_VAULT_IN_SESSION, false);
+        addVault = inSession || getIntent().getBooleanExtra(EXTRA_ADD_VAULT, false);
+        if (inSession) {
+            // Added from the settings: a logout by the timeout or when the
+            // screen turns off finishes this screen, as it does the screens
+            // that extend a timeout base class
+            timeoutReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (!Session.getInstance().isTimeoutDue()) {
+                        Utils.debug("Timeout broadcast ignored: no timeout is due");
+                        return;
+                    }
+
+                    Utils.debug("Timeout broadcast: logout");
+                    Session.getInstance().setLoggedIn(false);
+                    finish();
+                }
+            };
+            Session.registerTimeoutReceiver(this, timeoutReceiver);
+        }
+
         setContentView(R.layout.initialize);
         FontSetting.applyToPasswordFields(this, R.id.master_password_1,
                                           R.id.master_password_2);
 
-        addVault = getIntent().getBooleanExtra(EXTRA_ADD_VAULT, false);
         if (addVault) {
             ((TextView) findViewById(R.id.initialize_heading)).setText(R.string.vault_add_title);
             ((TextView) findViewById(R.id.initialize_text)).setText(R.string.vault_add_text);
@@ -218,10 +262,39 @@ public class InitializeActivity extends Activity {
     protected void onResume() {
         super.onResume();
 
-        // A vault is added while logged out, see the login screen
-        if (addVault && Session.getInstance().isLoggedIn()) {
+        if (inSession) {
+            // Added from the settings, while logged in: counted as a screen
+            // of the session, so that the logout timer starts only when the
+            // app goes to the background, and finished if the session has
+            // ended meanwhile, as TimeoutActivity does
+            Session.getInstance().incResume();
+            Session.clearTimeoutTimer(this);
+            if (!Session.getInstance().isLoggedIn()) {
+                finish();
+            }
+        } else if (addVault && Session.getInstance().isLoggedIn()) {
+            // Added from the login screen, while logged out: the user has
+            // logged in meanwhile, e.g. to fill a login into another app
             finish();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        // Added from the settings: the app has gone to the background if no
+        // screen of the session is resumed, see TimeoutActivity
+        if (inSession && Session.getInstance().decResume() == 0) {
+            Session.setTimeoutTimer(this);
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (timeoutReceiver != null) {
+            unregisterReceiver(timeoutReceiver);
+        }
+        super.onDestroy();
     }
 
     @Override
@@ -248,7 +321,7 @@ public class InitializeActivity extends Activity {
 
     private void handleBack() {
         if (addVault) {
-            // Back to the login screen
+            // Back to the login screen, or to the settings
             finish();
             return;
         }
@@ -297,7 +370,10 @@ public class InitializeActivity extends Activity {
 
     /**
      * Create the master key and log in, and restore the waiting backup if
-     * there is one.
+     * there is one. A vault added from the settings is only created: the
+     * user stays logged into the vault they are in. It isn't created if a
+     * logout is due by the time the key is derived, see
+     * Session.isTimeoutDue().
      *
      * @param shortPassword true if the password is shorter than is required
      *                      for new master passwords, as a kept backup
@@ -320,6 +396,14 @@ public class InitializeActivity extends Activity {
             @Override
             public void run() {
                 masterKey[0] = MasterKey.create(masterPassword);
+                if (inSession && masterKey[0] != null) {
+                    // Added from the settings: creating the vault needs only
+                    // its key record, since nobody logs into it here. Wiped
+                    // here rather than once the vault is created, so that it
+                    // is wiped also when the screen has finished meanwhile,
+                    // e.g. at a logout, and the result is dropped.
+                    Arrays.fill(masterKey[0].getKey(), (byte) 0);
+                }
             }
         }, new Runnable() {
             @Override
@@ -338,9 +422,27 @@ public class InitializeActivity extends Activity {
                 }
 
                 if (vaultName != null) {
-                    if (Session.getInstance().isLoggedIn()) {
-                        // Logged in meanwhile, e.g. to fill a login into
-                        // another app: the current vault stays
+                    if (inSession && Session.getInstance().isTimeoutDue()) {
+                        // Added from the settings, and logged out meanwhile,
+                        // e.g. by the timeout, or the logout delay has passed
+                        // in the background while the key was derived and
+                        // its broadcast hasn't come yet (the alarm is
+                        // inexact, and broadcasts are held back while the
+                        // app is cached): logged out now, as the timeout
+                        // receiver would. Like the other screens of the
+                        // session, this one is done, and creates nothing.
+                        if (Session.getInstance().isLoggedIn()) {
+                            Utils.debug("Logout: the logout delay passed " +
+                                        "while the key was derived");
+                            Session.getInstance().setLoggedIn(false);
+                        }
+                        finish();
+                        return;
+                    }
+                    if (!inSession && Session.getInstance().isLoggedIn()) {
+                        // Added from the login screen, and logged in
+                        // meanwhile, e.g. to fill a login into another app:
+                        // the current vault stays
                         Arrays.fill(masterKey[0].getKey(), (byte) 0);
                         finish();
                         return;
@@ -358,7 +460,22 @@ public class InitializeActivity extends Activity {
                                           getString(R.string.vault_create_failed));
                         return;
                     }
-                    // Logged out, so the current vault can change
+
+                    if (inSession) {
+                        // Added from the settings: back to them, still logged
+                        // into the same vault, which stays current, with its
+                        // key and its entries. The list reloads, since it
+                        // shows the vault's name once there are several.
+                        Session.getInstance().setNeedReload(true);
+                        Toast.makeText(InitializeActivity.this,
+                                       getString(R.string.vault_added, vaultName),
+                                       Toast.LENGTH_SHORT).show();
+                        finish();
+                        return;
+                    }
+
+                    // Added from the login screen: logged out, so the current
+                    // vault can change
                     Vaults.setCurrent(InitializeActivity.this, id);
                 } else {
                     SystemData system = new SystemData(InitializeActivity.this);

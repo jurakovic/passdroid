@@ -49,6 +49,13 @@ import android.widget.Toast;
 
 import androidx.annotation.RequiresApi;
 
+/**
+ * The settings, which are the app's and the same in every vault, and what
+ * belongs to the vault the user is logged into: its name, its master
+ * password, its fingerprint unlock, its import and export, and deleting it.
+ * "Add vault…" adds another vault with InitializeActivity, and the user
+ * stays logged into this one.
+ */
 public class SettingsActivity extends TimeoutPreferenceActivity
                               implements OnSharedPreferenceChangeListener {
     private static final int REQUEST_AUTOFILL_SERVICE = 1;
@@ -78,6 +85,10 @@ public class SettingsActivity extends TimeoutPreferenceActivity
                 new Intent(this, ChangePasswordActivity.class));
         findPreference("import_export").setIntent(
                 new Intent(this, ImportExportActivity.class));
+        // Adds a vault without leaving the vault the user is logged into
+        findPreference("add_vault").setIntent(
+                new Intent(this, InitializeActivity.class)
+                    .putExtra(InitializeActivity.EXTRA_ADD_VAULT_IN_SESSION, true));
 
         vaultNamePreference = findPreference("vault_name");
         vaultNamePreference.setOnPreferenceClickListener(new OnPreferenceClickListener() {

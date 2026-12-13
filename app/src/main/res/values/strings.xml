@@ -32,8 +32,9 @@ so they cannot be read without it.
 <!-- Vaults -->
 <!-- Shown for a vault without a name, e.g. the first one -->
 <string name="vault_default_name">Default</string>
-<!-- The login screen's button with the vault it opens -->
+<!-- The login screen's button with the vault it opens, with more than one vault -->
 <string name="vault_button">%1$s ▾</string>
+<!-- In the login screen's list of vaults -->
 <string name="vault_add">Add vault…</string>
 <string name="vault_choose">Choose a vault</string>
 <string name="vault_add_title">Add a vault</string>
@@ -43,6 +44,11 @@ so they cannot be read without it.
 <string name="vault_name_taken">There is already a vault with this name.</string>
 <string name="vault_create_failed">The vault could not be created.</string>
 <string name="vault_name_setting">Vault name</string>
+<!-- Adding a vault from the settings, which keeps the user logged into the vault they are in -->
+<string name="vault_add_setting">Add vault…</string>
+<string name="vault_add_summary">Creates another vault with its own master password</string>
+<!-- %1$s is the name of the new vault -->
+<string name="vault_added">Vault \"%1$s\" added</string>
 <string name="vault_rename_failed">The vault could not be renamed.</string>
 <string name="vault_delete_setting">Delete this vault</string>
 <string name="vault_delete_summary">Asks for its master password, and suggests an export first</string>
@@ -61,6 +67,8 @@ so they cannot be read without it.
 <string name="biometric_enable_failed">Fingerprint unlock could not be turned on.</string>
 <string name="biometric_enable_upgrade_first">Fingerprint unlock can be turned on after the password database has been upgraded. Log out and log in again with your master password.</string>
 <string name="biometric_unlock_title">Unlock Passdroid++</string>
+<!-- Unlocking another vault to copy or move an entry there; %1$s is its name -->
+<string name="biometric_unlock_vault_title">Unlock %1$s</string>
 <string name="biometric_unlock_button">Unlock with fingerprint</string>
 <string name="biometric_use_password">Use password</string>
 <string name="theme_title">Theme</string>
@@ -259,6 +267,27 @@ would like to transfer this entry to</string>
 <string name="entry_unpinned">Unpinned</string>
 <!-- %1$s is the reason, e.g. error_storage_full -->
 <string name="pin_not_saved">The pin was not saved: %1$s.</string>
+<!-- Copying and moving an entry to another vault, from the menu of the entry screen -->
+<string name="copy_to_vault">Copy to vault…</string>
+<string name="move_to_vault">Move to vault…</string>
+<string name="copy_to_vault_title">Copy to vault</string>
+<string name="move_to_vault_title">Move to vault</string>
+<!-- %1$s is the name of the other vault -->
+<string name="copy_to_vault_password">Enter the master password of \"%1$s\" to copy the entry there.</string>
+<string name="move_to_vault_password">Enter the master password of \"%1$s\" to move the entry there.</string>
+<!-- In front of copy_to_vault_password or move_to_vault_password -->
+<string name="vault_password_wrong">The master password entered is incorrect.</string>
+<string name="copy_entry">Copy</string>
+<string name="move_entry">Move</string>
+<string name="entry_copied">Copied to %1$s</string>
+<string name="entry_moved">Moved to %1$s</string>
+<!-- %1$s is the reason, e.g. error_storage_full -->
+<string name="entry_not_copied">The entry was not copied: %1$s.</string>
+<string name="entry_not_moved">The entry was not moved: %1$s.</string>
+<!-- %1$s is the name of the other vault, %2$s the reason -->
+<string name="entry_moved_not_deleted">The entry was copied to %1$s, but not deleted here: %2$s.</string>
+<!-- The other vault's entries need a conversion, which its login runs -->
+<string name="error_vault_not_ready">log into that vault once first</string>
 <string name="error_storage_full">the storage is full</string>
 <string name="error_logged_out">you have been logged out</string>
 <string name="error_not_encrypted">it could not be encrypted</string>

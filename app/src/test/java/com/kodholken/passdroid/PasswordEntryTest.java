@@ -347,6 +347,113 @@ public class PasswordEntryTest {
         assertTrue(stored.isPinned());
     }
 
+    /**
+     * @return whether an entry holds no decrypted value.
+     */
+    private static boolean holdsNoDecryptedValue(PasswordEntry entry) {
+        return entry.getDecSystem() == null && entry.getDecUsername() == null &&
+               entry.getDecPassword() == null && entry.getDecNote() == null &&
+               entry.getDecUrl() == null && entry.getDecEmail() == null &&
+               entry.getDecTotp() == null && entry.getDecDate() == null &&
+               entry.getDecPinned() == null;
+    }
+
+    @Test
+    public void anEncryptedCopyDecryptsWithTheNewKey() {
+        // As for a copy into another vault, which has a key of its own
+        byte [] key = randomBytes(32);
+        byte [] newKey = randomBytes(32);
+
+        for (boolean pinned : new boolean [] { true, false }) {
+            PasswordEntry entry = encryptedEntry(key, pinned);
+            entry.decryptListFields(key);
+
+            PasswordEntry copy = entry.encryptedCopy(key, newKey);
+
+            // A new entry, with only the encrypted values
+            assertEquals(0, copy.getId());
+            assertTrue(holdsNoDecryptedValue(copy));
+
+            PasswordEntry decrypted = copy.decryptedCopy(newKey);
+            assertTrue(decrypted.isDecrypted());
+            assertEquals("Mail", decrypted.getDecSystem());
+            assertEquals("alice@example.com", decrypted.getDecEmail());
+            assertEquals("alice", decrypted.getDecUsername());
+            assertEquals("secret", decrypted.getDecPassword());
+            assertEquals("JBSWY3DPEHPK3PXP", decrypted.getDecTotp());
+            assertEquals("note", decrypted.getDecNote());
+            assertEquals("https://example.com", decrypted.getDecUrl());
+            assertEquals("2026-10-25T14:30", decrypted.getDecDate());
+            assertEquals(pinned, decrypted.isPinned());
+
+            // Not with the key of the entry. One value may pass the padding
+            // check with a wrong key by chance, all of them don't.
+            assertFalse(copy.canDecrypt(key));
+        }
+    }
+
+    @Test
+    public void anEncryptedCopyLeavesTheEntryAsItIs() {
+        byte [] key = randomBytes(32);
+        PasswordEntry entry = encryptedEntry(key, true);
+        entry.decryptListFields(key);
+        String encPassword = entry.getEncPassword();
+        String encPinned = entry.getEncPinned();
+
+        PasswordEntry copy = entry.encryptedCopy(key, randomBytes(32));
+
+        assertEquals(42, entry.getId());
+        assertEquals(encPassword, entry.getEncPassword());
+        assertEquals(encPinned, entry.getEncPinned());
+        assertEquals("Mail", entry.getDecSystem());
+        assertTrue(entry.isPinned());
+        assertNull(entry.getDecPassword());
+        assertTrue(entry.canDecrypt(key));
+        assertFalse(encPassword.equals(copy.getEncPassword()));
+    }
+
+    @Test
+    public void anEncryptedCopyOfAnOldEntryHasNoNewerFields() {
+        // Added before the email, 2FA secret, note, URL, date and pin existed
+        byte [] key = randomBytes(32);
+        byte [] newKey = randomBytes(32);
+        PasswordEntry entry = encryptedEntry(key);
+        entry.setEncEmail(null);
+        entry.setEncTotp(null);
+        entry.setEncNote(null);
+        entry.setEncUrl(null);
+        entry.setEncDate(null);
+        entry.setEncPinned(null);
+
+        PasswordEntry copy = entry.encryptedCopy(key, newKey);
+
+        assertNull(copy.getEncEmail());
+        assertNull(copy.getEncTotp());
+        assertNull(copy.getEncNote());
+        assertNull(copy.getEncUrl());
+        assertNull(copy.getEncDate());
+        // The pin is written for every entry, unpinned for one without
+        PasswordEntry decrypted = copy.decryptedCopy(newKey);
+        assertEquals("0", decrypted.getDecPinned());
+        assertEquals("secret", decrypted.getDecPassword());
+        assertTrue(decrypted.isDecrypted());
+    }
+
+    @Test
+    public void noEncryptedCopyOfADamagedEntryOrWithoutANewKey() throws Exception {
+        byte [] key = randomBytes(32);
+
+        PasswordEntry damaged = encryptedEntry(key);
+        damaged.setEncNote(damage(damaged.getEncNote()));
+        assertNull(damaged.encryptedCopy(key, randomBytes(32)));
+
+        // Nor with the wrong key, which decrypts nothing
+        assertNull(encryptedEntry(key).encryptedCopy(randomBytes(32), randomBytes(32)));
+
+        // Without a new key nothing is encrypted, and nothing throws
+        assertNull(encryptedEntry(key).encryptedCopy(key, null));
+    }
+
     @Test
     public void everyEntryStoresAPinOfTheSameLength() {
         byte [] key = randomBytes(32);

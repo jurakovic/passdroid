@@ -49,16 +49,20 @@ import android.window.OnBackInvokedDispatcher;
 /**
  * Activity that displays the login screen and verifies the master password.
  *
- * It logs into the current vault. The button at the top shows it and lets
- * the user choose another one, or add one, which InitializeActivity sets
- * up. With one vault it only offers to add one.
+ * It logs into the current vault. With more than one vault, the button at
+ * the top shows it and lets the user choose another one, or add one, which
+ * InitializeActivity sets up. A swipe on it to the left switches to the next
+ * vault, one to the right to the one before. With one vault the button is
+ * hidden, so that the screen looks as it did before there were vaults; a
+ * vault is then added in the settings.
  */
 public class LoginActivity extends Activity {
     // Started for a result, to unlock for autofill (see AutofillActivity):
     // after the login it returns RESULT_OK instead of opening the password
     // list, and back returns RESULT_CANCELED instead of leaving the app.
-    // The vault button then offers only the vaults there are: a vault added
-    // here would open the list instead of returning to the app that asked.
+    // The list of vaults then offers only the vaults there are: a vault
+    // added here would open the list instead of returning to the app that
+    // asked.
     public static final String EXTRA_FOR_RESULT = "for_result";
 
     // Kept across a rotation by RetainedText instead of the saved state
@@ -147,6 +151,14 @@ public class LoginActivity extends Activity {
                 handleVaultButton();
             }
         });
+        // A swipe to the left goes to the next vault, one to the right to the
+        // one before. A tap is still a click, handled above.
+        HorizontalSwipe.attach(vaultButton, new HorizontalSwipe.Listener() {
+            @Override
+            public void onSwipe(boolean left) {
+                switchVault(left);
+            }
+        });
 
         Utils.applySystemBarInsets(this);
 
@@ -230,9 +242,9 @@ public class LoginActivity extends Activity {
     }
 
     /**
-     * Show the current vault on the vault button, or "Add vault…" if it is
-     * the only one. Hidden with one vault when started for a result, where
-     * no vault is added.
+     * Show the current vault on the vault button when there is more than
+     * one. With one vault the button is hidden, so that the screen looks as
+     * it did before there were vaults.
      */
     private void updateVaultButton(List<Vaults.Vault> vaults) {
         if (vaults.size() > 1) {
@@ -244,9 +256,6 @@ public class LoginActivity extends Activity {
                 }
             }
             vaultButton.setVisibility(View.VISIBLE);
-        } else if (!forResult && !vaults.isEmpty()) {
-            vaultButton.setText(R.string.vault_add);
-            vaultButton.setVisibility(View.VISIBLE);
         } else {
             vaultButton.setVisibility(View.GONE);
         }
@@ -257,11 +266,29 @@ public class LoginActivity extends Activity {
             return;
         }
 
+        // The button is only shown with more than one vault
         List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
         if (vaults.size() > 1) {
             chooseVault(vaults);
-        } else if (!forResult) {
-            addVault();
+        }
+    }
+
+    /**
+     * Switch to the next vault, or to the one before, in the order of the
+     * list of vaults, wrapping around at the ends, as choosing it in the
+     * list does. Nothing with one vault, while a login is under way, or once
+     * the user is logged in (see selectVault()).
+     */
+    private void switchVault(boolean next) {
+        if (loggingIn) {
+            return;
+        }
+
+        // Also after a vault was added or deleted elsewhere
+        List<Vaults.Vault> vaults = Vaults.checkCurrent(this);
+        String id = Vaults.neighbor(vaults, Vaults.getCurrentId(this), next);
+        if (id != null) {
+            selectVault(id);
         }
     }
 
@@ -329,7 +356,7 @@ public class LoginActivity extends Activity {
     }
 
     /**
-     * Set up a new vault. Back returns here.
+     * Set up a new vault and log into it. Back returns here.
      */
     private void addVault() {
         Intent intent = new Intent(this, InitializeActivity.class);
