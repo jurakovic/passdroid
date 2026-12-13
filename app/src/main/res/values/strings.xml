@@ -50,6 +50,9 @@ so they cannot be read without it.
 <!-- %1$s is the name of the new vault -->
 <string name="vault_added">Vault \"%1$s\" added</string>
 <string name="vault_rename_failed">The vault could not be renamed.</string>
+<!-- Whether the vault opens with its entries or its 2FA codes after a login -->
+<string name="start_view_setting">Screen after login</string>
+<string name="start_view_failed">The setting could not be saved.</string>
 <string name="vault_delete_setting">Delete this vault</string>
 <string name="vault_delete_summary">Asks for its master password, and suggests an export first</string>
 <string name="vault_delete_question">Delete the vault \"%1$s\" and all its entries? This can\'t be undone. Export the entries first if you may need them.</string>

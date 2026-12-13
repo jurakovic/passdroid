@@ -99,6 +99,18 @@ public class SettingsBackupTest {
     }
 
     @Test
+    public void theStartViewIsNotAnAppSetting() {
+        // It is the vault's, exported apart, see Vaults.getSettings()
+        assertFalse(Arrays.asList(SettingsBackup.ORDER).contains(Vaults.START_VIEW_ATTRIBUTE));
+        assertFalse(Arrays.asList(SettingsBackup.BOOLEANS).contains(Vaults.START_VIEW_ATTRIBUTE));
+        assertFalse(SettingsBackup.getLists().containsKey(Vaults.START_VIEW_ATTRIBUTE));
+
+        Map<String, String> imported = new HashMap<String, String>();
+        imported.put(Vaults.START_VIEW_ATTRIBUTE, Vaults.START_VIEW_CODES);
+        assertTrue(SettingsBackup.changes(current(), imported).isEmpty());
+    }
+
+    @Test
     public void aSettingWithoutValueIsChanged() {
         Map<String, String> current = current();
         current.remove("font");

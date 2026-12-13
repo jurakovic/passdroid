@@ -21,6 +21,7 @@ package com.kodholken.passdroid;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Map;
 
 import com.kodholken.passdroid.db.PasswordData;
 import com.kodholken.passdroid.db.Vaults;
@@ -112,7 +113,16 @@ public class PasswordModel {
         return copies;
     }
 
-    public boolean setPasswords(PasswordEntry [] passwords) {
+    /**
+     * Replace all entries, e.g. with those of an imported file, and store
+     * the vault's settings in the file with them.
+     *
+     * @param vaultSettings the vault's settings in the file by name, see
+     *                      Vaults.storeSettings(); null keeps the vault's.
+     * @return false if nothing was stored.
+     */
+    public boolean setPasswords(PasswordEntry [] passwords,
+                                Map<String, String> vaultSettings) {
         // The user has been logged out
         byte [] key = Session.getInstance().getKey();
         if (key == null) {
@@ -137,6 +147,9 @@ public class PasswordModel {
                                            PasswordData.getValues(entry));
                 entry.setId(id);
             }
+            // In the same transaction, so that the entries and the vault's
+            // settings of a file are stored together or not at all
+            Vaults.storeSettings(db, vaultSettings);
             db.setTransactionSuccessful();
             res = true;
         } catch (SQLException ex) {

@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.kodholken.passdroid.db.SystemData;
+import com.kodholken.passdroid.db.Vaults;
 
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -334,6 +335,7 @@ public class FileExportActivity extends SherlockTimeoutActivity {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 
         FileExporter exporter = new FileExporter(buffer, Utils.getVersion(this));
+        exporter.setVaultSettings(Vaults.getSettings(this, Vaults.getCurrentId(this)));
         exporter.setSettings(SettingsBackup.get(this));
         if (encryptFileCheckbox.isChecked()) {
             // The file is encrypted with the database key, so the salt

@@ -36,6 +36,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.CheckBoxPreference;
+import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.Preference.OnPreferenceChangeListener;
 import android.preference.Preference.OnPreferenceClickListener;
@@ -51,8 +52,9 @@ import androidx.annotation.RequiresApi;
 
 /**
  * The settings, which are the app's and the same in every vault, and what
- * belongs to the vault the user is logged into: its name, its master
- * password, its fingerprint unlock, its import and export, and deleting it.
+ * belongs to the vault the user is logged into: its name, the screen it
+ * opens with after a login, its master password, its fingerprint unlock,
+ * its import and export, and deleting it.
  * "Add vault…" adds another vault with InitializeActivity, and the user
  * stays logged into this one.
  */
@@ -63,6 +65,8 @@ public class SettingsActivity extends TimeoutPreferenceActivity
     private CheckBoxPreference biometricPreference;
     // The name of the vault the user is logged into, see Vaults
     private Preference vaultNamePreference;
+    // The view the list opens with after a login to that vault, see Vaults
+    private ListPreference startViewPreference;
     // A master password is being checked before the vault is deleted
     private boolean checking;
     // Whether Passdroid++ is Android's autofill service. null before
@@ -96,6 +100,13 @@ public class SettingsActivity extends TimeoutPreferenceActivity
             public boolean onPreferenceClick(Preference preference) {
                 renameVault();
                 return true;
+            }
+        });
+        startViewPreference = (ListPreference) findPreference("start_view");
+        startViewPreference.setOnPreferenceChangeListener(new OnPreferenceChangeListener() {
+            @Override
+            public boolean onPreferenceChange(Preference preference, Object newValue) {
+                return storeStartView((String) newValue);
             }
         });
         findPreference("delete_vault").setOnPreferenceClickListener(new OnPreferenceClickListener() {
@@ -154,6 +165,9 @@ public class SettingsActivity extends TimeoutPreferenceActivity
 
         vaultNamePreference.setSummary(
                 Vaults.getName(this, Vaults.getCurrentId(this)));
+        // Also after an import, which may have changed it
+        startViewPreference.setValue(
+                Vaults.getStartView(this, Vaults.getCurrentId(this)));
 
         // Biometric unlock may have been turned off, e.g. after the
         // master password was changed.
@@ -307,6 +321,29 @@ public class SettingsActivity extends TimeoutPreferenceActivity
         vaultNamePreference.setSummary(name);
         // The list shows the name
         Session.getInstance().setNeedReload(true);
+    }
+
+    /**
+     * Store the view the list opens with after the next login to the vault
+     * the user is logged into.
+     *
+     * @return false if it wasn't stored, so the setting keeps the stored one.
+     */
+    private boolean storeStartView(String view) {
+        if (!Session.getInstance().isLoggedIn()) {
+            return false;
+        }
+
+        try {
+            Vaults.setStartView(this, Vaults.getCurrentId(this), view);
+        } catch (SQLException ex) {
+            ex.printStackTrace();
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.start_view_failed) + " " +
+                              Utils.describeWriteError(this, ex));
+            return false;
+        }
+        return true;
     }
 
     /**

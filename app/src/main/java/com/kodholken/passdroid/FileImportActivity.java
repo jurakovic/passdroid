@@ -19,9 +19,12 @@
 
 package com.kodholken.passdroid;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
+
+import com.kodholken.passdroid.db.Vaults;
 
 import android.app.AlertDialog;
 import android.app.Dialog;
@@ -134,11 +137,11 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
             // If we get here the key was correct
 
-            PasswordModel model = PasswordModel.getInstance(this);
-            if (model.setPasswords(fileImporter.getPasswordEntries())) {
+            String settings = storeImport();
+            if (settings != null) {
                 showDialog(getString(R.string.success),
                            fileImporter.getPasswordEntries().length +
-                           " entries imported." + importSettings());
+                           " entries imported." + settings);
             } else {
                 showDialog(getString(R.string.failure), getString(R.string.import_failed));
             }
@@ -224,12 +227,12 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             @Override
             public void run() {
                 if (decrypted[0]) {
-                    PasswordModel model = PasswordModel.getInstance(FileImportActivity.this);
-                    if (model.setPasswords(fileImporter.getPasswordEntries())) {
+                    String settings = storeImport();
+                    if (settings != null) {
                         showDialog(getString(R.string.success),
                                    fileImporter.getPasswordEntries().length +
                                    " entries imported from encrypted file." +
-                                   importSettings());
+                                   settings);
                     } else {
                         showDialog(getString(R.string.failure),
                                    getString(R.string.import_failed));
@@ -244,9 +247,8 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     }
 
     private void importUnencrypted() {
-        PasswordModel model = PasswordModel.getInstance(this);
-        if (model.setPasswords(fileImporter.getPasswordEntries())) {
-            String settings = importSettings();
+        String settings = storeImport();
+        if (settings != null) {
             deleteFileDialog(getString(R.string.success),
                              fileImporter.getPasswordEntries().length +
                              " entries imported." + settings +
@@ -258,26 +260,58 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     }
 
     /**
-     * Change the settings to the ones in the imported file. Files without
-     * settings, like the exports of Passdroid 2.3 and earlier, keep the
-     * current settings.
+     * Store the imported file: its entries, which replace all entries, and
+     * the vault's settings in it are stored together, in one transaction,
+     * and the app's settings in it are applied after them. A file without
+     * the vault's settings, made before they were exported or by the
+     * original Passdroid, keeps the vault's, and one without settings, like
+     * the exports of Passdroid 2.3 and earlier, the app's.
      *
-     * @return text for the message about the import: the settings that
-     *         changed, after an empty line, or nothing if none did.
+     * @return null if nothing was stored. Otherwise text for the message
+     *         about the import: the settings that changed, the vault's
+     *         first, after an empty line, or nothing if none did.
      */
-    private String importSettings() {
+    private String storeImport() {
+        String vault = Vaults.getCurrentId(this);
+        String oldStartView = Vaults.getStartView(this, vault);
+        if (!PasswordModel.getInstance(this).setPasswords(fileImporter.getPasswordEntries(),
+                                                          fileImporter.getVaultSettings())) {
+            return null;
+        }
+        String newStartView = Vaults.getStartView(this, vault);
+
+        StringBuilder changes = new StringBuilder();
+        // The first setting on the screen after the vault's name
+        if (!newStartView.equals(oldStartView)) {
+            changes.append(getString(R.string.setting_change,
+                                     getString(R.string.start_view_setting),
+                                     startViewLabel(newStartView),
+                                     startViewLabel(oldStartView)));
+        }
+
         Map<String, String> settings = fileImporter.getSettings();
-        if (settings == null) {
-            return "";
+        if (settings != null) {
+            List<SettingsBackup.Change> appChanges = SettingsBackup.apply(this, settings);
+            if (!appChanges.isEmpty()) {
+                if (changes.length() > 0) {
+                    changes.append('\n');
+                }
+                changes.append(SettingsBackup.describe(this, appChanges));
+            }
         }
 
-        List<SettingsBackup.Change> changes = SettingsBackup.apply(this, settings);
-        if (changes.isEmpty()) {
+        if (changes.length() == 0) {
             return "";
         }
+        return "\n\n" + getString(R.string.import_settings_changed) + "\n" + changes;
+    }
 
-        return "\n\n" + getString(R.string.import_settings_changed) + "\n" +
-               SettingsBackup.describe(this, changes);
+    /** @return how the settings screen shows a start view, see Vaults. */
+    private String startViewLabel(String view) {
+        List<String> values = Arrays.asList(getResources().getStringArray(R.array.start_view_values));
+        String [] labels = getResources().getStringArray(R.array.start_view_entries);
+        int i = values.indexOf(view);
+        return i >= 0 && i < labels.length ? labels[i] : view;
     }
 
     /**

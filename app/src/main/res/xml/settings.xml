@@ -9,6 +9,16 @@
   android:persistent="false"
   android:title="@string/vault_name_setting"/>
 
+<!-- Not persisted: stored in the vault, see Vaults. SettingsActivity sets
+     the value. -->
+<ListPreference
+  android:key="start_view"
+  android:persistent="false"
+  android:title="@string/start_view_setting"
+  android:summary="%s"
+  android:entries="@array/start_view_entries"
+  android:entryValues="@array/start_view_values"/>
+
 <!-- Not persisted: adds a vault, and the user stays logged into this one,
      see InitializeActivity. Its intent is set in SettingsActivity, as those
      of change_password and import_export. -->

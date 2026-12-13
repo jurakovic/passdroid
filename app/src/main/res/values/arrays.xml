@@ -70,6 +70,17 @@
 	  <item>iso</item>
 	</string-array>
 
+	<!-- See Vaults.START_VIEW_ATTRIBUTE -->
+	<string-array name="start_view_entries">
+	  <item>Entries</item>
+	  <item>2FA codes</item>
+	</string-array>
+
+	<string-array name="start_view_values" translatable="false">
+	  <item>entries</item>
+	  <item>codes</item>
+	</string-array>
+
 	<!-- See PasswordStrength -->
 	<string-array name="strength_ratings">
 	  <item>very weak</item>

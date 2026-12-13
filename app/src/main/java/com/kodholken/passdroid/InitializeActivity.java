@@ -76,9 +76,10 @@ import android.window.OnBackInvokedDispatcher;
  * it was exported with. That password can be kept as the master password;
  * otherwise, and for a file in the clear, the backup waits for a master
  * password in the screen's fields. Either way the key record is created as
- * in a setup, and the entries and settings of the file are stored after the
- * login. A waiting backup is dropped when the screen leaves the foreground,
- * so nobody can finish it with a password of their own later.
+ * in a setup, and after the login the entries of the file and the vault's
+ * settings in it are stored, then the app's settings in it applied. A
+ * waiting backup is dropped when the screen leaves the foreground, so
+ * nobody can finish it with a password of their own later.
  */
 public class InitializeActivity extends Activity {
     // Add a vault from the login screen, while logged out, and log into it
@@ -120,7 +121,10 @@ public class InitializeActivity extends Activity {
         final Uri uri;
         final String name;
         final PasswordEntry [] entries;
-        final Map<String, String> settings;  // null if the file has none
+        // The app's settings, null if the file has none
+        final Map<String, String> settings;
+        // The vault's settings, null if the file has none
+        final Map<String, String> vaultSettings;
         final boolean cleartext;
         // The access the file picker granted, see Utils.keepDocumentAccess()
         final int grantFlags;
@@ -132,6 +136,7 @@ public class InitializeActivity extends Activity {
             this.name = name;
             this.entries = importer.getPasswordEntries();
             this.settings = importer.getSettings();
+            this.vaultSettings = importer.getVaultSettings();
             this.cleartext = cleartext;
         }
     }
@@ -659,7 +664,8 @@ public class InitializeActivity extends Activity {
 
     /**
      * Store the entries and the settings of the backup once the key record
-     * is stored and the user is logged in, and open the list. If the
+     * is stored and the user is logged in, and open the list: the entries
+     * and the vault's settings together, then the app's settings. If the
      * entries can't be stored, the setup is undone, so there is never a
      * vault without them.
      */
@@ -667,7 +673,9 @@ public class InitializeActivity extends Activity {
         pending = null;
         updateRestoreViews();
 
-        if (!PasswordModel.getInstance(this).setPasswords(restore.entries)) {
+        // The list opens with the vault's start view, which it reads itself
+        if (!PasswordModel.getInstance(this).setPasswords(restore.entries,
+                                                          restore.vaultSettings)) {
             new SystemData(this).removeAttribute("key");
             Session.getInstance().setLoggedIn(false);
             Utils.alertDialog(this, getString(R.string.failure),

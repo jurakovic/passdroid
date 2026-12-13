@@ -15,8 +15,10 @@ import android.preference.PreferenceManager;
 
 /**
  * The settings that are exported with the entries and imported again from
- * such a file. Fingerprint unlock is not included since it only works on the
- * device where it was turned on.
+ * such a file. These are the app's settings, the same in every vault; a
+ * vault's own settings are exported apart, see Vaults.getSettings().
+ * Fingerprint unlock is not included since it only works on the device where
+ * it was turned on.
  */
 public class SettingsBackup {
     static final String [] BOOLEANS = {

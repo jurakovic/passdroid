@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -229,6 +230,7 @@ public class FileExportImportTest {
 
         // The current settings are kept
         assertNull(importer.getSettings());
+        assertNull(importer.getVaultSettings());
     }
 
     private static int count(String text, String part) {
@@ -322,6 +324,82 @@ public class FileExportImportTest {
         importer.parseEncrypted(masterKey.getKey());
         assertEntriesEqual(entries, importer.getPasswordEntries());
         assertEquals(createSettings(), importer.getSettings());
+    }
+
+    private static Map<String, String> createVaultSettings() {
+        Map<String, String> settings = new HashMap<String, String>();
+        settings.put("start_view", "codes");
+        return settings;
+    }
+
+    @Test
+    public void vaultSettingsRoundTrip() throws Exception {
+        PasswordEntry [] entries = createEntries();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        FileExporter exporter = new FileExporter(output, APP_VERSION);
+        exporter.setVaultSettings(createVaultSettings());
+        exporter.setSettings(createSettings());
+        exporter.exportCleartext(entries);
+
+        // After the entries, and apart from the app's settings
+        String xml = output.toString("UTF-8");
+        assertTrue(xml, xml.indexOf("<vault-settings>") > xml.lastIndexOf("</system>"));
+        assertTrue(xml, xml.indexOf("<vault-settings>") < xml.indexOf("<settings>"));
+        assertTrue(xml, xml.contains("  <vault-settings>\n" +
+                                     "    <setting name=\"start_view\">codes</setting>\n" +
+                                     "  </vault-settings>\n"));
+
+        FileImporter importer = new FileImporter(output.toByteArray());
+        importer.parse();
+        assertEntriesEqual(entries, importer.getPasswordEntries());
+        assertEquals(createVaultSettings(), importer.getVaultSettings());
+        assertEquals(createSettings(), importer.getSettings());
+        assertFalse(importer.getSettings().containsKey("start_view"));
+
+        // Encrypted
+        MasterKey masterKey = MasterKey.create("master password", ITERATIONS);
+        output = new ByteArrayOutputStream();
+        exporter = new FileExporter(output, APP_VERSION);
+        exporter.setVaultSettings(createVaultSettings());
+        exporter.setSettings(createSettings());
+        exporter.exportEncrypted(masterKey.getKey(),
+                                 MasterKey.getSalt(masterKey.getRecord()),
+                                 MasterKey.getIterations(masterKey.getRecord()),
+                                 entries);
+
+        importer = new FileImporter(output.toByteArray());
+        importer.parseEncrypted(masterKey.getKey());
+        assertEntriesEqual(entries, importer.getPasswordEntries());
+        assertEquals(createVaultSettings(), importer.getVaultSettings());
+        assertEquals(createSettings(), importer.getSettings());
+    }
+
+    @Test
+    public void unknownElementsAreSkipped() throws Exception {
+        // As a version before <vault-settings> reads it: the entries and the
+        // settings are imported, the element it doesn't know is skipped
+        String xml =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+            "<passdroid version=\"4\" app-version=\"3.2.0\">\n" +
+            "  <system name=\"Mail\">\n" +
+            "    <username><![CDATA[alice]]></username>\n" +
+            "    <password><![CDATA[secret]]></password>\n" +
+            "  </system>\n" +
+            "  <later>\n" +
+            "    <setting name=\"x\">y</setting>\n" +
+            "  </later>\n" +
+            "  <settings>\n" +
+            "    <setting name=\"font\">monospace</setting>\n" +
+            "  </settings>\n" +
+            "</passdroid>\n";
+
+        FileImporter importer = new FileImporter(xml.getBytes("UTF-8"));
+        importer.parse();
+        assertEntriesEqual(new PasswordEntry [] {
+            createEntry("Mail", "alice", "secret", "", "")
+        }, importer.getPasswordEntries());
+        assertEquals(Collections.singletonMap("font", "monospace"), importer.getSettings());
+        assertNull(importer.getVaultSettings());
     }
 
     @Test

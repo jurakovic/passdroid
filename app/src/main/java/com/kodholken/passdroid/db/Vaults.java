@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -14,6 +16,7 @@ import com.kodholken.passdroid.PasswordEntry;
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.Utils;
 
+import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.SQLException;
@@ -30,6 +33,9 @@ import android.preference.PreferenceManager;
  * One vault is current: the one the login screen opens, and the one that
  * SystemData and PasswordData open unless they are given another file. It
  * is stored in the settings, so it is the same after the process restarts.
+ *
+ * A vault's own settings, such as the view the list opens with, are stored
+ * in its system table and exported with its entries, see getSettings().
  */
 public class Vaults {
     /** The id of the vault in Constants.DBNAME. */
@@ -46,6 +52,17 @@ public class Vaults {
 
     /** The longest name of a vault, in characters. */
     public static final int MAX_NAME_LENGTH = 50;
+
+    /**
+     * The attribute of a vault's system table with the view the list of
+     * entries opens with after a login to it, START_VIEW_ENTRIES or
+     * START_VIEW_CODES. It is stored in the clear, like the name.
+     */
+    public static final String START_VIEW_ATTRIBUTE = "start_view";
+    /** The list opens with the entries, also in a vault without the attribute. */
+    public static final String START_VIEW_ENTRIES = "entries";
+    /** The list opens with the 2FA codes. */
+    public static final String START_VIEW_CODES = "codes";
 
     // The Keystore key of fingerprint unlock in the versions with one vault
     private static final String BIOMETRIC_KEY_ALIAS = "passdroid_biometric_unlock";
@@ -329,6 +346,105 @@ public class Vaults {
             system.updateAttribute(NAME_ATTRIBUTE, name);
         } else {
             system.setAttribute(NAME_ATTRIBUTE, name);
+        }
+    }
+
+    /**
+     * @param stored the value of the start view attribute, null if there is
+     *               none.
+     * @return the start view: the codes for exactly START_VIEW_CODES, the
+     *         entries for anything else, e.g. no value or one changed by
+     *         hand.
+     */
+    static String startView(String stored) {
+        return START_VIEW_CODES.equals(stored) ? START_VIEW_CODES : START_VIEW_ENTRIES;
+    }
+
+    /**
+     * @return the view the list opens with after a login to a vault,
+     *         START_VIEW_ENTRIES or START_VIEW_CODES. The entries if the
+     *         vault has none, or its database can't be read.
+     */
+    public static String getStartView(Context context, String id) {
+        try {
+            return startView(new SystemData(context, fileName(id))
+                             .getAttribute(START_VIEW_ATTRIBUTE));
+        } catch (SQLException ex) {
+            Utils.debug("Start view not read: " + ex.getMessage());
+            return START_VIEW_ENTRIES;
+        }
+    }
+
+    /**
+     * Store the view the list opens with after a login to a vault. It
+     * applies from the next login.
+     *
+     * @param view START_VIEW_ENTRIES or START_VIEW_CODES; anything else
+     *             stores the entries.
+     * @throws SQLException if the database can't be written.
+     */
+    public static void setStartView(Context context, String id, String view) {
+        SystemData system = new SystemData(context, fileName(id));
+        if (system.hasAttribute(START_VIEW_ATTRIBUTE)) {
+            system.updateAttribute(START_VIEW_ATTRIBUTE, startView(view));
+        } else {
+            system.setAttribute(START_VIEW_ATTRIBUTE, startView(view));
+        }
+    }
+
+    /**
+     * @return the settings of a vault that an export of it carries, by name,
+     *         every one of them, see FileExporter.setVaultSettings(). For now
+     *         only the start view. A setting added here goes into
+     *         validSettings() too, so that an import stores it.
+     */
+    public static Map<String, String> getSettings(Context context, String id) {
+        Map<String, String> settings = new TreeMap<String, String>();
+        settings.put(START_VIEW_ATTRIBUTE, getStartView(context, id));
+        return settings;
+    }
+
+    /**
+     * @param settings a vault's settings by name, e.g. those of an imported
+     *                 file, see FileImporter.getVaultSettings(); null if
+     *                 there are none.
+     * @return the known settings with an allowed value: the start view with
+     *         exactly START_VIEW_ENTRIES or START_VIEW_CODES. Any other name
+     *         or value is left out.
+     */
+    static Map<String, String> validSettings(Map<String, String> settings) {
+        Map<String, String> valid = new TreeMap<String, String>();
+        if (settings == null) {
+            return valid;
+        }
+
+        String startView = settings.get(START_VIEW_ATTRIBUTE);
+        if (START_VIEW_ENTRIES.equals(startView) || START_VIEW_CODES.equals(startView)) {
+            valid.put(START_VIEW_ATTRIBUTE, startView);
+        }
+        return valid;
+    }
+
+    /**
+     * Store a vault's settings, e.g. those of an imported file, into the
+     * system table of its database, inside the caller's transaction. Only
+     * the settings validSettings() takes are written, so that a file never
+     * writes another attribute, such as the key record, whatever names it
+     * has. The settings it doesn't take keep their values.
+     *
+     * @param db       the vault's database, open for writing.
+     * @param settings the settings by name, null if there are none.
+     * @throws SQLException if the database can't be written.
+     */
+    public static void storeSettings(SQLiteDatabase db, Map<String, String> settings) {
+        for (Map.Entry<String, String> setting : validSettings(settings).entrySet()) {
+            ContentValues values = new ContentValues();
+            values.put("value", setting.getValue());
+            if (db.update("system", values, "attribute=?",
+                          new String [] { setting.getKey() }) == 0) {
+                values.put("attribute", setting.getKey());
+                db.insertOrThrow("system", null, values);
+            }
         }
     }
 

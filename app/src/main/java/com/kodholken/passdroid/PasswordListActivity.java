@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
+import com.kodholken.passdroid.db.Vaults;
+
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 
@@ -59,8 +61,8 @@ implements PasswordModelListener {
     // is required for new ones, see MasterKey.MIN_PASSWORD_LENGTH
     public static final String EXTRA_SHORT_PASSWORD = "short_password";
     // After a backup was restored on the welcome screen: the number of
-    // entries, the settings it changed as SettingsBackup.describe() lists
-    // them (if any), and the file if it isn't encrypted
+    // entries, the app's settings it changed as SettingsBackup.describe()
+    // lists them (if any), and the file if it isn't encrypted
     public static final String EXTRA_RESTORED = "restored";
     public static final String EXTRA_RESTORED_SETTINGS = "restored_settings";
     public static final String EXTRA_RESTORED_FILE = "restored_file";
@@ -100,7 +102,8 @@ implements PasswordModelListener {
 
     // The 2FA codes view: the current codes of the entries that have a 2FA
     // secret, with a bar that shows how long they are valid, see showCodes().
-    // The menu item switches between the views.
+    // The menu item switches between the views. The list opens with the
+    // vault's start view, see Vaults.getStartView().
     private boolean codesShown;
     private static final String STATE_CODES = "codes_shown";
     private View entriesView;
@@ -167,6 +170,7 @@ implements PasswordModelListener {
                                                          Session.getInstance().getKey());
             reminderPending = getIntent().getBooleanExtra(EXTRA_SHORT_PASSWORD, false) &&
                               remind;
+            codesShown = startsWithCodes();
         } else {
             restoreResultPending = savedInstanceState.getBoolean(STATE_RESTORE_RESULT);
             reminderPending = savedInstanceState.getBoolean(STATE_REMINDER);
@@ -437,14 +441,32 @@ implements PasswordModelListener {
         handleBack();
     }
 
+    /**
+     * Close the search, else return to the vault's start view, else ask
+     * whether to log out.
+     */
     private void handleBack() {
         if (searchMenuItem != null && searchMenuItem.isActionViewExpanded()) {
             searchMenuItem.collapseActionView();
-        } else if (codesShown) {
-            showCodes(false);
+            return;
+        }
+
+        // Read again, since Settings or an import may have changed it
+        boolean startsWithCodes = startsWithCodes();
+        if (codesShown != startsWithCodes) {
+            showCodes(startsWithCodes);
         } else {
             confirmLogout();
         }
+    }
+
+    /**
+     * @return true if the current vault opens with its 2FA codes after a
+     *         login, see Vaults.getStartView().
+     */
+    private boolean startsWithCodes() {
+        return Vaults.START_VIEW_CODES.equals(
+                Vaults.getStartView(this, Vaults.getCurrentId(this)));
     }
 
     /**
