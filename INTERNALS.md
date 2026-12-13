@@ -271,6 +271,12 @@ prompt "Enter your master password". `onResume()` updates it, after
     app goes to the background, and a logout, by the timeout or when the
     screen turns off, finishes it and creates nothing, also while the key
     is being derived: the result is dropped, and the key is wiped already.
+    Once the key is derived, it also checks `Session.isTimeoutDue()`, as
+    the timeout receivers do: if the logout delay has passed in the
+    background meanwhile, it logs out and creates nothing, also when the
+    timeout broadcast hasn't come yet, since the alarm is inexact and
+    Android 14 and later hold broadcasts back while the app is cached (see
+    [The timeout](#the-timeout)).
   - **From the login screen**, while logged out, the new vault becomes
     current and the user is logged into it. Back returns to the login
     screen, which stays below the list as after a login. If the user has
@@ -1770,7 +1776,8 @@ passphrase is out of reach.
   key of the vault the user is in, and the new vault's key, of which only
   the key record is needed, is wiped as soon as it is derived. A logout
   while the screen is open finishes it, as any screen of the session, and
-  creates nothing.
+  creates nothing, also one that is due once the key is derived but whose
+  timeout broadcast hasn't come yet.
 - Copying or moving an entry to another vault unlocks that vault for one
   write, with its own master password or fingerprint unlock, without
   logging into it: it reads none of its entries, and its key is wiped
@@ -2400,7 +2407,12 @@ release:
     by turning the screen off, while that screen is open, and one by
     turning the screen off while "Creating key…" runs: the screen, Settings
     and the list close, the login screen shows, and `ls databases` shows no
-    new file.
+    new file. The same when the app is left right after Continue, on a
+    device where "Creating key…" takes longer than the logout delay
+    (likelier on Android 7.0 and 7.1, which derive the key in Java), and
+    opened again once it is over, whichever came first: the timeout
+    broadcast ("Timeout broadcast: logout" in `adb logcat -s Passdroid`) or
+    the key ("Logout: the logout delay passed while the key was derived").
   - Log out: the login screen shows the name of the vault logged out of
     with ▾, with a gap of 24dp between the button and the prompt. Tapped
     at one end of the button, away from the text, it opens the dialog with

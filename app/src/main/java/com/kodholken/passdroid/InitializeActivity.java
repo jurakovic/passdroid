@@ -69,7 +69,8 @@ import android.window.OnBackInvokedDispatcher;
  *   they are; the new vault's key is only needed for its key record and is
  *   wiped right away. Here the screen is one of the session, as those that
  *   extend a timeout base class: a logout finishes it, and it creates
- *   nothing then.
+ *   nothing then, also when the logout delay has passed while the key was
+ *   derived and the timeout broadcast hasn't come yet.
  *
  * A restore reads the file and, for an encrypted one, asks for the password
  * it was exported with. That password can be kept as the master password;
@@ -370,7 +371,9 @@ public class InitializeActivity extends Activity {
     /**
      * Create the master key and log in, and restore the waiting backup if
      * there is one. A vault added from the settings is only created: the
-     * user stays logged into the vault they are in.
+     * user stays logged into the vault they are in. It isn't created if a
+     * logout is due by the time the key is derived, see
+     * Session.isTimeoutDue().
      *
      * @param shortPassword true if the password is shorter than is required
      *                      for new master passwords, as a kept backup
@@ -419,10 +422,20 @@ public class InitializeActivity extends Activity {
                 }
 
                 if (vaultName != null) {
-                    if (inSession && !Session.getInstance().isLoggedIn()) {
+                    if (inSession && Session.getInstance().isTimeoutDue()) {
                         // Added from the settings, and logged out meanwhile,
-                        // e.g. by the timeout: like the other screens of the
-                        // session, this one is done, and creates nothing
+                        // e.g. by the timeout, or the logout delay has passed
+                        // in the background while the key was derived and
+                        // its broadcast hasn't come yet (the alarm is
+                        // inexact, and broadcasts are held back while the
+                        // app is cached): logged out now, as the timeout
+                        // receiver would. Like the other screens of the
+                        // session, this one is done, and creates nothing.
+                        if (Session.getInstance().isLoggedIn()) {
+                            Utils.debug("Logout: the logout delay passed " +
+                                        "while the key was derived");
+                            Session.getInstance().setLoggedIn(false);
+                        }
                         finish();
                         return;
                     }
