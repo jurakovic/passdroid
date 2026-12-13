@@ -133,9 +133,10 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   no check for duplicates: copying an entry twice gives two entries. The
   menu has neither with one vault, nor for an entry that can't be
   decrypted.
-- The settings are the app's, the same in every vault, so importing a
-  backup into one vault applies the backup's settings to all of them,
-  except "Screen after login", which it sets for that vault alone.
+- The settings are the app's, the same in every vault, except "Screen
+  after login", which an import sets for that vault alone. Importing a
+  backup into one vault applies the backup's app settings to all of them
+  only if you choose to, and the import shows those that would change.
 - **Rename** the vault you are logged into in Settings → "Vault name". With
   more than one vault, the list of entries and the 2FA codes screen show
   the vault's name at the top.
@@ -270,17 +271,21 @@ offered there.
   the master password first.
 - Exports include the vault's screen after login and your settings, except
   fingerprint unlock and the autofill service.
-- **Import** an encrypted file made with the current master password directly.
-  For other encrypted files Passdroid++ asks for the master password they were
-  made with. Exports of the original Passdroid can be imported.
+- **Import** a file: Passdroid++ first shows how many entries it holds. An
+  encrypted file made with the current master password opens directly; for
+  one made with another master password, "Enter password" asks for that
+  password first. Exports of the original Passdroid can be imported.
 - A file in a newer format, from a later version of Passdroid++, is refused
   until you update Passdroid++. An export with the screen after login is no
   newer format: a version without that setting imports it without it.
-- **Importing replaces all entries** with those in the file, sets the
-  vault's screen after login from the file, and applies the settings in
-  the file. A file without a screen after login keeps the vault's. The
-  message after the import lists each setting it changed, the screen after
-  login first, with its old value.
+- **Importing replaces all entries** with those in the file and sets the
+  vault's screen after login from the file; a file without a screen after
+  login keeps the vault's. The app's settings in the file, the same in
+  every vault, are applied only if "Also apply the app's settings" is
+  ticked, which lists those that would change and shows only when some
+  would. A file without entries isn't imported, so an import never leaves
+  the vault empty. The message after the import lists each setting it
+  changed, the screen after login first, with its old value.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,

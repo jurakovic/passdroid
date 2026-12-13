@@ -192,13 +192,25 @@ If you export the file unencrypted make sure it is
 removed from the phone as quickly as possible since other applications will
 be able to read it.</string>
 
-<string name="import_description">This will import a database of passwords that has been exported from Passdroid++ or Passdroid.
-The import will remove any existing passwords on this device.
-Settings in the file replace the current settings.</string>
+<string name="import_description">This imports a file exported from Passdroid++ or Passdroid into this vault.
+Its entries replace all entries of this vault, and its vault settings, such as the screen after login, replace this vault\'s.
+The app\'s settings in it, the same in every vault, are applied only if you choose to.</string>
 
-<string name="import_description_file_present" formatted="false">%f contains %n entries.</string>
-
-<string name="import_description_encrypted_file_present" formatted="false">The file %s is encrypted.</string>
+<!-- The import screen's button, which imports the file it shows -->
+<string name="import_button">Import</string>
+<!-- The import screen's button for a file encrypted with another master password -->
+<string name="import_enter_password">Enter password</string>
+<!-- %1$s is the name of the file -->
+<string name="import_other_password">%1$s is encrypted with another master password.</string>
+<!-- %1$s is the name of the file, %2$d the number of its entries -->
+<plurals name="import_contents">
+    <item quantity="one">%1$s contains %2$d entry.</item>
+    <item quantity="other">%1$s contains %2$d entries.</item>
+</plurals>
+<!-- %1$s is the name of the file -->
+<string name="import_no_entries">%1$s contains no entries. It can\'t be imported, since it would leave this vault empty.</string>
+<!-- The check box of the import screen, followed by the settings that would change -->
+<string name="import_apply_app_settings">Also apply the app\'s settings in the file, the same in every vault. These would change:</string>
 
 <string name="import_description_failure" formatted="false">Failed to read %f: %e.</string>
 
@@ -219,6 +231,10 @@ Settings in the file replace the current settings.</string>
 <string name="import_password_title">Import password</string>
 <string name="import_password_desc">The file could not be decrypted using the current master password. Please enter the master password that was in use when you exported the password database.</string>
 <string name="import_failed">Import failed.</string>
+<plurals name="import_done">
+    <item quantity="one">%d entry imported.</item>
+    <item quantity="other">%d entries imported.</item>
+</plurals>
 <string name="import_settings_changed">Changed settings:</string>
 
 <!-- Generics -->

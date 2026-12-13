@@ -7,48 +7,65 @@
     android:orientation="vertical"
     android:padding="10dip" >
 
-    <LinearLayout
-        android:id="@+id/import_layout"
+    <!-- Scrolls, since the check box can list every app setting -->
+    <ScrollView
         android:layout_width="fill_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/panel_background"
-        android:orientation="vertical"
-        android:padding="10dip"
-        android:visibility="gone" >
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/import_description" />
-
-        <TextView
-            android:id="@+id/import_desc_2"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingTop="5dip" />
+        android:layout_height="wrap_content" >
 
         <LinearLayout
+            android:id="@+id/import_layout"
             android:layout_width="fill_parent"
             android:layout_height="wrap_content"
             android:background="@color/panel_background"
-            android:orientation="horizontal"
-            android:paddingTop="10dip" >
+            android:orientation="vertical"
+            android:padding="10dip"
+            android:visibility="gone" >
 
-            <Button
-                android:id="@+id/import_button"
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/import_description" />
+
+            <TextView
+                android:id="@+id/import_desc_2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="5dip" />
+
+            <!-- The app's settings in the file that would change, see
+                 FileImportActivity.showContent(); the box stays next to the
+                 first line of its text -->
+            <CheckBox
+                android:id="@+id/import_app_settings"
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:enabled="false"
-                android:text="Import" />
+                android:layout_marginTop="5dip"
+                android:gravity="top"
+                android:visibility="gone" />
 
-            <Button
-                android:id="@+id/cancel_button"
+            <LinearLayout
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Cancel" />
+                android:background="@color/panel_background"
+                android:orientation="horizontal"
+                android:paddingTop="10dip" >
+
+                <Button
+                    android:id="@+id/import_button"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:enabled="false"
+                    android:text="@string/import_button" />
+
+                <Button
+                    android:id="@+id/cancel_button"
+                    android:layout_width="fill_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Cancel" />
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 
 </LinearLayout>

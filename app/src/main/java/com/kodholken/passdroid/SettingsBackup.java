@@ -16,9 +16,10 @@ import android.preference.PreferenceManager;
 /**
  * The settings that are exported with the entries and imported again from
  * such a file. These are the app's settings, the same in every vault; a
- * vault's own settings are exported apart, see Vaults.getSettings().
- * Fingerprint unlock is not included since it only works on the device where
- * it was turned on.
+ * vault's own settings are exported apart, see Vaults.getSettings(). An
+ * import applies them only if the user ticks them, after it has shown those
+ * that would change (findChanges()). Fingerprint unlock is not included
+ * since it only works on the device where it was turned on.
  */
 public class SettingsBackup {
     static final String [] BOOLEANS = {
@@ -124,12 +125,21 @@ public class SettingsBackup {
     }
 
     /**
-     * Change the settings to imported values. Unknown settings and invalid
-     * values are ignored, those settings keep their current values.
+     * Find the changes that imported values would make, without writing
+     * anything, e.g. to show them before the user chooses whether to apply
+     * them. Unknown settings and invalid values are ignored, as apply()
+     * ignores them.
      *
-     * @return the settings that changed, in the order of the settings screen.
+     * @param settings the imported settings by name, or null for a file
+     *                 without settings, which gives no changes.
+     * @return the settings that would change, in the order of the settings
+     *         screen.
      */
-    public static List<Change> apply(Context context, Map<String, String> settings) {
+    public static List<Change> findChanges(Context context, Map<String, String> settings) {
+        if (settings == null) {
+            return new ArrayList<Change>();
+        }
+
         Map<String, String> imported = new HashMap<String, String>();
 
         for (String name : BOOLEANS) {
@@ -147,7 +157,18 @@ public class SettingsBackup {
             }
         }
 
-        List<Change> changes = changes(get(context), imported);
+        return changes(get(context), imported);
+    }
+
+    /**
+     * Change the settings to imported values. Unknown settings and invalid
+     * values are ignored, those settings keep their current values.
+     *
+     * @return the settings that changed, in the order of the settings screen,
+     *         as findChanges() gives them.
+     */
+    public static List<Change> apply(Context context, Map<String, String> settings) {
+        List<Change> changes = findChanges(context, settings);
         if (changes.isEmpty()) {
             return changes;
         }

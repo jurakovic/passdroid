@@ -1326,12 +1326,22 @@ UTF-8 encoded:
   it existed or by the original Passdroid, keeps the vault's. It came
   without a new format version: earlier versions read only `<system>` and
   `<settings>` and skip other elements, so one with format 4 imports such a
-  file without it, and the vault opens with its entries there.
+  file without it, and the vault opens with its entries there. None of the
+  vault's other attributes (see [Database](#database)) is exported: the key
+  record and the data version belong to the database, and an encrypted
+  export carries its key's salt and iterations in its own header; the
+  fingerprint key belongs to this phone's Keystore, as fingerprint unlock
+  stays out of the app's exported settings; the reminder about a short
+  master password is about the vault's master password on this phone,
+  which an import doesn't change; the draft of an entry waits only for the
+  next login; and the name tells the vault apart from the others on this
+  phone, so an import into a vault keeps its name.
 - `<settings>` holds the app's exported settings, the same in every vault,
   sorted by name, see
   [Settings, theme and fonts](#settings-theme-and-fonts). Exports of the
   original Passdroid have none, and an import of them keeps the current
-  settings.
+  settings. An import applies them only if the user ticks them, see
+  [Importing](#importing).
 - The `version` attribute is the file format version,
   `FileExporter.FORMAT_VERSION` (4). `app-version` is the version name of
   the app that wrote it, for information only. Older files have an app
@@ -1419,26 +1429,40 @@ message then counts the entries that were exported incomplete.
 1. picks a file with `ACTION_OPEN_DOCUMENT` and reads it into memory, at
    most 10 MB (`FileImporter.read()`);
 2. detects the format by the first bytes (`sq2`, `sqt`, else XML);
-3. **encrypted**: tries the current session key first. If the key is
-   wrong, `ImportPasswordActivity` asks for the password, which
-   `FileImportActivity` takes with `takePassword()` on every result of that
-   screen, also when the session has ended meanwhile, and
+3. **encrypted**: decrypts it with the current session key as soon as it
+   is read (`prepareImport()`). If that key is wrong, the screen says that
+   the file is encrypted with another master password, and its button,
+   "Enter password", opens `ImportPasswordActivity`, which asks for the
+   password. `FileImportActivity` takes it with `takePassword()` on every
+   result of that screen, also when the session has ended meanwhile, and
    `parseEncryptedWithPassword()` derives the key: PBKDF2 with the salt and
    iterations from the header for `sq2`, the legacy HMAC for `sqt`.
    `FileImporterException.isWrongKey()` tells whether another password could
    help. An `sq2` file that decrypts is authenticated, so a later error,
    such as a newer format, is an error of the file and is shown as such.
    `sqt` is not authenticated, so all its errors count as a wrong key;
-4. **cleartext**: parsed directly; afterwards the app offers to delete the
-   file (`Utils.deleteDocument()`, which calls
-   `DocumentsContract.deleteDocument()`);
-5. stores the entries with `PasswordModel.setPasswords()`, which **replaces
-   all entries**, and the vault's settings of the file in one transaction,
-   then applies the app's settings of the file with
-   `SettingsBackup.apply()` (`storeImport()`). The message lists the
-   settings that changed, one line each with the old value ("Log out on
-   close: off (was on)", `SettingsBackup.describe()`), a changed start view
-   first, or nothing if none did.
+4. **cleartext**: parsed directly;
+5. shows what the file holds (`showContent()`): its name and the number
+   of its entries. A file without entries can't be imported, so an import
+   never empties a vault. When the app's settings of the file would change
+   any of the current ones (`SettingsBackup.findChanges()`), a check box,
+   "Also apply the app's settings", ticked at first, lists those changes
+   as the message after the import does;
+6. Import stores the entries with `PasswordModel.setPasswords()`, which
+   **replaces all entries**, and the vault's settings of the file in one
+   transaction, then applies the app's settings of the file with
+   `SettingsBackup.apply()` only if the box is ticked (`importChosen()`,
+   `storeImport()`). The message lists the settings that changed, one line
+   each with the old value ("Log out on close: off (was on)",
+   `SettingsBackup.describe()`), a changed start view first, or nothing if
+   none did. For a file in the clear the app then offers to delete it
+   (`Utils.deleteDocument()`, which calls
+   `DocumentsContract.deleteDocument()`).
+
+A rotation, and the recreation after a theme change, keep the file read
+(`onRetainNonConfigurationInstance()`), so the password of a file
+decrypted with one isn't asked for again, and the saved state keeps the
+tick of the box. Nothing is stored before Import.
 
 `FileImporter.parse()` decodes the bytes as UTF-8 itself (dropping a byte
 order mark) and hands the parser a `StringReader`, so the parser can't pick
@@ -1646,6 +1670,9 @@ boxes, a value of the setting's array resource for the lists. Other values
 are ignored and keep the current setting. It writes only the values that
 differ from the current ones, and returns those changes in the order of the
 settings screen (`SettingsBackup.ORDER`), with the old and the new value.
+`SettingsBackup.findChanges()` gives the same changes without writing
+them, which the import screen shows before the user chooses whether to
+apply them.
 The vault's settings are checked the same way, by `Vaults.validSettings()`,
 and an import lists a changed start view before the app's settings.
 The check boxes and lists of `SettingsActivity` read their values only when
@@ -1897,10 +1924,13 @@ passphrase is out of reach.
   screen after login. Imported settings are checked against the known
   settings and their allowed values. An import writes the vault's settings
   only under their own names, with allowed values, never over another
-  attribute of the vault, such as its key record. The import lists every
-  setting it changed, the start view too, so turning off "Log out on
-  close", the screen off logout or the clipboard clearing doesn't go
-  unnoticed.
+  attribute of the vault, such as its key record. An import shows the
+  app's settings that would change before it imports anything, and applies
+  them only if the user ticks them. It lists every setting it changed, the
+  start view too, so turning off "Log out on close", the screen off logout
+  or the clipboard clearing doesn't go unnoticed.
+- A file without entries isn't imported, so an import never empties a
+  vault.
 - Exports replace an existing file only once the export is complete, and
   leave out characters XML doesn't allow, so a backup can always be
   imported again. Fields that can't be decrypted are never left out
@@ -2000,6 +2030,9 @@ autofill service.
   - an export, a master password change and the upgrade of a legacy key
     decrypt all fields of every entry, into copies that are dropped
     afterwards;
+  - an import decrypts every entry of the file, and holds it while its
+    screen shows what the file holds, until it is stored or the screen
+    closes, e.g. at a logout; a rotation keeps it inside the process;
   - a copy or a move to another vault decrypts all fields of the entry,
     to encrypt them with that vault's key, into a copy that drops them
     right away;
@@ -2208,7 +2241,7 @@ Trade-offs that were made on purpose:
   shown, copied, edited or filled into another app, the 2FA secrets for
   their codes, the URLs the autofill picker matches with the site in a
   trusted browser, an entry copied or moved to another vault, and every
-  entry during an export or a change of the key.
+  entry during an export, an import or a change of the key.
   The statistics screen decrypts into byte arrays, which are wiped.
 
 ### Open items
@@ -2343,9 +2376,15 @@ release:
     with the notice, and the button reads "Restore from a backup" again;
   - a file that isn't an export shows the read error, and the screen still
     works. A setup without a restore works as before.
-- Import an `sq2` export made with an earlier master password: the password
-  screen asks for it, and the import works. Cancel on that screen returns
-  to the import screen.
+- Import an `sq2` export made with an earlier master password: the screen
+  says that the file is encrypted with another master password, and
+  "Enter password" opens the password screen, whose Cancel returns to the
+  import screen. A wrong password shows the failure. The right one shows
+  the number of entries, also after a rotation without asking for the
+  password again, and the import works.
+- With the default settings, pick a file to import, leave the app while
+  the screen shows the number of entries and come back after 10 seconds:
+  the login screen shows, and nothing was imported.
 - Export over an existing, longer export file and import it again.
 - Export with "Encrypt the exported file" checked: the file picker opens
   right away. Unchecked: the master password dialog appears; Cancel stops,
@@ -2360,13 +2399,25 @@ release:
   With a temporary `throw` in `FileExportActivity.buildExport()` (a local
   build, not committed), an export over an existing file keeps its
   content.
-- Export, change "Log out on close", the logout delay, the clipboard
-  clearing, the theme and "Screen after login", and import the export from
-  Settings: the message lists those five with their old values, "Screen
-  after login" first, and back on Settings the check boxes, the summaries
-  and the theme are the imported ones. Importing the same file again lists
-  no settings, nor does an export of the original Passdroid, which leaves
-  "Screen after login" as it is.
+- Export encrypted and in the clear, change "Log out on close", the logout
+  delay, the clipboard clearing, the theme and "Screen after login", add
+  an entry, and import the encrypted export from Settings: the screen names
+  the file and its number of entries, and the ticked box "Also apply the
+  app's settings" lists the four app settings with their old values. A
+  rotation keeps the box and its tick. Import: the entries are those of the
+  file, the message lists those five with their old values, "Screen after
+  login" first, and back on Settings the check boxes, the summaries and the
+  theme are the imported ones. Importing the same file again shows no box
+  and lists no settings, nor does an export of the original Passdroid,
+  which imports its entries and leaves "Screen after login" as it is.
+  Repeat the changes and import with the box unticked: the entries and
+  "Screen after login" are the file's, the four keep their values, and the
+  message names only "Screen after login". The export in the clear does
+  the same, then offers to delete the file, also after an import with the
+  box unticked.
+- Export a vault without entries and import the file into another vault:
+  the screen says that it contains no entries, Import stays disabled, and
+  the vault keeps its entries.
 - Copy a password, wait about a minute: the clipboard is empty. Copy a
   password, copy text in another app and come back within the minute: the
   text is kept. The same for an entry's note, which on Android 13 and later
@@ -2889,8 +2940,8 @@ Use the debug app for test vaults only.
   export format.
 - Import replaces all entries; there is no merge.
 - The settings are the app's, the same for every vault, except the screen
-  after login: importing a vault's export applies the file's other settings
-  to every vault.
+  after login: applying the app's settings of a vault's export, which an
+  import offers, applies them to every vault.
 - Only one vault is open at a time; there is no search across vaults.
 - Autofill has no compatibility mode, so browsers without native autofill
   support, and Chrome without "Autofill using another service", get no
