@@ -1619,7 +1619,10 @@ the list of codes, or a text when no entry has a 2FA secret.
 shown, on a switch to them and in every `onResume()` while they are shown,
 and keeps only the `Totp` generators, which hold the decoded keys, and the
 code each row shows, in a new `TotpCodeAdapter`, so that the font settings
-apply after a change in Settings. A switch to the entries drops the adapter
+apply after a change in Settings. A reload in `onResume()` keeps the list's
+place, which the new adapter would reset (`setSelectionFromTop()`), so the
+codes don't jump to the top on return from an entry or from Settings; a
+switch to them starts at the top. A switch to the entries drops the adapter
 and with it the generators. Entries with another period than the 30
 seconds of the bar show their own seconds left. A handler runs every 50 ms
 while the codes are shown, from `onResume()` or the switch until
@@ -2493,7 +2496,9 @@ release:
   code with another period, e.g. an `otpauth://totp/` secret with
   `period=60`, counts its seconds down and changes when they run out. A
   rotation and a theme change keep the codes; Font size and "Display
-  username", changed from its menu, apply on return from Settings. A vault
+  username", changed from its menu, apply on return from Settings. With
+  more codes than fit, scroll down, open one by a long press and go back,
+  then open Settings and go back: the codes stay where they were. A vault
   without 2FA secrets shows the text that there are none, and no bar. Back
   closes the search, then returns to the entries, as does the list icon;
   Back on the entries asks whether to log out. A logout by the timeout or

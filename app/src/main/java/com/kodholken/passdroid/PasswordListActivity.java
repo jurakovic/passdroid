@@ -865,8 +865,21 @@ implements PasswordModelListener {
      * decrypted while the codes are shown, and only their code generators
      * are kept, with the code each row shows. A new adapter each time, as
      * for the entries, applies the font settings after a change in Settings.
+     * A reload while the codes are shown, e.g. on return from an entry or
+     * from Settings, keeps their place, which a new adapter would reset.
      */
     private void loadCodes() {
+        // An adapter is only kept while the codes are shown, so without one
+        // they are shown anew and start at the top
+        boolean reload = codesAdapter != null;
+        int position = 0;
+        int top = 0;
+        if (reload) {
+            position = codesList.getFirstVisiblePosition();
+            View first = codesList.getChildAt(0);
+            top = first == null ? 0 : first.getTop() - codesList.getPaddingTop();
+        }
+
         byte [] key = Session.getInstance().getKey();
         // The same setting as for the entries
         boolean showAccount = PreferenceManager.getDefaultSharedPreferences(this)
@@ -884,6 +897,9 @@ implements PasswordModelListener {
         codesAdapter.setFilterString(searchFilter);
         codesAdapter.setCodes(codes);
         codesList.setAdapter(codesAdapter);
+        if (reload) {
+            codesList.setSelectionFromTop(position, top);
+        }
         codesEmpty.setVisibility(codes.isEmpty() ? View.VISIBLE : View.GONE);
         timeBar.setVisibility(codes.isEmpty() ? View.INVISIBLE : View.VISIBLE);
     }
