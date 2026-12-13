@@ -321,6 +321,11 @@ would like to transfer this entry to</string>
 <string name="restore_password_title">Backup password</string>
 <string name="restore_password_message">Enter the master password the backup was exported with.</string>
 <string name="restore_password_wrong">The password was wrong. Enter the master password the backup was exported with.</string>
+<!-- Asked when the backup's app settings would change the current ones, followed by those changes -->
+<string name="restore_settings_title">App settings</string>
+<string name="restore_settings_question">The backup also holds the app\'s settings, the same in every vault. Apply them? These would change:</string>
+<string name="restore_settings_apply">Apply</string>
+<string name="restore_settings_keep">Keep current</string>
 <string name="restore_keep_title">Master password</string>
 <string name="restore_keep_message">Use the backup\'s password as your master password?</string>
 <string name="restore_keep_message_short">Use the backup\'s password as your master password? It has fewer than %d characters, so choosing a new one is recommended.</string>

@@ -289,10 +289,12 @@ offered there.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
-  enter the master password it was made with, then keep it as your master
-  password or choose a new one in the welcome screen's fields. A file in
-  the clear always takes a new one. The vault then opens with the backup's
-  screen after login.
+  enter the master password it was made with. If the backup's app settings
+  differ from the current ones, Passdroid++ then asks whether to apply
+  them; the entries and the screen after login are always restored. Keep
+  the backup's password as your master password or choose a new one in the
+  welcome screen's fields. A file in the clear always takes a new one. The
+  vault then opens with the backup's screen after login.
 
 ### Appearance
 

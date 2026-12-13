@@ -73,13 +73,15 @@ import android.window.OnBackInvokedDispatcher;
  *   derived and the timeout broadcast hasn't come yet.
  *
  * A restore reads the file and, for an encrypted one, asks for the password
- * it was exported with. That password can be kept as the master password;
- * otherwise, and for a file in the clear, the backup waits for a master
- * password in the screen's fields. Either way the key record is created as
- * in a setup, and after the login the entries of the file and the vault's
- * settings in it are stored, then the app's settings in it applied. A
- * waiting backup is dropped when the screen leaves the foreground, so
- * nobody can finish it with a password of their own later.
+ * it was exported with. If the app's settings in the file would change the
+ * current ones, it asks whether to apply them. The backup's password can be
+ * kept as the master password; otherwise, and for a file in the clear, the
+ * backup waits for a master password in the screen's fields. Either way the
+ * key record is created as in a setup, and after the login the entries of
+ * the file and the vault's settings in it are stored, then the app's
+ * settings in it applied if the user chose to. A waiting backup is dropped
+ * when the screen leaves the foreground, so nobody can finish it with a
+ * password of their own later.
  */
 public class InitializeActivity extends Activity {
     // Add a vault from the login screen, while logged out, and log into it
@@ -113,6 +115,8 @@ public class InitializeActivity extends Activity {
     private PendingRestore pending;
     // Asks whether to keep the backup's password, while it is open
     private AlertDialog keepDialog;
+    // Asks whether to apply the backup's app settings, while it is open
+    private AlertDialog settingsDialog;
 
     /**
      * The decrypted content of a backup to restore.
@@ -121,7 +125,8 @@ public class InitializeActivity extends Activity {
         final Uri uri;
         final String name;
         final PasswordEntry [] entries;
-        // The app's settings, null if the file has none
+        // The app's settings, null if the file has none or the user chose
+        // to keep the current ones
         final Map<String, String> settings;
         // The vault's settings, null if the file has none
         final Map<String, String> vaultSettings;
@@ -129,13 +134,19 @@ public class InitializeActivity extends Activity {
         // The access the file picker granted, see Utils.keepDocumentAccess()
         final int grantFlags;
 
+        /**
+         * @param applySettings whether to apply the app's settings of the
+         *                      file; the entries and the vault's settings
+         *                      are restored either way.
+         */
         PendingRestore(Uri uri, int grantFlags, String name,
-                       FileImporter importer, boolean cleartext) {
+                       FileImporter importer, boolean cleartext,
+                       boolean applySettings) {
             this.uri = uri;
             this.grantFlags = grantFlags;
             this.name = name;
             this.entries = importer.getPasswordEntries();
-            this.settings = importer.getSettings();
+            this.settings = applySettings ? importer.getSettings() : null;
             this.vaultSettings = importer.getVaultSettings();
             this.cleartext = cleartext;
         }
@@ -535,7 +546,7 @@ public class InitializeActivity extends Activity {
                 askBackupPassword(importer, uri, grantFlags, name, false);
             } else {
                 importer.parse();
-                setRestore(new PendingRestore(uri, grantFlags, name, importer, true));
+                askRestoreSettings(importer, uri, grantFlags, name, null);
             }
         } catch (Exception ex) {
             // FileImporterException, or IOException when reading the file
@@ -613,8 +624,7 @@ public class InitializeActivity extends Activity {
                 }
 
                 if (error[0] == null) {
-                    setRestore(new PendingRestore(uri, grantFlags, name, importer, false));
-                    askKeepPassword(password);
+                    askRestoreSettings(importer, uri, grantFlags, name, password);
                 } else if (error[0].isWrongKey()) {
                     askBackupPassword(importer, uri, grantFlags, name, true);
                 } else {
@@ -623,6 +633,62 @@ public class InitializeActivity extends Activity {
                 }
             }
         });
+    }
+
+    /**
+     * Ask whether to apply the app's settings of the parsed or decrypted
+     * backup, if they would change any of the current ones, and then go on
+     * with the restore. The question can't be cancelled, and is closed with
+     * the backup when the screen leaves the foreground, see dropRestore().
+     *
+     * @param password the password an encrypted backup was decrypted with,
+     *                 or null for a file in the clear.
+     */
+    private void askRestoreSettings(final FileImporter importer, final Uri uri,
+                                    final int grantFlags, final String name,
+                                    final String password) {
+        List<SettingsBackup.Change> changes =
+                SettingsBackup.findChanges(this, importer.getSettings());
+        if (changes.isEmpty()) {
+            continueRestore(importer, uri, grantFlags, name, password, false);
+            return;
+        }
+
+        DialogInterface.OnClickListener answer = new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                settingsDialog = null;
+                continueRestore(importer, uri, grantFlags, name, password,
+                                which == DialogInterface.BUTTON_POSITIVE);
+            }
+        };
+        settingsDialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.restore_settings_title)
+            .setMessage(getString(R.string.restore_settings_question) + "\n\n" +
+                        SettingsBackup.describe(this, changes))
+            .setPositiveButton(R.string.restore_settings_apply, answer)
+            .setNegativeButton(R.string.restore_settings_keep, answer)
+            .setCancelable(false)
+            .show();
+    }
+
+    /**
+     * Let the backup wait for a master password, and for an encrypted one
+     * offer to keep its password.
+     *
+     * @param password      the password an encrypted backup was decrypted
+     *                      with, or null for a file in the clear.
+     * @param applySettings whether to apply the app's settings of the
+     *                      backup.
+     */
+    private void continueRestore(FileImporter importer, Uri uri, int grantFlags,
+                                 String name, String password,
+                                 boolean applySettings) {
+        setRestore(new PendingRestore(uri, grantFlags, name, importer,
+                                      password == null, applySettings));
+        if (password != null) {
+            askKeepPassword(password);
+        }
     }
 
     /**
@@ -665,9 +731,10 @@ public class InitializeActivity extends Activity {
     /**
      * Store the entries and the settings of the backup once the key record
      * is stored and the user is logged in, and open the list: the entries
-     * and the vault's settings together, then the app's settings. If the
-     * entries can't be stored, the setup is undone, so there is never a
-     * vault without them.
+     * and the vault's settings together, then the app's settings if the
+     * user chose to apply them (PendingRestore.settings). If the entries
+     * can't be stored, the setup is undone, so there is never a vault
+     * without them.
      */
     private void finishRestore(PendingRestore restore, boolean shortPassword) {
         pending = null;
@@ -715,10 +782,14 @@ public class InitializeActivity extends Activity {
             pending = null;
             updateRestoreViews();
         }
-        // The question is about the backup that was dropped
+        // The questions are about the backup that was dropped
         if (keepDialog != null) {
             keepDialog.dismiss();
             keepDialog = null;
+        }
+        if (settingsDialog != null) {
+            settingsDialog.dismiss();
+            settingsDialog = null;
         }
     }
 

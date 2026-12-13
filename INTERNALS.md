@@ -1487,21 +1487,30 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    with, in the field of `password_dialog.xml`, with `FLAG_SECURE` on its
    window. `parseEncryptedWithPassword()` decrypts it in
    `Utils.runWithProgress()`. A wrong password (`isWrongKey()`) asks again,
-   another error shows the read error. After a success the screen asks
-   whether to keep that password as the master password, and recommends a
-   new one if it is shorter than `MasterKey.MIN_PASSWORD_LENGTH`. Keeping
-   it creates a fresh key record with `MasterKey.create()`, as a setup
-   does: a new salt and the current iteration count, also for a legacy
-   `sqt` export, at the cost of a second key derivation.
-3. **Cleartext**, or "Choose a new one": the backup is **pending**. The
+   another error shows the read error.
+3. **The app's settings**: once the file is parsed or decrypted, if its
+   app settings would change any of the current ones
+   (`SettingsBackup.findChanges()`), a dialog that can't be cancelled
+   lists those changes and asks whether to apply them, with "Apply" and
+   "Keep current" (`askRestoreSettings()`). There is no question when
+   nothing would change. Then, for an encrypted file, the screen asks
+   whether to keep its password as the master password ("Use the backup's
+   password?"), and recommends a new one if it is shorter than
+   `MasterKey.MIN_PASSWORD_LENGTH`. Keeping it creates a fresh key record
+   with `MasterKey.create()`, as a setup does: a new salt and the current
+   iteration count, also for a legacy `sqt` export, at the cost of a
+   second key derivation.
+4. **Cleartext**, or "Choose a new one": the backup is **pending**. The
    notice above the fields names the file and the number of entries, the
    button reads "Cancel restore", and Continue sets up the master password
    from the fields as in a setup, with the same checks.
-4. **Finishing**, either way: the `key` record is stored and the user
+5. **Finishing**, either way: the `key` record is stored and the user
    logged in as in a setup, then `PasswordModel.setPasswords()` stores the
-   entries with the vault's settings of the file and `SettingsBackup.apply()`
-   the app's, and the list opens, with `EXTRA_SHORT_PASSWORD` for a short
-   kept password. It opens with the restored start view, which it reads
+   entries with the vault's settings of the file, whatever the answer
+   about the app's settings, and `SettingsBackup.apply()` the app's only if
+   the user chose to apply them, and the list opens, with
+   `EXTRA_SHORT_PASSWORD` for a short kept password. It opens with the
+   restored start view, which it reads
    itself. The list reports the restore, so that its timeouts already
    apply while the message is open: `EXTRA_RESTORED` (the number of entries),
    `EXTRA_RESTORED_SETTINGS` (the app's settings that changed, as
@@ -1522,14 +1531,17 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    the backup could not be restored. The rolled back transaction leaves no
    start view of the file behind either.
 
-The pending entries, the file's settings, the vault's and the app's, its
-`Uri` and whether it is cleartext are kept across a rotation with
-`RetainedText`. In `onStop()`,
+The pending entries, the file's settings, the vault's and, only if they
+are to be applied, the app's, its `Uri` and whether it is cleartext are
+kept across a rotation with `RetainedText`. In `onStop()`,
 unless the configuration changes, they are dropped, the notice is hidden
-and the question whether to keep the backup's password is closed. They are
-dropped also when a decryption or a key derivation ends after the screen
-has left the foreground: nobody can pick up the phone later and finish a
-restore with a password of their own.
+and the questions whether to apply the backup's app settings and whether
+to keep its password are closed. They are dropped also when a decryption
+or a key derivation ends after the screen has left the foreground: nobody
+can pick up the phone later and finish a restore with a password of their
+own. The backup is pending only once the question about its app settings
+is answered, so a rotation while that question is open drops the file, as
+one while its password dialog is open does, and it is picked again.
 
 ## 2FA codes
 
@@ -1671,8 +1683,8 @@ are ignored and keep the current setting. It writes only the values that
 differ from the current ones, and returns those changes in the order of the
 settings screen (`SettingsBackup.ORDER`), with the old and the new value.
 `SettingsBackup.findChanges()` gives the same changes without writing
-them, which the import screen shows before the user chooses whether to
-apply them.
+them, which the import screen and the restore's question on the welcome
+screen show before the user chooses whether to apply them.
 The vault's settings are checked the same way, by `Vaults.validSettings()`,
 and an import lists a changed start view before the app's settings.
 The check boxes and lists of `SettingsActivity` read their values only when
@@ -1914,7 +1926,8 @@ passphrase is out of reach.
   Its decrypted entries wait there only while the screen is in the
   foreground (and across a rotation), in a window with `FLAG_SECURE`, and
   are dropped when it leaves. Keeping the backup's password creates a new
-  key record, never the one of the file.
+  key record, never the one of the file. Its app settings are applied only
+  if the user agrees, after they are listed.
 - Exports have a file format version. A newer format is refused, so an older
   app doesn't import a file and leave out what it doesn't know of the
   entries. Settings it doesn't know, the app's or the vault's, it skips,
@@ -2354,10 +2367,22 @@ release:
   the cursor in it.
 - On a fresh install, or after clearing the app's data, restore from the
   welcome screen:
-  - an encrypted export with its password, keeping it: the list says how
-    many entries were restored and which settings changed, and logging out
-    and in again works with that password. A wrong password asks again,
-    Cancel returns to the welcome screen;
+  - an encrypted export whose app settings differ from the defaults, with
+    its password: the screen asks whether to apply them, listing them,
+    before "Use the backup's password?". With "Apply", keeping the
+    password: the list says how many entries were restored and which
+    settings changed, and logging out and in again works with that
+    password. A wrong password asks again, Cancel returns to the welcome
+    screen;
+  - the same with "Keep current": the settings keep their defaults, and
+    the list's message names none. Either way the list opens with the
+    backup's screen after login;
+  - an unencrypted export with such settings asks the same, and then the
+    notice shows; a backup with the default settings asks nothing. Going
+    home while the question is open drops the restore, and the button
+    reads "Restore from a backup". After "Delete this vault" of the last
+    vault, which keeps the app's settings, the question lists what differs
+    from them;
   - an encrypted export, choosing a new password: the notice names the file
     and the number of entries; a too short or mismatched password is
     refused as in a setup; afterwards only the new password logs in, and a
