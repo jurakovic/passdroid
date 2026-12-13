@@ -19,9 +19,12 @@
 
 package com.kodholken.passdroid;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
+
+import com.kodholken.passdroid.db.Vaults;
 
 import android.app.AlertDialog;
 import android.app.Dialog;
@@ -34,24 +37,49 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+/**
+ * Imports a file into the vault the user is logged into. The screen reads
+ * the picked file first, decrypting an encrypted one with the session key or
+ * with the password the user enters, and shows what it holds: the number of
+ * entries and, in a check box, the app's settings in it that would change.
+ * Import stores its entries and the vault's settings in it, and applies the
+ * app's settings only if the user ticks them. A file without entries can't
+ * be imported, so an import never empties a vault.
+ */
 public class FileImportActivity extends SherlockTimeoutActivity {
 	private LinearLayout importLayout;
     private Button cancelButton;
     private Button importButton;
     private TextView importDesc2;
+    // Lists the app's settings in the file that would change, and whether
+    // to apply them. Shown only when some would.
+    private CheckBox appSettingsBox;
+    // The picked file with its decrypted entries; null before it is read and
+    // once it is imported
     private FileImporter fileImporter;
     private Uri importUri;
     private boolean selectingFile;
     private boolean prepared;
+    // Whether the file is in the clear, so that the app offers to delete it
+    // after the import
+    private boolean cleartext;
+    // Whether appSettingsBox was ticked, from the saved state; null without
+    // one
+    private Boolean savedApplyAppSettings;
 
     private static final int IMPORT_PASSWORD_RESULT_ID = 1;
     private static final int SELECT_FILE_RESULT_ID = 2;
 
     private static final String STATE_IMPORT_URI = "importUri";
     private static final String STATE_SELECTING_FILE = "selectingFile";
+    private static final String STATE_APPLY_APP_SETTINGS = "applyAppSettings";
+
+    private static final int COLOR_OK = Color.rgb(50, 150, 50);
+    private static final int COLOR_ERROR = Color.rgb(255, 50, 50);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,12 +99,36 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
         importButton = (Button) this.findViewById(R.id.import_button);
         importDesc2 = (TextView) this.findViewById(R.id.import_desc_2);
+        appSettingsBox = (CheckBox) this.findViewById(R.id.import_app_settings);
+
+        // The file read before a rotation, see onRetainNonConfigurationInstance()
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof FileImporter) {
+            fileImporter = (FileImporter) retained;
+        }
 
         if (savedInstanceState != null) {
             importUri = savedInstanceState.getParcelable(STATE_IMPORT_URI);
             selectingFile = savedInstanceState.getBoolean(STATE_SELECTING_FILE);
+            if (savedInstanceState.containsKey(STATE_APPLY_APP_SETTINGS)) {
+                savedApplyAppSettings = savedInstanceState.getBoolean(STATE_APPLY_APP_SETTINGS);
+            }
         }
         prepared = false;
+    }
+
+    /**
+     * Keep the file across a rotation, and the recreation after a theme
+     * change, once its content is known and until it is imported, so that a
+     * file decrypted with a password the user entered doesn't ask for it
+     * again. It stays inside the process, unlike the saved state.
+     */
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        if (fileImporter != null && fileImporter.getPasswordEntries() != null) {
+            return fileImporter;
+        }
+        return null;
     }
 
     @Override
@@ -85,6 +137,9 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
         outState.putParcelable(STATE_IMPORT_URI, importUri);
         outState.putBoolean(STATE_SELECTING_FILE, selectingFile);
+        if (appSettingsBox.getVisibility() == View.VISIBLE) {
+            outState.putBoolean(STATE_APPLY_APP_SETTINGS, appSettingsBox.isChecked());
+        }
     }
 
     @Override
@@ -121,39 +176,6 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             Session.getInstance().setExtendedTimeout(false);
             showDialog(getString(R.string.failure),
                        "No application available for opening files.");
-        }
-    }
-
-    private void importEncrypted() {
-        try {
-            /**
-             * First we try to decrypt the file using our current master password. If that
-             * fails we ask the user to supply a different password.
-             */
-            fileImporter.parseEncrypted(Session.getInstance().getKey());
-
-            // If we get here the key was correct
-
-            PasswordModel model = PasswordModel.getInstance(this);
-            if (model.setPasswords(fileImporter.getPasswordEntries())) {
-                showDialog(getString(R.string.success),
-                           fileImporter.getPasswordEntries().length +
-                           " entries imported." + importSettings());
-            } else {
-                showDialog(getString(R.string.failure), getString(R.string.import_failed));
-            }
-        } catch (FileImporterException ex) {
-            ex.printStackTrace();
-            if (!ex.isWrongKey()) {
-                // E.g. a newer file format, which another password does not
-                // change
-                showReadError(ex);
-                return;
-            }
-
-            // The file was probably exported with another master password
-            Intent i = new Intent(this, ImportPasswordActivity.class);
-            startActivityForResult(i, IMPORT_PASSWORD_RESULT_ID);
         }
     }
 
@@ -198,8 +220,9 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     }
 
     /**
-     * Import an encrypted file using a user supplied password. Deriving the
-     * key from the password is slow so it is done in the background.
+     * Decrypt the file with a password the user entered, and show what it
+     * holds. Deriving the key from the password is slow so it is done in the
+     * background.
      */
     private void importWithPassword(final String password) {
         if (fileImporter == null) {
@@ -224,16 +247,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             @Override
             public void run() {
                 if (decrypted[0]) {
-                    PasswordModel model = PasswordModel.getInstance(FileImportActivity.this);
-                    if (model.setPasswords(fileImporter.getPasswordEntries())) {
-                        showDialog(getString(R.string.success),
-                                   fileImporter.getPasswordEntries().length +
-                                   " entries imported from encrypted file." +
-                                   importSettings());
-                    } else {
-                        showDialog(getString(R.string.failure),
-                                   getString(R.string.import_failed));
-                    }
+                    showContent(Utils.getDisplayName(FileImportActivity.this, importUri));
                 } else if (error[0] != null && !error[0].isWrongKey()) {
                     showReadError(error[0]);
                 } else {
@@ -243,52 +257,110 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         });
     }
 
-    private void importUnencrypted() {
-        PasswordModel model = PasswordModel.getInstance(this);
-        if (model.setPasswords(fileImporter.getPasswordEntries())) {
-            String settings = importSettings();
+    /**
+     * Import the file the screen shows, with the app's settings in it if the
+     * user ticked them, and report what changed. For a file in the clear,
+     * offer to delete it.
+     */
+    private void importChosen() {
+        if (fileImporter == null) {
+            // Already imported
+            return;
+        }
+
+        boolean applyAppSettings = appSettingsBox.getVisibility() == View.VISIBLE &&
+                                   appSettingsBox.isChecked();
+        String settings = storeImport(applyAppSettings);
+        if (settings == null) {
+            showDialog(getString(R.string.failure), getString(R.string.import_failed));
+            return;
+        }
+
+        // The stored entries leave memory, and a rotation reads the file
+        // again. Import is turned off, since Back closes the message below
+        // and leaves the screen open.
+        int count = fileImporter.getPasswordEntries().length;
+        fileImporter = null;
+        appSettingsBox.setVisibility(View.GONE);
+        importButton.setEnabled(false);
+
+        String message = getResources().getQuantityString(R.plurals.import_done, count, count) +
+                         settings;
+        if (cleartext) {
             deleteFileDialog(getString(R.string.success),
-                             fileImporter.getPasswordEntries().length +
-                             " entries imported." + settings +
-                             (settings.isEmpty() ? " " : "\n\n") +
+                             message + (settings.isEmpty() ? " " : "\n\n") +
                              "Do you want to delete the imported file from the device?");
         } else {
-            showDialog(getString(R.string.failure), getString(R.string.import_failed));
+            showDialog(getString(R.string.success), message);
         }
     }
 
     /**
-     * Change the settings to the ones in the imported file. Files without
-     * settings, like the exports of Passdroid 2.3 and earlier, keep the
-     * current settings.
+     * Store the imported file: its entries, which replace all entries, and
+     * the vault's settings in it are stored together, in one transaction,
+     * and the app's settings in it are applied after them if the user chose
+     * to. A file without the vault's settings, made before they were
+     * exported or by the original Passdroid, keeps the vault's, and one
+     * without settings, like the exports of Passdroid 2.3 and earlier, the
+     * app's.
      *
-     * @return text for the message about the import: the settings that
-     *         changed, after an empty line, or nothing if none did.
+     * @param applyAppSettings whether to apply the app's settings in the
+     *                         file; otherwise the current ones stay.
+     * @return null if nothing was stored. Otherwise text for the message
+     *         about the import: the settings that changed, the vault's
+     *         first, after an empty line, or nothing if none did.
      */
-    private String importSettings() {
+    private String storeImport(boolean applyAppSettings) {
+        String vault = Vaults.getCurrentId(this);
+        String oldStartView = Vaults.getStartView(this, vault);
+        if (!PasswordModel.getInstance(this).setPasswords(fileImporter.getPasswordEntries(),
+                                                          fileImporter.getVaultSettings())) {
+            return null;
+        }
+        String newStartView = Vaults.getStartView(this, vault);
+
+        StringBuilder changes = new StringBuilder();
+        // The first setting on the screen after the vault's name
+        if (!newStartView.equals(oldStartView)) {
+            changes.append(getString(R.string.setting_change,
+                                     getString(R.string.start_view_setting),
+                                     startViewLabel(newStartView),
+                                     startViewLabel(oldStartView)));
+        }
+
         Map<String, String> settings = fileImporter.getSettings();
-        if (settings == null) {
-            return "";
+        if (applyAppSettings && settings != null) {
+            List<SettingsBackup.Change> appChanges = SettingsBackup.apply(this, settings);
+            if (!appChanges.isEmpty()) {
+                if (changes.length() > 0) {
+                    changes.append('\n');
+                }
+                changes.append(SettingsBackup.describe(this, appChanges));
+            }
         }
 
-        List<SettingsBackup.Change> changes = SettingsBackup.apply(this, settings);
-        if (changes.isEmpty()) {
+        if (changes.length() == 0) {
             return "";
         }
+        return "\n\n" + getString(R.string.import_settings_changed) + "\n" + changes;
+    }
 
-        return "\n\n" + getString(R.string.import_settings_changed) + "\n" +
-               SettingsBackup.describe(this, changes);
+    /** @return how the settings screen shows a start view, see Vaults. */
+    private String startViewLabel(String view) {
+        List<String> values = Arrays.asList(getResources().getStringArray(R.array.start_view_values));
+        String [] labels = getResources().getStringArray(R.array.start_view_entries);
+        int i = values.indexOf(view);
+        return i >= 0 && i < labels.length ? labels[i] : view;
     }
 
     /**
-     * Report a file that can not be imported, as for a cleartext file in
-     * prepareImport().
+     * Report a file that can not be imported once a password was entered
+     * for it, in the words prepareImport() uses on the screen.
      */
     private void showReadError(FileImporterException ex) {
         showDialog(getString(R.string.failure),
-                   formatString(getString(R.string.import_description_failure),
-                                Utils.getDisplayName(this, importUri), 0,
-                                String.valueOf(ex.getMessage())));
+                   formatFailure(Utils.getDisplayName(this, importUri),
+                                 String.valueOf(ex.getMessage())));
     }
 
     private void showDialog(String title, String message) {
@@ -330,60 +402,128 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         alertDialog.show();
     }
 
-    private String formatString(String template, String file, int nFiles,
-            String error) {
+    /** @return the text for a file that can't be read or imported. */
+    private String formatFailure(String file, String error) {
         // The file name is chosen by the user and may contain characters
         // that have a special meaning in replacement strings.
-        return template.replaceAll("%f", Matcher.quoteReplacement(file))
-                .replaceAll("%n", Integer.valueOf(nFiles).toString())
+        return getString(R.string.import_description_failure)
+                .replaceAll("%f", Matcher.quoteReplacement(file))
                 .replaceAll("%e", Matcher.quoteReplacement(error));
     }
 
+    /**
+     * Read the picked file and show what it holds. A file in the clear is
+     * parsed, and an encrypted one decrypted with the session key; one
+     * encrypted with another master password waits for that password, see
+     * showPasswordNeeded(). Nothing is stored before the user taps Import.
+     */
     private void prepareImport() {
         String filename = Utils.getDisplayName(this, importUri);
 
         importLayout.setVisibility(View.VISIBLE);
+        prepared = true;
+
+        if (fileImporter != null && fileImporter.getPasswordEntries() != null) {
+            // Read before a rotation, see onRetainNonConfigurationInstance()
+            try {
+                cleartext = !fileImporter.isEncrypted();
+            } catch (FileImporterException ex) {
+                // Only a file shorter than a signature, which can't be parsed
+                cleartext = false;
+            }
+            showContent(filename);
+            return;
+        }
 
         try {
             fileImporter = new FileImporter(FileImporter.read(getContentResolver(), importUri));
-
-            if (fileImporter.isEncrypted()) {
-                String desc2 = getString(R.string.import_description_encrypted_file_present, filename);
-                importDesc2.setText(desc2);
-                importDesc2.setTextColor(Color.rgb(50, 150, 50));
-                importButton.setEnabled(true);
-                importButton.setOnClickListener(new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        importEncrypted();
-                    }
-                });
-            } else {
+            cleartext = !fileImporter.isEncrypted();
+            if (cleartext) {
                 fileImporter.parse();
-                String desc2 = formatString(
-                        getString(R.string.import_description_file_present),
-                        filename,
-                        fileImporter.getPasswordEntries().length, "");
-                importDesc2.setText(desc2);
-                importDesc2.setTextColor(Color.rgb(50, 150, 50));
-                importButton.setEnabled(true);
-                importButton.setOnClickListener(new OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        importUnencrypted();
-                    }
-                });
+            } else {
+                // The key of the current master password, which most exports
+                // of this vault were made with
+                fileImporter.parseEncrypted(Session.getInstance().getKey());
             }
+            showContent(filename);
         } catch (Exception ex) {
             // FileImporterException, or IOException when reading the file
             ex.printStackTrace();
-            String desc2 = formatString(
-                    getString(R.string.import_description_failure),
-                    filename, 0, String.valueOf(ex.getMessage()));
-            importDesc2.setText(desc2);
-            importDesc2.setTextColor(Color.rgb(255, 50, 50));
+            if (ex instanceof FileImporterException &&
+                ((FileImporterException) ex).isWrongKey()) {
+                // Probably exported with another master password
+                showPasswordNeeded(filename);
+                return;
+            }
+
+            importDesc2.setText(formatFailure(filename, String.valueOf(ex.getMessage())));
+            importDesc2.setTextColor(COLOR_ERROR);
+            appSettingsBox.setVisibility(View.GONE);
+            importButton.setEnabled(false);
+        }
+    }
+
+    /**
+     * Show that the file is encrypted with another master password, with a
+     * button that asks for it, see importWithPassword().
+     */
+    private void showPasswordNeeded(String filename) {
+        importDesc2.setText(getString(R.string.import_other_password, filename));
+        importDesc2.setTextColor(COLOR_OK);
+        appSettingsBox.setVisibility(View.GONE);
+        importButton.setText(R.string.import_enter_password);
+        importButton.setEnabled(true);
+        importButton.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Intent i = new Intent(FileImportActivity.this, ImportPasswordActivity.class);
+                startActivityForResult(i, IMPORT_PASSWORD_RESULT_ID);
+            }
+        });
+    }
+
+    /**
+     * Show what the parsed or decrypted file holds: the number of its
+     * entries and, when its app settings would change any of the current
+     * ones, a check box that lists those changes, ticked unless the user
+     * unticked it before a rotation. A file without entries can't be
+     * imported, since it would leave the vault empty.
+     */
+    private void showContent(String filename) {
+        int count = fileImporter.getPasswordEntries().length;
+        if (count == 0) {
+            importDesc2.setText(getString(R.string.import_no_entries, filename));
+            importDesc2.setTextColor(COLOR_ERROR);
+            appSettingsBox.setVisibility(View.GONE);
+            appSettingsBox.setChecked(false);
+            importButton.setText(R.string.import_button);
+            importButton.setEnabled(false);
+            return;
         }
 
-        prepared = true;
+        importDesc2.setText(getResources().getQuantityString(R.plurals.import_contents,
+                                                             count, filename, count));
+        importDesc2.setTextColor(COLOR_OK);
+
+        List<SettingsBackup.Change> changes =
+                SettingsBackup.findChanges(this, fileImporter.getSettings());
+        if (changes.isEmpty()) {
+            appSettingsBox.setVisibility(View.GONE);
+            appSettingsBox.setChecked(false);
+        } else {
+            appSettingsBox.setText(getString(R.string.import_apply_app_settings) + "\n" +
+                                   SettingsBackup.describe(this, changes));
+            appSettingsBox.setChecked(savedApplyAppSettings == null || savedApplyAppSettings);
+            appSettingsBox.setVisibility(View.VISIBLE);
+        }
+
+        importButton.setText(R.string.import_button);
+        importButton.setEnabled(true);
+        importButton.setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                importChosen();
+            }
+        });
     }
 }

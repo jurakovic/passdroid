@@ -58,6 +58,7 @@ public class FileImporter {
     private byte [] data;
     private PasswordEntry[] passwordEntries;
     private Map<String, String> settings;
+    private Map<String, String> vaultSettings;
 
     /**
      * Importer constructor.
@@ -322,11 +323,21 @@ public class FileImporter {
     }
 
     /**
-     * @return the settings in the file by name, or null if the file has no
-     *         settings, like the exports of Passdroid 2.3 and earlier.
+     * @return the app's settings in the file by name, or null if the file
+     *         has no settings, like the exports of Passdroid 2.3 and earlier.
      */
     public Map<String, String> getSettings() {
         return settings;
+    }
+
+    /**
+     * @return the settings of the vault the file was exported from, by
+     *         name, see Vaults.getSettings(), or null if the file has none,
+     *         like the files made before they existed and the exports of the
+     *         original Passdroid.
+     */
+    public Map<String, String> getVaultSettings() {
+        return vaultSettings;
     }
 
     private class ImportFileParser_v_1_0 {
@@ -340,7 +351,11 @@ public class FileImporter {
                     entries.add(entry);
                 } else if (nodes.item(i).getNodeName().equals("settings")) {
                     settings = parseSettingsNode(nodes.item(i));
+                } else if (nodes.item(i).getNodeName().equals("vault-settings")) {
+                    vaultSettings = parseSettingsNode(nodes.item(i));
                 }
+                // Other elements are skipped, as versions before this one
+                // skip <vault-settings>
             }
 
             passwordEntries = entries.toArray(new PasswordEntry [entries.size()]);

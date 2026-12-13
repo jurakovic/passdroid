@@ -41,12 +41,17 @@ public class FileExporter {
      * Increase it when the format changes in a way that earlier versions
      * would not import correctly, e.g. a new field, which they would leave
      * out. They refuse files with a newer format.
+     *
+     * A new setting, in <settings> or <vault-settings>, doesn't need a new
+     * one: earlier versions skip the settings and the elements they don't
+     * know, and keep their own values.
      */
     static final int FORMAT_VERSION = 4;
 
     private OutputStream output;
     private String appVersion;
     private Map<String, String> settings;
+    private Map<String, String> vaultSettings;
 
     /**
      * Exporter constructor.
@@ -62,12 +67,22 @@ public class FileExporter {
     }
 
     /**
-     * Include settings in the exported file.
+     * Include the app's settings in the exported file, in <settings>.
      *
      * @param settings values by name, see SettingsBackup.
      */
     public void setSettings(Map<String, String> settings) {
         this.settings = settings;
+    }
+
+    /**
+     * Include the settings of the vault the entries are of in the exported
+     * file, in <vault-settings>.
+     *
+     * @param settings values by name, see Vaults.getSettings().
+     */
+    public void setVaultSettings(Map<String, String> settings) {
+        this.vaultSettings = settings;
     }
 
     /**
@@ -202,18 +217,30 @@ public class FileExporter {
             sb.append("  </system>\n");
         }
 
-        if (settings != null && !settings.isEmpty()) {
-            sb.append("  <settings>\n");
-            for (Map.Entry<String, String> setting : new TreeMap<String, String>(settings).entrySet()) {
-                sb.append("    <setting name=\"" + Utils.escapeXMLChars(setting.getKey()) + "\">" +
-                          Utils.escapeXMLChars(setting.getValue()) + "</setting>\n");
-            }
-            sb.append("  </settings>\n");
-        }
+        appendSettings(sb, "vault-settings", vaultSettings);
+        appendSettings(sb, "settings", settings);
 
         sb.append("</passdroid>\n");
 
         return sb.toString();
+    }
+
+    /**
+     * Append an element with a setting element for each setting, sorted by
+     * name, unless there are none.
+     */
+    private static void appendSettings(StringBuilder sb, String element,
+                                       Map<String, String> settings) {
+        if (settings == null || settings.isEmpty()) {
+            return;
+        }
+
+        sb.append("  <" + element + ">\n");
+        for (Map.Entry<String, String> setting : new TreeMap<String, String>(settings).entrySet()) {
+            sb.append("    <setting name=\"" + Utils.escapeXMLChars(setting.getKey()) + "\">" +
+                      Utils.escapeXMLChars(setting.getValue()) + "</setting>\n");
+        }
+        sb.append("  </" + element + ">\n");
     }
 
     /**

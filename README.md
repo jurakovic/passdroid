@@ -121,9 +121,9 @@ unlock is turned on for each vault on its own. One vault is open at a time.
 - Autofill fills logins from the vault you are logged into, see
   [Autofill](#autofill).
 - The master password change, exports and imports work on the vault you
-  are logged into: an export holds its entries, and an import replaces
-  them. To fill a new vault from a backup, import the backup in its
-  Settings.
+  are logged into: an export holds its entries and its screen after login,
+  and an import replaces both. To fill a new vault from a backup, import
+  the backup in its Settings.
 - **Copy or move an entry** to another vault with "Copy to vault…" or
   "Move to vault…" in the menu of the entry screen, below "Pin to top":
   choose the vault and unlock it with its fingerprint, if it has
@@ -133,11 +133,20 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   no check for duplicates: copying an entry twice gives two entries. The
   menu has neither with one vault, nor for an entry that can't be
   decrypted.
-- The settings are the app's, the same in every vault, so importing a
-  backup into one vault applies the backup's settings to all of them.
+- The settings are the app's, the same in every vault, except "Screen
+  after login", which an import sets for that vault alone. Importing a
+  backup into one vault applies the backup's app settings to all of them
+  only if you choose to, and the import shows those that would change. In
+  Settings, the group titled with the vault's name holds what belongs to
+  the vault you are logged into, and the groups below it are the app's.
 - **Rename** the vault you are logged into in Settings → "Vault name". With
-  more than one vault, the list of entries shows the vault's name at the
-  top.
+  more than one vault, the list of entries and the 2FA codes screen show
+  the vault's name at the top.
+- **Screen after login**: in Settings, choose whether the vault you are
+  logged into opens with its entries (the default) or its 2FA codes, e.g.
+  for a vault that keeps 2FA secrets apart from the passwords. It belongs
+  to the vault: an export of the vault carries it, and importing or
+  restoring that export brings it.
 - **Delete** the vault you are logged into in Settings → "Delete this
   vault". It asks for the vault's master password and can't be undone, so
   export its entries first if you may need them. After the last vault,
@@ -228,7 +237,11 @@ offered there.
   all entries, with a bar that shows how long they are valid. A tap copies a
   code, a long press opens the entry. Like the list, it shows the username
   or email next to the system unless "Display username" is off, and it lists
-  the pinned entries first.
+  the pinned entries first. It has the list's search and menu, and with
+  more than one vault the vault's name at the top. The list icon returns
+  to the list. Back returns to the screen the vault opens with (see
+  "Screen after login" under [Vaults](#vaults)), and there asks whether to
+  log out.
 - **Scan a setup QR code** with the camera, or read it from an image such as
   a screenshot. Empty system, email and username fields are filled in from
   the QR code. The camera permission is asked for when the scanner is first
@@ -258,22 +271,32 @@ offered there.
   An encrypted export needs the master password that was current when it was
   made, and a modified file is not imported. An unencrypted export asks for
   the master password first.
-- Exports include your settings, except fingerprint unlock and the autofill
-  service.
-- **Import** an encrypted file made with the current master password directly.
-  For other encrypted files Passdroid++ asks for the master password they were
-  made with. Exports of the original Passdroid can be imported.
+- Exports include the vault's screen after login and your settings, except
+  fingerprint unlock and the autofill service.
+- **Import** a file: Passdroid++ first shows how many entries it holds. An
+  encrypted file made with the current master password opens directly; for
+  one made with another master password, "Enter password" asks for that
+  password first. Exports of the original Passdroid can be imported.
 - A file in a newer format, from a later version of Passdroid++, is refused
-  until you update Passdroid++.
-- **Importing replaces all entries** with those in the file, and applies the
-  settings in the file. The message after the import lists each setting it
-  changed, with its old value.
+  until you update Passdroid++. An export with the screen after login is no
+  newer format: a version without that setting imports it without it.
+- **Importing replaces all entries** with those in the file and sets the
+  vault's screen after login from the file; a file without a screen after
+  login keeps the vault's. The app's settings in the file, the same in
+  every vault, are applied only if "Also apply the app's settings" is
+  ticked, which lists those that would change and shows only when some
+  would. A file without entries isn't imported, so an import never leaves
+  the vault empty. The message after the import lists each setting it
+  changed, the screen after login first, with its old value.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
-  enter the master password it was made with, then keep it as your master
-  password or choose a new one in the welcome screen's fields. A file in
-  the clear always takes a new one.
+  enter the master password it was made with. If the backup's app settings
+  differ from the current ones, Passdroid++ then asks whether to apply
+  them; the entries and the screen after login are always restored. Keep
+  the backup's password as your master password or choose a new one in the
+  welcome screen's fields. A file in the clear always takes a new one. The
+  vault then opens with the backup's screen after login.
 
 ### Appearance
 

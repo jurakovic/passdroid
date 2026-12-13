@@ -141,7 +141,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
 | Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup` |
-| 2FA | `Totp`, `TotpListActivity`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
+| 2FA | `Totp`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
 | Misc | `Utils`, `Version`, `Constants`, `AboutActivity`, `RetainedText` |
@@ -185,8 +185,11 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
    background thread, runs the data migrations and fills the empty pins
    (`DbMigration.postLoginMigration()`, see [Database](#database)),
    upgrades a legacy master key (see [Master key](#master-key)), and starts
-   `PasswordListActivity`. It stays below the list, so a logout returns to
-   it. Started for autofill with `EXTRA_FOR_RESULT`, it finishes with
+   `PasswordListActivity`, which opens with the vault's start view, its
+   entries or its 2FA codes (`Vaults.getStartView()`, see
+   [Renaming and deleting a vault](#renaming-and-deleting-a-vault)). It
+   stays below the list, so a logout returns to it. Started for autofill
+   with `EXTRA_FOR_RESULT`, it finishes with
    `RESULT_OK` instead, see [Autofill](#autofill).
 
 Back handling: back on the login screen and on the welcome screen exits the
@@ -194,7 +197,8 @@ app. It sets `Session.setExitMain(true)` so that `MainActivity` finishes
 itself instead of starting that screen again. A login screen started for
 autofill returns to the app that asked instead, and the setup of an added
 vault to the login screen or to Settings, whichever started it. Back on the
-password list closes the search, or else asks whether to log out. Back on the add and
+password list closes the search, else returns to the vault's start view
+from the other view, else asks whether to log out. Back on the add and
 edit screens asks whether to discard unsaved changes, if there are any. On Android 13 and later
 back is handled with an `OnBackInvokedCallback`, since Android 16 doesn't
 deliver `onBackPressed()` to apps that target it.
@@ -289,16 +293,33 @@ prompt "Enter your master password". `onResume()` updates it, after
 
 ### Renaming and deleting a vault
 
-Settings has "Vault name" (`vault_name`) at the top, whose summary is the
-name of the vault the user is logged into, "Add vault…" (`add_vault`) below
-it (see [Choosing and adding a vault](#choosing-and-adding-a-vault)), and
-"Delete this vault" (`delete_vault`) after "Import / Export". None of them
-is persisted.
+Settings starts with the group of the vault the user is logged into
+(`vault_group`), titled `Vault "<name>"`, see
+[Settings, theme and fonts](#settings-theme-and-fonts): "Vault name"
+(`vault_name`), whose summary is the vault's name, "Screen after login"
+(`start_view`), "Change master password", fingerprint unlock, "Import /
+Export" and "Delete this vault" (`delete_vault`). "Add vault…"
+(`add_vault`, see
+[Choosing and adding a vault](#choosing-and-adding-a-vault)) doesn't act
+on that vault, and is the first item of the App group below it. None of
+`vault_name`, `start_view`, `add_vault` and `delete_vault` is persisted.
 
 - **Renaming**: a dialog with the name (`vault_name_dialog.xml`), checked
-  as when a vault is added, and stored with `Vaults.rename()`. It sets
-  `needReload`, so the list shows the new name as its subtitle, which it
-  shows with more than one vault.
+  as when a vault is added, and stored with `Vaults.rename()`. The
+  summary of "Vault name" and the title of the vault's group show the new
+  name at once. It sets `needReload`, so the list shows the new name as
+  its subtitle, which it shows with more than one vault.
+- **Screen after login**: whether the list opens with the vault's entries,
+  the default, or its 2FA codes, a list whose summary is the choice.
+  `SettingsActivity` sets its value from `Vaults.getStartView()` in
+  `onResume()`, so it also shows one an import brought, and stores a
+  choice with `Vaults.setStartView()` while logged in. If that fails, it
+  says "The setting could not be saved." with the reason, and the setting
+  keeps the stored value. The list reads it when it opens, so it applies
+  from the next login, and Back returns to it from the other view (see
+  [Startup and navigation](#startup-and-navigation)), reading it again, so
+  that applies at once. It is stored in the clear, like the name, and
+  exported with the vault's entries, see [XML](#xml).
 - **Deleting**: a dialog names the vault, says that it can't be undone and
   offers "Export first", which opens the export screen. Delete then asks for
   the vault's master password, in the field of `password_dialog.xml`, with
@@ -582,6 +603,7 @@ Every value in `data` except `id` is encrypted, see
 | `short_password_reminder` | Whether the list reminds of a short master password after a login that opens it (`ShortPasswordReminder`): `base64(nonce (12 bytes) \|\| AES-256-GCM(1 byte, 1 on or 0 off) \|\| tag (16 bytes))`, encrypted with the vault key, with the attribute name as associated data. Stored for every vault after each login, see [Master key](#master-key) |
 | `entry_draft` | The unsaved changes of the add or edit screen, if any, until the next login (`EntryDraft`): `v1\|<entry id, -1 for a new entry>\|<saved at, ms>\|`, then the eight fields the editors edit (system, username, password, note, URL, email, 2FA secret, date), encrypted like an entry's and separated by `\|`, each empty if it is `null`. The pin isn't one of them, since the editors keep it |
 | `vault_name` | The name of the vault (`Vaults.NAME_ATTRIBUTE`), in the clear, stored when the vault is added and when it is renamed in Settings. A vault without one, such as the `password.db` of the versions with one vault, shows as "Default" |
+| `start_view` | The view the list opens with after a login (`Vaults.START_VIEW_ATTRIBUTE`): `entries` or `codes`, in the clear. Stored when it is chosen in Settings, and with the entries by an import or a restore of a file that has it (`Vaults.storeSettings()`). Without it, or with any other value, the list opens with the entries |
 
 Two `SQLiteOpenHelper` classes, `PasswordData` and `SystemData`, open the same
 database: the current vault's with the `(Context)` constructor, or the file
@@ -671,6 +693,12 @@ vault and don't know of the others. `db/Vaults`:
 - **Renaming and deleting**: `rename()` stores the name, and `delete()`
   deletes the database and the vault's Keystore key, see
   [Renaming and deleting a vault](#renaming-and-deleting-a-vault).
+- **A vault's settings**: the start view, the view the list opens with
+  (`getStartView()`, `setStartView()`). `getSettings()` gives the settings
+  an export of the vault carries, and `storeSettings()` writes those of a
+  file into a database the caller has open, inside its transaction: only
+  the known ones with allowed values (`validSettings()`), never another
+  attribute, such as the key record.
 - **Writing into another vault**: `addEntry()` inserts an entry encrypted
   with the key of a vault that isn't the current one, for a copy or a move
   (see [Copying and moving an entry](#copying-and-moving-an-entry)). It
@@ -759,8 +787,10 @@ the current vault has changed since the last one was made.
   returns fully decrypted copies for an export, which the caller drops
   afterwards.
 - `setPasswords()` replaces **all** rows in one transaction, for an import.
-  It encrypts the entries with the session key, and fails if the user has
-  been logged out.
+  In the same transaction it stores the vault's settings of the file, if it
+  has any (`Vaults.storeSettings()`), so an import never stores one without
+  the other. It encrypts the entries with the session key, and fails if the
+  user has been logged out.
 - `clear()` drops everything, the model itself too, since it reads one
   vault's database and the next login may be into another; `Session` calls
   it at every logout.
@@ -788,19 +818,33 @@ by design: the login and password of the entry the user picked, in a
 `Dataset`, to the system, which fills them into the other app, see
 [Autofill](#autofill).
 
-- **`PasswordListActivity`**: `PasswordAdapter` filters by a lowercase
-  substring of the system, username or email, and keeps the order of the
-  model, so a pinned match comes before the others. A pinned entry has a pin
+- **`PasswordListActivity`**: two views of the vault in `password.xml`,
+  the entries and their 2FA codes (see
+  [2FA codes screen](#2fa-codes-screen)), of which it shows one
+  (`codesShown`, kept across a rotation). It opens with the vault's start
+  view (`Vaults.getStartView()`), so a login and a restore show the
+  entries or the codes as the vault has it, and Back returns to that view
+  from the other one. The action bar is the same in
+  both: the app's name, the search, the menu, and an item that switches to
+  the other view (`OPTION_MENU_VIEW`), with the clock icon
+  (`ic_menu_totp.xml`) in the entries and the list icon
+  (`ic_menu_entries.xml`) in the codes. `updateViewMenuItem()` sets them on
+  the item, since `invalidateOptionsMenu()` would make the search's action
+  view again and close it. `PasswordAdapter` filters by
+  `PasswordEntry.matchesSearch()`, a lowercase substring of the system,
+  username or email, and keeps the order of the model, so a pinned match
+  comes before the others. The search filters both views, and its text
+  stays across a switch. A pinned entry has a pin
   icon at the end of its row (`password_row.xml`). The search field is an action
   view in the action bar (`collapsable_search.xml`). The action bar measures
   action views as `wrap_content`, so its root, `FullWidthLayout`, takes the
   whole width it is offered. A long press asks whether to copy the password,
   which is decrypted only on "Yes". The entry is taken from the adapter, not
   the model, so the right one is used while the list is filtered. With more
-  than one vault, the action bar has the vault's name as its subtitle
-  (`Utils.showVaultName()`, which the autofill picker uses too), updated
-  whenever the list reloads: in `onResume()` with `needReload`, and when
-  the model has loaded the entries again, e.g. for an export.
+  than one vault, the action bar has the vault's name as its subtitle in
+  both views (`Utils.showVaultName()`, which the autofill picker uses too),
+  updated whenever the list reloads: in `onResume()` with `needReload`, and
+  when the model has loaded the entries again, e.g. for an export.
   After a login it shows, one after the other: the result of a restore on
   the welcome screen (see
   [Restoring on the welcome screen](#restoring-on-the-welcome-screen)); if
@@ -1208,11 +1252,12 @@ all of them.
 ### Turning it on
 
 The user turns it on in Settings → "Autofill service" (`autofill_service`, a
-`Preference` after `biometric_unlock` that isn't persisted), or chooses
-Passdroid++ as the autofill service in Android's settings.
+`Preference` in the App group after `add_vault` that isn't persisted), or
+chooses Passdroid++ as the autofill service in Android's settings.
 `SettingsActivity`:
 
-- removes the preference below Android 8.0;
+- removes the preference from the App group (`app_group`) below Android
+  8.0, which leaves "Add vault…" alone there;
 - in `onResume()`, sets its summary from
   `AutofillManager.hasEnabledAutofillServices()`, i.e. whether Passdroid++
   is the autofill service now, also after a change in Android's settings, or
@@ -1253,6 +1298,9 @@ UTF-8 encoded:
     <date><![CDATA[2026-10-25T14:30]]></date>
     <pinned><![CDATA[true]]></pinned>
   </system>
+  <vault-settings>
+    <setting name="start_view">codes</setting>
+  </vault-settings>
   <settings>
     <setting name="clear_clipboard">true</setting>
     <setting name="close_logout">true</setting>
@@ -1277,10 +1325,29 @@ UTF-8 encoded:
 - Fields that are `null` are left out. A file without some of the fields
   imports them as empty values. `<pinned>` is only written, as `true`, for a
   pinned entry; any other value, or none, imports as not pinned.
-- `<settings>` holds the exported settings, sorted by name, see
+- `<vault-settings>` holds the settings of the vault the export was made
+  of (`Vaults.getSettings()`), in the form of `<settings>`, and every
+  export has it. An import or a restore stores its known settings with
+  allowed values together with the entries; a file without it, made before
+  it existed or by the original Passdroid, keeps the vault's. It came
+  without a new format version: earlier versions read only `<system>` and
+  `<settings>` and skip other elements, so one with format 4 imports such a
+  file without it, and the vault opens with its entries there. None of the
+  vault's other attributes (see [Database](#database)) is exported: the key
+  record and the data version belong to the database, and an encrypted
+  export carries its key's salt and iterations in its own header; the
+  fingerprint key belongs to this phone's Keystore, as fingerprint unlock
+  stays out of the app's exported settings; the reminder about a short
+  master password is about the vault's master password on this phone,
+  which an import doesn't change; the draft of an entry waits only for the
+  next login; and the name tells the vault apart from the others on this
+  phone, so an import into a vault keeps its name.
+- `<settings>` holds the app's exported settings, the same in every vault,
+  sorted by name, see
   [Settings, theme and fonts](#settings-theme-and-fonts). Exports of the
   original Passdroid have none, and an import of them keeps the current
-  settings.
+  settings. An import applies them only if the user ticks them, see
+  [Importing](#importing).
 - The `version` attribute is the file format version,
   `FileExporter.FORMAT_VERSION` (4). `app-version` is the version name of
   the app that wrote it, for information only. Older files have an app
@@ -1331,8 +1398,10 @@ always reads them.
 
 `FileExportActivity` asks for a file with `ACTION_CREATE_DOCUMENT` (the
 Storage Access Framework, no storage permission). It builds the whole file
-in memory first, the XML of `PasswordModel.getDecryptedPasswords()`,
-encrypted or not, and only then opens the file with mode `"wt"`, which
+in memory first, the XML of `PasswordModel.getDecryptedPasswords()` with
+the vault's settings (`Vaults.getSettings()`) and the app's
+(`SettingsBackup.get()`), encrypted or not, and only then opens the file
+with mode `"wt"`, which
 truncates an existing one, and writes it. So an export that fails while
 decrypting or encrypting leaves the file, e.g. an earlier backup, as it
 was, and says so. The Storage Access Framework can't replace a document in
@@ -1366,24 +1435,43 @@ message then counts the entries that were exported incomplete.
 1. picks a file with `ACTION_OPEN_DOCUMENT` and reads it into memory, at
    most 10 MB (`FileImporter.read()`);
 2. detects the format by the first bytes (`sq2`, `sqt`, else XML);
-3. **encrypted**: tries the current session key first. If the key is
-   wrong, `ImportPasswordActivity` asks for the password, which
-   `FileImportActivity` takes with `takePassword()` on every result of that
-   screen, also when the session has ended meanwhile, and
+3. **encrypted**: decrypts it with the current session key as soon as it
+   is read (`prepareImport()`). If that key is wrong, the screen says that
+   the file is encrypted with another master password, and its button,
+   "Enter password", opens `ImportPasswordActivity`, which asks for the
+   password. `FileImportActivity` takes it with `takePassword()` on every
+   result of that screen, also when the session has ended meanwhile, and
    `parseEncryptedWithPassword()` derives the key: PBKDF2 with the salt and
    iterations from the header for `sq2`, the legacy HMAC for `sqt`.
    `FileImporterException.isWrongKey()` tells whether another password could
    help. An `sq2` file that decrypts is authenticated, so a later error,
    such as a newer format, is an error of the file and is shown as such.
    `sqt` is not authenticated, so all its errors count as a wrong key;
-4. **cleartext**: parsed directly; afterwards the app offers to delete the
-   file (`Utils.deleteDocument()`, which calls
-   `DocumentsContract.deleteDocument()`);
-5. stores the entries with `PasswordModel.setPasswords()`, which **replaces
-   all entries**, and applies the settings of the file with
-   `SettingsBackup.apply()`. The message lists the settings that changed,
-   one line each with the old value ("Log out on close: off (was on)",
-   `SettingsBackup.describe()`), or nothing if none did.
+4. **cleartext**: parsed directly;
+5. shows what the file holds (`showContent()`): its name and the number
+   of its entries. A file without entries can't be imported, so an import
+   never empties a vault. When the app's settings of the file would change
+   any of the current ones (`SettingsBackup.findChanges()`), a check box,
+   "Also apply the app's settings", ticked at first, lists those changes
+   as the message after the import does;
+6. Import stores the entries with `PasswordModel.setPasswords()`, which
+   **replaces all entries**, and the vault's settings of the file in one
+   transaction, then applies the app's settings of the file with
+   `SettingsBackup.apply()` only if the box is ticked (`importChosen()`,
+   `storeImport()`). The message lists the settings that changed, one line
+   each with the old value ("Log out on close: off (was on)",
+   `SettingsBackup.describe()`), a changed start view first, or nothing if
+   none did. For a file in the clear the app then offers to delete it
+   (`Utils.deleteDocument()`, which calls
+   `DocumentsContract.deleteDocument()`). Once stored, the screen drops the
+   file with its decrypted entries and turns Import off, since Back closes
+   the message and leaves the screen open.
+
+A rotation, and the recreation after a theme change, keep the file read
+until it is imported (`onRetainNonConfigurationInstance()`), so the
+password of a file decrypted with one isn't asked for again, and the saved
+state keeps the tick of the box. Nothing is stored before Import. A
+rotation after the import reads the file again.
 
 `FileImporter.parse()` decodes the bytes as UTF-8 itself (dropping a byte
 order mark) and hands the parser a `StringReader`, so the parser can't pick
@@ -1408,24 +1496,35 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    with, in the field of `password_dialog.xml`, with `FLAG_SECURE` on its
    window. `parseEncryptedWithPassword()` decrypts it in
    `Utils.runWithProgress()`. A wrong password (`isWrongKey()`) asks again,
-   another error shows the read error. After a success the screen asks
-   whether to keep that password as the master password, and recommends a
-   new one if it is shorter than `MasterKey.MIN_PASSWORD_LENGTH`. Keeping
-   it creates a fresh key record with `MasterKey.create()`, as a setup
-   does: a new salt and the current iteration count, also for a legacy
-   `sqt` export, at the cost of a second key derivation.
-3. **Cleartext**, or "Choose a new one": the backup is **pending**. The
+   another error shows the read error.
+3. **The app's settings**: once the file is parsed or decrypted, if its
+   app settings would change any of the current ones
+   (`SettingsBackup.findChanges()`), a dialog that can't be cancelled
+   lists those changes and asks whether to apply them, with "Apply" and
+   "Keep current" (`askRestoreSettings()`). There is no question when
+   nothing would change. Then, for an encrypted file, the screen asks
+   whether to keep its password as the master password ("Use the backup's
+   password?"), and recommends a new one if it is shorter than
+   `MasterKey.MIN_PASSWORD_LENGTH`. Keeping it creates a fresh key record
+   with `MasterKey.create()`, as a setup does: a new salt and the current
+   iteration count, also for a legacy `sqt` export, at the cost of a
+   second key derivation.
+4. **Cleartext**, or "Choose a new one": the backup is **pending**. The
    notice above the fields names the file and the number of entries, the
    button reads "Cancel restore", and Continue sets up the master password
    from the fields as in a setup, with the same checks.
-4. **Finishing**, either way: the `key` record is stored and the user
+5. **Finishing**, either way: the `key` record is stored and the user
    logged in as in a setup, then `PasswordModel.setPasswords()` stores the
-   entries and `SettingsBackup.apply()` the file's settings, and the list
-   opens, with `EXTRA_SHORT_PASSWORD` for a short kept password. The list
-   reports the restore, so that its timeouts already apply while the
-   message is open: `EXTRA_RESTORED` (the number of entries),
-   `EXTRA_RESTORED_SETTINGS` (the settings that changed, as
-   `SettingsBackup.describe()` lists them for an import) and, for a file in
+   entries with the vault's settings of the file, whatever the answer
+   about the app's settings, and `SettingsBackup.apply()` the app's only if
+   the user chose to apply them, and the list opens, with
+   `EXTRA_SHORT_PASSWORD` for a short kept password. It opens with the
+   restored start view, which it reads
+   itself. The list reports the restore, so that its timeouts already
+   apply while the message is open: `EXTRA_RESTORED` (the number of entries),
+   `EXTRA_RESTORED_SETTINGS` (the app's settings that changed, as
+   `SettingsBackup.describe()` lists them for an import; not the start
+   view) and, for a file in
    the clear, `EXTRA_RESTORED_FILE`, for which it asks whether to delete the
    file (`Utils.deleteDocument()`). The access the file picker grants ends
    with the activity that picked the file, so the welcome screen keeps it
@@ -1438,15 +1537,20 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    password follows once that dialog is closed. If the
    entries can't be stored, the `key` attribute is removed again and the
    user logged out, so there is never a vault without them; the screen says
-   the backup could not be restored.
+   the backup could not be restored. The rolled back transaction leaves no
+   start view of the file behind either.
 
-The pending entries, the file's settings, its `Uri` and whether it is
-cleartext are kept across a rotation with `RetainedText`. In `onStop()`,
+The pending entries, the file's settings, the vault's and, only if they
+are to be applied, the app's, its `Uri` and whether it is cleartext are
+kept across a rotation with `RetainedText`. In `onStop()`,
 unless the configuration changes, they are dropped, the notice is hidden
-and the question whether to keep the backup's password is closed. They are
-dropped also when a decryption or a key derivation ends after the screen
-has left the foreground: nobody can pick up the phone later and finish a
-restore with a password of their own.
+and the questions whether to apply the backup's app settings and whether
+to keep its password are closed. They are dropped also when a decryption
+or a key derivation ends after the screen has left the foreground: nobody
+can pick up the phone later and finish a restore with a password of their
+own. The backup is pending only once the question about its app settings
+is answered, so a rotation while that question is open drops the file, as
+one while its password dialog is open does, and it is picked again.
 
 ## 2FA codes
 
@@ -1502,19 +1606,38 @@ since a dialog has its own window, and is dismissed in `onPause()`.
 
 ### 2FA codes screen
 
-`TotpListActivity` decrypts the secrets of all entries each time it is
-shown and keeps only the `Totp` generators, which hold the decoded keys,
-and the code each row shows. Entries with another period than the 30
+The 2FA codes are the second view of `PasswordListActivity` (see
+[Screens and data flow](#screens-and-data-flow)), with the action bar of
+the entries: the app's name, the vault's name as the subtitle with more
+than one vault, the search, which filters the codes as it filters the
+entries (`TotpCodeAdapter.setFilterString()`), the list icon, which returns
+to the entries, and the menu. After a login the list opens with them if
+they are the vault's start view. Back closes the search, else returns to
+the start view: to the entries, unless the codes are the start view, where
+it asks whether to log out. The view (`codes_view` in `password.xml`) has
+the time bar above
+the list of codes, or a text when no entry has a 2FA secret.
+
+`loadCodes()` decrypts the secrets of all entries each time the codes are
+shown, on a switch to them and in every `onResume()` while they are shown,
+and keeps only the `Totp` generators, which hold the decoded keys, and the
+code each row shows, in a new `TotpCodeAdapter`, so that the font settings
+apply after a change in Settings. A reload in `onResume()` keeps the list's
+place, which the new adapter would reset (`setSelectionFromTop()`), so the
+codes don't jump to the top on return from an entry or from Settings; a
+switch to them starts at the top. A switch to the entries drops the adapter
+and with it the generators. Entries with another period than the 30
 seconds of the bar show their own seconds left. A handler runs every 50 ms
-to move the bar, and once a second rebinds the list if a row shows
-something new: a code whose period has ended, or the seconds left of a code
-with another period. A row computes its code again only when the code's
-period has ended (`Totp.getCounter()`), however often it is bound. A tap
-copies the code, a long press opens the entry. The title is the system,
-followed by the username (or the email) in parentheses if
-`display_username` is on. The rows are in the order of the entry list, so
-the pinned entries come first, each with a pin icon after its title
-(`totp_row.xml`).
+while the codes are shown, from `onResume()` or the switch until
+`onPause()` or the switch back, to move the bar, and once a second rebinds
+the list if a row shows something new: a code whose period has ended, or
+the seconds left of a code with another period. A row computes its code
+again only when the code's period has ended (`Totp.getCounter()`), however
+often it is bound. A tap copies the code, a long press opens the entry. The
+title is the system, followed by the username (or the email) in
+parentheses if `display_username` is on. The rows are in the order of the
+entry list, so the pinned entries come first, each with a pin icon after
+its title (`totp_row.xml`).
 
 ## Password generator
 
@@ -1549,9 +1672,9 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `close_logout` | `true` | `Session.setTimeoutTimer()` | yes |
 | `logout_delay` | `5` (seconds: 5, 30, 60, 300) | `Session.getTimeout()` | yes |
 | `screen_off_logout` | `true` | `Session.screenOff()`, `clearTimeoutTimer()` | yes |
-| `display_username` | `true` | the password list and the 2FA codes screen | yes |
 | `tap_to_copy` | `true` | `ShowActivity` | yes |
 | `clear_clipboard` | `true` | `ClipboardClearReceiver` | yes |
+| `display_username` | `true` | the password list and the 2FA codes screen | yes |
 | `theme` | `system` (`light`, `dark`) | `ThemeSetting` | yes |
 | `font` | `default` (`monospace`) | `FontSetting` | yes |
 | `font_size` | `normal` (`small`, `large`) | `FontSetting` | yes |
@@ -1561,7 +1684,24 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
 | `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, chosen on the login screen, see [Vaults](#vaults) | no |
 | `vault_name`, `delete_vault` | not persisted: the name is stored in the vault | `SettingsActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | no |
+| `start_view` | `entries` (`codes`); not persisted: stored in the vault | `PasswordListActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | with the vault, in `<vault-settings>` |
 | `add_vault` | not persisted: it starts `InitializeActivity` | `SettingsActivity`, see [Choosing and adding a vault](#choosing-and-adding-a-vault) | no |
+
+The settings screen, `SettingsActivity`, has four groups
+(`PreferenceCategory`). The first, `vault_group`, holds what is stored in
+the vault the user is logged into or acts on it, and is titled
+`Vault "<name>"` with that vault's name, which `SettingsActivity` sets in
+`onResume()` and after a rename: `vault_name`, `start_view`,
+`change_password`, `biometric_unlock`, `import_export` (the sub-screen of
+`ImportExportActivity`) and `delete_vault`. The others hold the app's
+settings, the same in every vault: "App" (`app_group`: `add_vault`,
+`autofill_service`), "Logout and clipboard" (`logout_group`:
+`close_logout`, `logout_delay`, `screen_off_logout`, `tap_to_copy`,
+`clear_clipboard`) and "Appearance" (`appearance_group`:
+`display_username`, `theme`, `font`, `font_size`, `date_format`).
+`SettingsBackup.ORDER` follows this order. `findPreference()` looks into
+the groups, while `removePreference()` only removes a direct child of the
+group it is called on.
 
 `SettingsBackup.get()` collects the exported settings (after applying the
 defaults, so unchanged settings are included too). `SettingsBackup.apply()`
@@ -1570,6 +1710,11 @@ boxes, a value of the setting's array resource for the lists. Other values
 are ignored and keep the current setting. It writes only the values that
 differ from the current ones, and returns those changes in the order of the
 settings screen (`SettingsBackup.ORDER`), with the old and the new value.
+`SettingsBackup.findChanges()` gives the same changes without writing
+them, which the import screen and the restore's question on the welcome
+screen show before the user chooses whether to apply them.
+The vault's settings are checked the same way, by `Vaults.validSettings()`,
+and an import lists a changed start view before the app's settings.
 The check boxes and lists of `SettingsActivity` read their values only when
 they are created, and it stays below the import screen. So a setting that
 changes while it isn't in front marks it as stale, and it recreates itself
@@ -1787,7 +1932,10 @@ passphrase is out of reach.
   entry only once the copy is written, so a failure leaves it in both
   vaults, never in neither.
 - The names of the vaults are in the clear, see
-  [Threat model](#threat-model).
+  [Threat model](#threat-model), and so is the screen each opens with
+  after a login (`start_view`). A copy of the database shows little more
+  through it: whether the vault holds 2FA secrets shows already in the
+  lengths of the encrypted `totp` values.
 - Deleting a vault asks for its master password and deletes its database
   and its Keystore key. It suggests an export first, since it can't be
   undone.
@@ -1806,15 +1954,24 @@ passphrase is out of reach.
   Its decrypted entries wait there only while the screen is in the
   foreground (and across a rotation), in a window with `FLAG_SECURE`, and
   are dropped when it leaves. Keeping the backup's password creates a new
-  key record, never the one of the file.
+  key record, never the one of the file. Its app settings are applied only
+  if the user agrees, after they are listed.
 - Exports have a file format version. A newer format is refused, so an older
-  app doesn't import a file and leave out what it doesn't know.
+  app doesn't import a file and leave out what it doesn't know of the
+  entries. Settings it doesn't know, the app's or the vault's, it skips,
+  which loses no data.
 - The settings are included in exports, except fingerprint unlock and the
-  autofill service, which is Android's setting. Imported
-  settings are checked against the known settings and their allowed values.
-  The import lists every setting it changed, so turning off "Log out on
-  close", the screen off logout or the clipboard clearing doesn't go
-  unnoticed.
+  autofill service, which is Android's setting, and so is the vault's
+  screen after login. Imported settings are checked against the known
+  settings and their allowed values. An import writes the vault's settings
+  only under their own names, with allowed values, never over another
+  attribute of the vault, such as its key record. An import shows the
+  app's settings that would change before it imports anything, and applies
+  them only if the user ticks them. It lists every setting it changed, the
+  start view too, so turning off "Log out on close", the screen off logout
+  or the clipboard clearing doesn't go unnoticed.
+- A file without entries isn't imported, so an import never empties a
+  vault.
 - Exports replace an existing file only once the export is complete, and
   leave out characters XML doesn't allow, so a backup can always be
   imported again. Fields that can't be decrypted are never left out
@@ -1909,10 +2066,15 @@ autofill service.
   - the edit screen decrypts all fields of its entry into its fields;
   - the entry screen and the 2FA codes screen decrypt the 2FA secrets for
     the live codes, and keep only the code generators and, on the 2FA codes
-    screen, the code each row shows;
+    screen, the code each row shows. The list drops those of the 2FA codes
+    screen when it switches to its entries;
   - an export, a master password change and the upgrade of a legacy key
     decrypt all fields of every entry, into copies that are dropped
     afterwards;
+  - an import decrypts every entry of the file, and holds it while its
+    screen shows what the file holds, until it is stored, which drops it,
+    or the screen closes, e.g. at a logout; a rotation before that keeps it
+    inside the process;
   - a copy or a move to another vault decrypts all fields of the entry,
     to encrypt them with that vault's key, into a copy that drops them
     right away;
@@ -2121,7 +2283,7 @@ Trade-offs that were made on purpose:
   shown, copied, edited or filled into another app, the 2FA secrets for
   their codes, the URLs the autofill picker matches with the site in a
   trusted browser, an entry copied or moved to another vault, and every
-  entry during an export or a change of the key.
+  entry during an export, an import or a change of the key.
   The statistics screen decrypts into byte arrays, which are wiped.
 
 ### Open items
@@ -2181,10 +2343,10 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 
 | Class | Covers |
 |---|---|
-| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions |
+| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
-| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale |
+| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username or email in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
 | `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, what is stored for a scan, issuer and account, URIs for QR codes |
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
@@ -2196,12 +2358,12 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `StatisticsTest` | Entries as the list has them: no entries; every field counted, but not one that is `null`, empty, only spaces or damaged, while any other character counts, as for `String.trim()`; the password, 2FA secret, note, URL and date not decrypted into the entry; different emails ignoring case and spaces, also in a Turkish locale, different usernames ignoring only spaces; reused passwords and the entries using them, compared exactly; pinned entries, not an unpinned or damaged pin |
 | `DbMigrationTest` | Data versions of databases that stored the app version, invalid versions |
 | `VersionTest` | Equal versions have equal hash codes |
-| `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels; the current vault neither exported nor imported |
+| `SettingsBackupTest` | The settings an import changes: only differing values, in the order of the settings screen, unknown settings ignored; every exported setting in `ORDER`, with a title and, for a list, labels; the current vault neither exported nor imported; the start view no app setting |
 | `StringResourcesTest` | No line in `res/values*` ends with a backslash, see [Adding a string](#adding-a-string) |
 | `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
-| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one |
+| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one; the start view of a stored value, the entries for any but `codes`; the vault's settings an import takes (`validSettings()`): the start view with an allowed value, never another attribute of the vault, none without settings |
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There
@@ -2234,10 +2396,22 @@ release:
   the cursor in it.
 - On a fresh install, or after clearing the app's data, restore from the
   welcome screen:
-  - an encrypted export with its password, keeping it: the list says how
-    many entries were restored and which settings changed, and logging out
-    and in again works with that password. A wrong password asks again,
-    Cancel returns to the welcome screen;
+  - an encrypted export whose app settings differ from the defaults, with
+    its password: the screen asks whether to apply them, listing them,
+    before "Use the backup's password?". With "Apply", keeping the
+    password: the list says how many entries were restored and which
+    settings changed, and logging out and in again works with that
+    password. A wrong password asks again, Cancel returns to the welcome
+    screen;
+  - the same with "Keep current": the settings keep their defaults, and
+    the list's message names none. Either way the list opens with the
+    backup's screen after login;
+  - an unencrypted export with such settings asks the same, and then the
+    notice shows; a backup with the default settings asks nothing. Going
+    home while the question is open drops the restore, and the button
+    reads "Restore from a backup". After "Delete this vault" of the last
+    vault, which keeps the app's settings, the question lists what differs
+    from them;
   - an encrypted export, choosing a new password: the notice names the file
     and the number of entries; a too short or mismatched password is
     refused as in a setup; afterwards only the new password logs in, and a
@@ -2248,13 +2422,23 @@ release:
     master password: the entries are there;
   - keeping a backup password shorter than 15 characters: the reminder
     follows the list's message;
+  - an export of a vault set to "Screen after login: 2FA codes", encrypted
+    keeping its password and in the clear with a new one: the list opens
+    with the 2FA codes, and Settings shows "2FA codes". A backup of the
+    previous release opens with the entries;
   - a pending restore survives a rotation; going home and back drops it,
     with the notice, and the button reads "Restore from a backup" again;
   - a file that isn't an export shows the read error, and the screen still
     works. A setup without a restore works as before.
-- Import an `sq2` export made with an earlier master password: the password
-  screen asks for it, and the import works. Cancel on that screen returns
-  to the import screen.
+- Import an `sq2` export made with an earlier master password: the screen
+  says that the file is encrypted with another master password, and
+  "Enter password" opens the password screen, whose Cancel returns to the
+  import screen. A wrong password shows the failure. The right one shows
+  the number of entries, also after a rotation without asking for the
+  password again, and the import works.
+- With the default settings, pick a file to import, leave the app while
+  the screen shows the number of entries and come back after 10 seconds:
+  the login screen shows, and nothing was imported.
 - Export over an existing, longer export file and import it again.
 - Export with "Encrypt the exported file" checked: the file picker opens
   right away. Unchecked: the master password dialog appears; Cancel stops,
@@ -2269,12 +2453,27 @@ release:
   With a temporary `throw` in `FileExportActivity.buildExport()` (a local
   build, not committed), an export over an existing file keeps its
   content.
-- Export, change "Log out on close", the logout delay, the clipboard
-  clearing and the theme, and import the export from Settings: the message
-  lists those four with their old values, and back on Settings the check
-  boxes, the summaries and the theme are the imported ones. Importing the
-  same file again lists no settings, nor does an export of the original
-  Passdroid.
+- Export encrypted and in the clear, change "Log out on close", the logout
+  delay, the clipboard clearing, the theme and "Screen after login", add
+  an entry, and import the encrypted export from Settings: the screen names
+  the file and its number of entries, and the ticked box "Also apply the
+  app's settings" lists the four app settings with their old values. A
+  rotation keeps the box and its tick. Import: the entries are those of the
+  file, the message lists those five with their old values, "Screen after
+  login" first, and back on Settings the check boxes, the summaries and the
+  theme are the imported ones. Back on the message instead of OK leaves the
+  import screen with Import turned off and no box. Importing the same file
+  again shows no box and lists no settings, nor does an export of the
+  original Passdroid, which imports its entries and leaves "Screen after
+  login" as it is.
+  Repeat the changes and import with the box unticked: the entries and
+  "Screen after login" are the file's, the four keep their values, and the
+  message names only "Screen after login". The export in the clear does
+  the same, then offers to delete the file, also after an import with the
+  box unticked.
+- Export a vault without entries and import the file into another vault:
+  the screen says that it contains no entries, Import stays disabled, and
+  the vault keeps its entries.
 - Copy a password, wait about a minute: the clipboard is empty. Copy a
   password, copy text in another app and come back within the minute: the
   text is kept. The same for an entry's note, which on Android 13 and later
@@ -2292,11 +2491,25 @@ release:
 - Open the search: the field fills the action bar, without an x. Type: the
   x appears. Tap it: the field is empty and keeps the keyboard, all entries
   show, and the x is gone. Edit or delete an entry found by a search and go
-  back: the list is still filtered.
-- Open the 2FA codes screen, with "Display username" on and off: the codes
-  change when the bar runs out. A code with another period, e.g. an
-  `otpauth://totp/` secret with `period=60`, counts its seconds down and
-  changes when they run out.
+  back: the list is still filtered. The same on the 2FA codes screen, whose
+  search finds the codes by system, username and email. Switch between the
+  entries and the codes while searching: the other view is filtered by the
+  same text.
+- Open the 2FA codes screen with the clock icon in the list, with "Display
+  username" on and off: the action bar has "Passdroid++", the search, the
+  list icon and the menu (Add Password, Password Generator, Statistics,
+  Settings, About, Logout), and the codes change when the bar runs out. A
+  code with another period, e.g. an `otpauth://totp/` secret with
+  `period=60`, counts its seconds down and changes when they run out. A
+  rotation and a theme change keep the codes; Font size and "Display
+  username", changed from its menu, apply on return from Settings. With
+  more codes than fit, scroll down, open one by a long press and go back,
+  then open Settings and go back: the codes stay where they were. A vault
+  without 2FA secrets shows the text that there are none, and no bar. Back
+  closes the search, then returns to the entries, as does the list icon;
+  Back on the entries asks whether to log out. A logout by the timeout or
+  by turning the screen off while the codes are shown shows the login
+  screen.
 - Open Statistics from the list menu: the numbers match the entries. Add an
   entry with the password of another entry and go back to Statistics:
   Entries, Passwords and Reused passwords have changed, and Pinned follows
@@ -2386,16 +2599,27 @@ release:
   username, email, URL and date are back, the password, 2FA secret and note
   are empty, since they aren't in the saved state.
 - Turn fingerprint unlock on and off, log in with it.
+- Settings shows the groups `Vault "<name>"`, with the name of the vault
+  logged into ("Vault name", "Screen after login", "Change master
+  password", "Unlock with fingerprint", "Import / Export", "Delete this
+  vault"), App ("Add vault…", "Autofill service"), "Logout and clipboard"
+  ("Log out on close", "Logout delay", "Log out when the screen turns off",
+  "Tap to copy", "Auto clear clipboard") and Appearance ("Display
+  username", "Theme", "Font", "Font size", "Date format"). "Import /
+  Export" opens its sub-screen, and "Delete this vault" → "Export first"
+  opens the export. With "Log out on close" off, "Logout delay" is greyed
+  out. On Android 7.x the App group has only "Add vault…". An import that
+  changes the app's settings lists them in the order of the screen.
 - Vaults, in a debug build installed over the previous release, with a
   vault that has fingerprint unlock on:
   - The login, the entries and fingerprint unlock work as before, and the
     login screen has no vault button: it looks as it did before there were
     vaults.
-  - Settings → "Add vault…", below "Vault name": the screen asks for a
-    name. No name, the name of the vault logged into (also in another case,
-    and "Default"), and a short or mismatched password are refused. A
-    screenshot is refused, the keyboard offers no suggestions, and a
-    rotation keeps the name. Back returns to Settings, and
+  - Settings → "Add vault…", the first item of the App group: the screen
+    asks for a name. No name, the name of the vault logged into (also in
+    another case, and "Default"), and a short or mismatched password are
+    refused. A screenshot is refused, the keyboard offers no suggestions,
+    and a rotation keeps the name. Back returns to Settings, and
     `adb shell run-as com.jurakovic.passdroid.debug ls databases` shows no
     new file. Continue returns to Settings with "Vault "<name>" added",
     still logged into the same vault: "Vault name" shows its name, and back
@@ -2452,14 +2676,41 @@ release:
     one vault it has none.
   - With two vaults, the list has the vault's name as its subtitle, at
     14sp in portrait, in the light and the dark theme alike, and with one
-    vault none. Rotated to landscape on a phone, the subtitle gets smaller
-    than in portrait, not bigger, also in the autofill picker. On a tablet,
+    vault none; so has the 2FA codes screen. Rotated to landscape on a
+    phone, the subtitle gets smaller than in portrait, not bigger, also in
+    the autofill picker. On a tablet,
     or an emulator with a smallest width of 600dp or more, it is 14sp in
     both orientations, on the list and in the picker. Rename a vault in
-    Settings → "Vault name": the summary, the subtitle and, after a
-    logout, the login screen show the new name. Rename it again, then
+    Settings → "Vault name": the summary and the title of the vault's group
+    at once, the subtitle and, after a logout, the login screen show the
+    new name. Rename it again, then
     export from Settings before going back to the list: the subtitle shows
     the new name. An empty name and the other vault's are refused.
+  - Settings → "Screen after login" is below "Vault name", with "Entries"
+    as its summary. Set it to "2FA codes": a logout and a login with the
+    password and with the fingerprint open the 2FA codes, and the offer of
+    a draft and the reminder about a short master password still show
+    there. Back on the codes asks whether to log out, and Back on the
+    entries returns to the codes. The other vault, and one added
+    afterwards, open with their entries. In
+    `adb shell run-as com.jurakovic.passdroid.debug sqlite3 databases/<vault file>`,
+    `SELECT value FROM system WHERE attribute = 'start_view';` gives
+    `codes`. With the database read-only (`chmod 400`, as in the test of a
+    failed save above), choosing a value says that the setting could not be
+    saved, and the summary stays.
+  - With vault A set to "Screen after login: 2FA codes" and B to
+    "Entries", export A in the clear and encrypted: the file in the clear
+    has `<vault-settings>` with `<setting name="start_view">codes</setting>`
+    after the entries, and `<settings>` without `start_view`. Import A's
+    encrypted export into B: the message lists "Screen after login: 2FA
+    codes (was Entries)" before the app's settings that changed, Settings
+    shows "2FA codes", Back on B's entries goes to its codes, and the next
+    login into B opens the codes; A is unchanged. Importing the same file
+    again names no change. An export of B imported into A sets A back to
+    the entries. An export of the previous release, and one of the original
+    Passdroid, keep the vault's screen, and the message doesn't name it.
+    With the database read-only, an import says "Import failed.", and
+    neither the entries nor the screen change.
   - With one vault, the menu of the entry screen has no "Copy to vault…"
     or "Move to vault…". With two, a damaged entry (see the test above
     that damages two entries) has neither, and still has "Pin to top".
@@ -2504,7 +2755,10 @@ release:
   run over it: both apps keep their data.
 - Install the new APK over the previous release (a schema upgrade): the
   entries are there after the login, none of them pinned. Import an export
-  of the original Passdroid and one of the previous release. In a debug
+  of the original Passdroid and one of the previous release. The previous
+  release, in turn, imports an export of the new APK, in the clear and
+  encrypted, without an error: the entries and the app's settings come in,
+  without the screen after login. In a debug
   build, in
   `adb shell run-as com.jurakovic.passdroid.debug sqlite3 databases/password.db`,
   `SELECT pinned FROM data;` gives values of the same length for pinned and
@@ -2589,12 +2843,22 @@ release:
 
 ### Adding a setting
 
-Add it to `res/xml/settings.xml`. If it should be exported, add it to
+Add it to `res/xml/settings.xml`, in its group (see
+[Settings, theme and fonts](#settings-theme-and-fonts)): the vault's,
+`vault_group`, only for what is stored in the vault or acts on it, else
+one of the app's. If it should be exported, add it to
 `SettingsBackup`: the boolean list, or the list map with the array resource
 of its allowed values and the map with its labels; its title; and its place
 in `ORDER`, the order of the settings screen, in which an import lists what
 it changed. Settings that only make sense on one device, like fingerprint
 unlock, are not exported.
+
+A setting of one vault, like the screen after login, is not persisted in
+the preferences but stored in the vault's `system` table instead (see
+[Vaults](#vaults)), and goes into `Vaults.getSettings()` and
+`validSettings()` to be exported in `<vault-settings>` and imported again.
+Neither kind needs a new format version, see
+[Changing a file format](#changing-a-file-format).
 
 ### Adding a string
 
@@ -2608,7 +2872,9 @@ of a paragraph's line for an empty line before it, as in `about_text`.
 
 ### Changing a file format
 
-Keep reading every older format; exports are the users' backups. Write a new
+Keep reading every older format; exports are the users' backups. A new
+setting isn't a format change: earlier versions skip what they don't know
+of the settings, see [Adding a setting](#adding-a-setting). Write a new
 format only with a new signature or a higher `FileExporter.FORMAT_VERSION`,
 add it to the table in `FileImporter.getFormatVersion()`, and add a round
 trip test plus a test that reads a file in the old format. If entries are
@@ -2746,8 +3012,9 @@ Use the debug app for test vaults only.
   import, since XML normalizes line ends. Fixing it needs an escape in the
   export format.
 - Import replaces all entries; there is no merge.
-- The settings are the app's, the same for every vault: importing a
-  vault's export applies the file's settings to every vault.
+- The settings are the app's, the same for every vault, except the screen
+  after login: applying the app's settings of a vault's export, which an
+  import offers, applies them to every vault.
 - Only one vault is open at a time; there is no search across vaults.
 - Autofill has no compatibility mode, so browsers without native autofill
   support, and Chrome without "Autofill using another service", get no

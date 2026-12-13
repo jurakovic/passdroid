@@ -50,6 +50,9 @@ so they cannot be read without it.
 <!-- %1$s is the name of the new vault -->
 <string name="vault_added">Vault \"%1$s\" added</string>
 <string name="vault_rename_failed">The vault could not be renamed.</string>
+<!-- Whether the vault opens with its entries or its 2FA codes after a login -->
+<string name="start_view_setting">Screen after login</string>
+<string name="start_view_failed">The setting could not be saved.</string>
 <string name="vault_delete_setting">Delete this vault</string>
 <string name="vault_delete_summary">Asks for its master password, and suggests an export first</string>
 <string name="vault_delete_question">Delete the vault \"%1$s\" and all its entries? This can\'t be undone. Export the entries first if you may need them.</string>
@@ -150,8 +153,14 @@ longer password made of a few random words is easy to remember and hard to guess
 <string name="empty_list_help">Press the menu button and choose <b>Add Password</b> to create new password entries.</string>
 
 <string name="settings_title">Settings</string>
+<!-- The groups of the settings screen. %1$s is the name of the vault the user is logged into. -->
+<string name="settings_vault_group">Vault \"%1$s\"</string>
+<string name="settings_app_group">App</string>
+<string name="settings_logout_group">Logout and clipboard</string>
+<string name="settings_appearance_group">Appearance</string>
 
 <string name="import_export_title">Import / Export</string>
+<string name="import_export_summary">Exports this vault to a file, or imports a file into it</string>
 <string name="file_export_title">Export to file</string>
 <string name="file_import_title">Import from file</string>
 <string name="encrypt_export">Encrypt the exported file</string>
@@ -189,13 +198,25 @@ If you export the file unencrypted make sure it is
 removed from the phone as quickly as possible since other applications will
 be able to read it.</string>
 
-<string name="import_description">This will import a database of passwords that has been exported from Passdroid++ or Passdroid.
-The import will remove any existing passwords on this device.
-Settings in the file replace the current settings.</string>
+<string name="import_description">This imports a file exported from Passdroid++ or Passdroid into this vault.
+Its entries replace all entries of this vault, and its vault settings, such as the screen after login, replace this vault\'s.
+The app\'s settings in it, the same in every vault, are applied only if you choose to.</string>
 
-<string name="import_description_file_present" formatted="false">%f contains %n entries.</string>
-
-<string name="import_description_encrypted_file_present" formatted="false">The file %s is encrypted.</string>
+<!-- The import screen's button, which imports the file it shows -->
+<string name="import_button">Import</string>
+<!-- The import screen's button for a file encrypted with another master password -->
+<string name="import_enter_password">Enter password</string>
+<!-- %1$s is the name of the file -->
+<string name="import_other_password">%1$s is encrypted with another master password.</string>
+<!-- %1$s is the name of the file, %2$d the number of its entries -->
+<plurals name="import_contents">
+    <item quantity="one">%1$s contains %2$d entry.</item>
+    <item quantity="other">%1$s contains %2$d entries.</item>
+</plurals>
+<!-- %1$s is the name of the file -->
+<string name="import_no_entries">%1$s contains no entries. It can\'t be imported, since it would leave this vault empty.</string>
+<!-- The check box of the import screen, followed by the settings that would change -->
+<string name="import_apply_app_settings">Also apply the app\'s settings in the file, the same in every vault. These would change:</string>
 
 <string name="import_description_failure" formatted="false">Failed to read %f: %e.</string>
 
@@ -216,6 +237,10 @@ Settings in the file replace the current settings.</string>
 <string name="import_password_title">Import password</string>
 <string name="import_password_desc">The file could not be decrypted using the current master password. Please enter the master password that was in use when you exported the password database.</string>
 <string name="import_failed">Import failed.</string>
+<plurals name="import_done">
+    <item quantity="one">%d entry imported.</item>
+    <item quantity="other">%d entries imported.</item>
+</plurals>
 <string name="import_settings_changed">Changed settings:</string>
 
 <!-- Generics -->
@@ -302,6 +327,11 @@ would like to transfer this entry to</string>
 <string name="restore_password_title">Backup password</string>
 <string name="restore_password_message">Enter the master password the backup was exported with.</string>
 <string name="restore_password_wrong">The password was wrong. Enter the master password the backup was exported with.</string>
+<!-- Asked when the backup's app settings would change the current ones, followed by those changes -->
+<string name="restore_settings_title">App settings</string>
+<string name="restore_settings_question">The backup also holds the app\'s settings, the same in every vault. Apply them? These would change:</string>
+<string name="restore_settings_apply">Apply</string>
+<string name="restore_settings_keep">Keep current</string>
 <string name="restore_keep_title">Master password</string>
 <string name="restore_keep_message">Use the backup\'s password as your master password?</string>
 <string name="restore_keep_message_short">Use the backup\'s password as your master password? It has fewer than %d characters, so choosing a new one is recommended.</string>
@@ -328,8 +358,10 @@ would like to transfer this entry to</string>
 <string name="draft_lost">An unsaved entry could not be restored.</string>
 <string name="error_entry_not_found">the entry no longer exists</string>
 
-<!-- 2FA codes screen -->
+<!-- The 2FA codes view of the list -->
 <string name="totp_list_title">2FA codes</string>
+<!-- The title of the button that returns from the 2FA codes to the entries -->
+<string name="view_entries">Entries</string>
 <string name="totp_list_empty">No entries have a 2FA secret yet. Add the 2FA secret of an entry when you edit it, and its code is shown here.</string>
 
 <!-- Statistics screen, see StatisticsActivity -->

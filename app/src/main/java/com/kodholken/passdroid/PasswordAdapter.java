@@ -20,7 +20,6 @@
 package com.kodholken.passdroid;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 import android.content.Context;
 import android.graphics.Typeface;
@@ -37,7 +36,6 @@ public class PasswordAdapter extends BaseAdapter {
     private PasswordEntry [] hits;
     private PasswordEntry [] entries;
     private boolean showUsername;
-    private String filter = null;
 
     public PasswordAdapter(Context context, PasswordEntry [] entries, boolean showUsername) {
         this.entries = entries;
@@ -65,37 +63,25 @@ public class PasswordAdapter extends BaseAdapter {
         return position;
     }
     
+    /**
+     * Show only the entries a search finds, see PasswordEntry.matchesSearch().
+     *
+     * @param s the search, null to show every entry.
+     */
     public void setFilterString(String s) {
-        ArrayList<PasswordEntry> hitList = new ArrayList<PasswordEntry>();
-        
         if (s == null) {
-            filter = null;
             hits = entries;
             return;
         }
-        
-        // Without the default locale, in which e.g. a Turkish "I" doesn't
-        // lower-case to "i"
-        filter = s.toLowerCase(Locale.ROOT);
-        
+
+        ArrayList<PasswordEntry> hitList = new ArrayList<PasswordEntry>();
         for (PasswordEntry entry : entries) {
-            if (filter == null || filter.equals("") ||
-                contains(entry.getDecSystem(), filter) ||
-                contains(entry.getDecUsername(), filter) ||
-                contains(entry.getDecEmail(), filter)) {
+            if (entry.matchesSearch(s)) {
                 hitList.add(entry);
             }
         }
-        
-        hits = new PasswordEntry[hitList.size()];
-        int i = 0;
-        for (PasswordEntry entry : hitList) {
-            hits[i++] = entry;
-        }
-    }
 
-    private static boolean contains(String value, String filter) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(filter);
+        hits = hitList.toArray(new PasswordEntry[hitList.size()]);
     }
 
     /**

@@ -1,127 +1,164 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Grouped by what a setting belongs to: the first group holds what is
+     stored in the vault the user is logged into or acts on it, the others
+     the app's settings, the same in every vault. SettingsBackup.ORDER
+     follows the order of this screen. -->
 <PreferenceScreen
   xmlns:android="http://schemas.android.com/apk/res/android">
 
-<!-- Not persisted: the name of the vault the user is logged into, stored
-     in the vault, see Vaults. SettingsActivity sets the summary. -->
-<Preference
-  android:key="vault_name"
-  android:persistent="false"
-  android:title="@string/vault_name_setting"/>
+<!-- Titled with the vault's name by SettingsActivity -->
+<PreferenceCategory
+  android:key="vault_group">
 
-<!-- Not persisted: adds a vault, and the user stays logged into this one,
-     see InitializeActivity. Its intent is set in SettingsActivity, as those
-     of change_password and import_export. -->
-<Preference
-  android:key="add_vault"
-  android:persistent="false"
-  android:title="@string/vault_add_setting"
-  android:summary="@string/vault_add_summary"/>
+  <!-- Not persisted: the name of the vault the user is logged into, stored
+       in the vault, see Vaults. SettingsActivity sets the summary. -->
+  <Preference
+    android:key="vault_name"
+    android:persistent="false"
+    android:title="@string/vault_name_setting"/>
 
-<!-- The intents of change_password and import_export are set in
-     SettingsActivity, since an <intent> here would have to hardcode the
-     application id. -->
-<Preference
-  android:key="change_password"
-  android:title="Change master password"/>
+  <!-- Not persisted: stored in the vault, see Vaults. SettingsActivity sets
+       the value. -->
+  <ListPreference
+    android:key="start_view"
+    android:persistent="false"
+    android:title="@string/start_view_setting"
+    android:summary="%s"
+    android:entries="@array/start_view_entries"
+    android:entryValues="@array/start_view_values"/>
 
-<!-- Not persisted: the state is whether an encrypted key is stored, see
-     BiometricUnlock and SettingsActivity. -->
-<CheckBoxPreference
-  android:key="biometric_unlock"
-  android:persistent="false"
-  android:title="@string/biometric_setting_title"
-  android:summary="@string/biometric_setting_summary"/>
+  <!-- The intents of change_password, import_export and add_vault are set
+       in SettingsActivity, since an <intent> here would have to hardcode
+       the application id. -->
+  <Preference
+    android:key="change_password"
+    android:title="Change master password"/>
 
-<!-- Not persisted: the state is whether Passdroid++ is Android's autofill
-     service. SettingsActivity sets the summary, and removes it before
-     Android 8.0. -->
-<Preference
-  android:key="autofill_service"
-  android:persistent="false"
-  android:title="@string/autofill_setting_title"/>
+  <!-- Not persisted: the state is whether an encrypted key is stored, see
+       BiometricUnlock and SettingsActivity. -->
+  <CheckBoxPreference
+    android:key="biometric_unlock"
+    android:persistent="false"
+    android:title="@string/biometric_setting_title"
+    android:summary="@string/biometric_setting_summary"/>
 
-<Preference
-  android:key="import_export"
-  android:title="Import / Export"
-  android:summary="Allows you to import and export the password database"/>
+  <Preference
+    android:key="import_export"
+    android:title="@string/import_export_title"
+    android:summary="@string/import_export_summary"/>
 
-<!-- Deletes the vault the user is logged into, see SettingsActivity -->
-<Preference
-  android:key="delete_vault"
-  android:persistent="false"
-  android:title="@string/vault_delete_setting"
-  android:summary="@string/vault_delete_summary"/>
+  <!-- Deletes the vault the user is logged into, see SettingsActivity -->
+  <Preference
+    android:key="delete_vault"
+    android:persistent="false"
+    android:title="@string/vault_delete_setting"
+    android:summary="@string/vault_delete_summary"/>
 
-<CheckBoxPreference
-  android:key="close_logout"
-  android:title="@string/close_logout_title"
-  android:defaultValue="true"
-  android:summary="Automatic logout when the application has been in the background for longer than the logout delay." />
+</PreferenceCategory>
 
-<ListPreference
-  android:key="logout_delay"
-  android:dependency="close_logout"
-  android:title="@string/logout_delay_title"
-  android:summary="@string/logout_delay_summary"
-  android:entries="@array/logout_delay_entries"
-  android:entryValues="@array/logout_delay_values"
-  android:defaultValue="5"/>
+<PreferenceCategory
+  android:key="app_group"
+  android:title="@string/settings_app_group">
 
-<CheckBoxPreference
-  android:key="screen_off_logout"
-  android:title="@string/screen_off_logout_title"
-  android:defaultValue="true"
-  android:summary="@string/screen_off_logout_summary"/>
+  <!-- Not persisted: adds a vault, and the user stays logged into this one,
+       see InitializeActivity. Its intent is set in SettingsActivity. -->
+  <Preference
+    android:key="add_vault"
+    android:persistent="false"
+    android:title="@string/vault_add_setting"
+    android:summary="@string/vault_add_summary"/>
 
-<CheckBoxPreference
-  android:key="display_username"
-  android:title="@string/display_username_title"
-  android:defaultValue="true"
-  android:summary="Show the username in addition to the system in the list of passwords and of 2FA codes."/>
+  <!-- Not persisted: the state is whether Passdroid++ is Android's autofill
+       service. SettingsActivity sets the summary, and removes it before
+       Android 8.0. -->
+  <Preference
+    android:key="autofill_service"
+    android:persistent="false"
+    android:title="@string/autofill_setting_title"/>
 
-<CheckBoxPreference
-  android:key="tap_to_copy"
-  android:title="@string/tap_to_copy_title"
-  android:defaultValue="true"
-  android:summary="@string/tap_to_copy_summary"/>
-  
-<CheckBoxPreference
-  android:key="clear_clipboard"
-  android:title="@string/clear_clipboard_title"
-  android:defaultValue="true"
-  android:summary="Remove a copied password or 2FA code from the clipboard within a minute, and when the screen is turned off."/>
-  
-<ListPreference
-  android:key="theme"
-  android:title="@string/theme_title"
-  android:summary="%s"
-  android:entries="@array/theme_entries"
-  android:entryValues="@array/theme_values"
-  android:defaultValue="system"/>
+</PreferenceCategory>
 
-<ListPreference
-  android:key="font"
-  android:title="@string/font_title"
-  android:summary="%s"
-  android:entries="@array/font_entries"
-  android:entryValues="@array/font_values"
-  android:defaultValue="default"/>
+<PreferenceCategory
+  android:key="logout_group"
+  android:title="@string/settings_logout_group">
 
-<ListPreference
-  android:key="font_size"
-  android:title="@string/font_size_title"
-  android:summary="%s"
-  android:entries="@array/font_size_entries"
-  android:entryValues="@array/font_size_values"
-  android:defaultValue="normal"/>
+  <CheckBoxPreference
+    android:key="close_logout"
+    android:title="@string/close_logout_title"
+    android:defaultValue="true"
+    android:summary="Automatic logout when the application has been in the background for longer than the logout delay." />
 
-<ListPreference
-  android:key="date_format"
-  android:title="@string/date_format_title"
-  android:summary="%s"
-  android:entries="@array/date_format_entries"
-  android:entryValues="@array/date_format_values"
-  android:defaultValue="device"/>
+  <ListPreference
+    android:key="logout_delay"
+    android:dependency="close_logout"
+    android:title="@string/logout_delay_title"
+    android:summary="@string/logout_delay_summary"
+    android:entries="@array/logout_delay_entries"
+    android:entryValues="@array/logout_delay_values"
+    android:defaultValue="5"/>
+
+  <CheckBoxPreference
+    android:key="screen_off_logout"
+    android:title="@string/screen_off_logout_title"
+    android:defaultValue="true"
+    android:summary="@string/screen_off_logout_summary"/>
+
+  <CheckBoxPreference
+    android:key="tap_to_copy"
+    android:title="@string/tap_to_copy_title"
+    android:defaultValue="true"
+    android:summary="@string/tap_to_copy_summary"/>
+
+  <CheckBoxPreference
+    android:key="clear_clipboard"
+    android:title="@string/clear_clipboard_title"
+    android:defaultValue="true"
+    android:summary="Remove a copied password or 2FA code from the clipboard within a minute, and when the screen is turned off."/>
+
+</PreferenceCategory>
+
+<PreferenceCategory
+  android:key="appearance_group"
+  android:title="@string/settings_appearance_group">
+
+  <CheckBoxPreference
+    android:key="display_username"
+    android:title="@string/display_username_title"
+    android:defaultValue="true"
+    android:summary="Show the username in addition to the system in the list of passwords and of 2FA codes."/>
+
+  <ListPreference
+    android:key="theme"
+    android:title="@string/theme_title"
+    android:summary="%s"
+    android:entries="@array/theme_entries"
+    android:entryValues="@array/theme_values"
+    android:defaultValue="system"/>
+
+  <ListPreference
+    android:key="font"
+    android:title="@string/font_title"
+    android:summary="%s"
+    android:entries="@array/font_entries"
+    android:entryValues="@array/font_values"
+    android:defaultValue="default"/>
+
+  <ListPreference
+    android:key="font_size"
+    android:title="@string/font_size_title"
+    android:summary="%s"
+    android:entries="@array/font_size_entries"
+    android:entryValues="@array/font_size_values"
+    android:defaultValue="normal"/>
+
+  <ListPreference
+    android:key="date_format"
+    android:title="@string/date_format_title"
+    android:summary="%s"
+    android:entries="@array/date_format_entries"
+    android:entryValues="@array/date_format_values"
+    android:defaultValue="device"/>
+
+</PreferenceCategory>
 
 </PreferenceScreen>

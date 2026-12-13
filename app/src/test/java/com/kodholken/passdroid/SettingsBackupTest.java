@@ -51,6 +51,7 @@ public class SettingsBackupTest {
         imported.put("date_format", "iso");
         imported.put("font_size", "large");
         imported.put("theme", "dark");
+        imported.put("display_username", "false");
         imported.put("clear_clipboard", "false");
         imported.put("tap_to_copy", "false");
         imported.put("screen_off_logout", "false");
@@ -58,14 +59,16 @@ public class SettingsBackupTest {
 
         List<SettingsBackup.Change> changes = SettingsBackup.changes(current(), imported);
 
-        assertEquals(7, changes.size());
+        assertEquals(8, changes.size());
         assertEquals("close_logout", changes.get(0).name);
         assertEquals("screen_off_logout", changes.get(1).name);
         assertEquals("tap_to_copy", changes.get(2).name);
         assertEquals("clear_clipboard", changes.get(3).name);
-        assertEquals("theme", changes.get(4).name);
-        assertEquals("font_size", changes.get(5).name);
-        assertEquals("date_format", changes.get(6).name);
+        // The first of the appearance group
+        assertEquals("display_username", changes.get(4).name);
+        assertEquals("theme", changes.get(5).name);
+        assertEquals("font_size", changes.get(6).name);
+        assertEquals("date_format", changes.get(7).name);
     }
 
     @Test
@@ -95,6 +98,18 @@ public class SettingsBackupTest {
 
         Map<String, String> imported = new HashMap<String, String>();
         imported.put(Vaults.PREFERENCE, "0123456789abcdef");
+        assertTrue(SettingsBackup.changes(current(), imported).isEmpty());
+    }
+
+    @Test
+    public void theStartViewIsNotAnAppSetting() {
+        // It is the vault's, exported apart, see Vaults.getSettings()
+        assertFalse(Arrays.asList(SettingsBackup.ORDER).contains(Vaults.START_VIEW_ATTRIBUTE));
+        assertFalse(Arrays.asList(SettingsBackup.BOOLEANS).contains(Vaults.START_VIEW_ATTRIBUTE));
+        assertFalse(SettingsBackup.getLists().containsKey(Vaults.START_VIEW_ATTRIBUTE));
+
+        Map<String, String> imported = new HashMap<String, String>();
+        imported.put(Vaults.START_VIEW_ATTRIBUTE, Vaults.START_VIEW_CODES);
         assertTrue(SettingsBackup.changes(current(), imported).isEmpty());
     }
 

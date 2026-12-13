@@ -9,8 +9,10 @@ import static org.junit.Assert.assertTrue;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.Test;
@@ -19,7 +21,7 @@ import com.kodholken.passdroid.Constants;
 
 /**
  * Tests for the vaults: their files, their Keystore keys, their ids and
- * names, and the vault after and before another.
+ * names, the vault after and before another, and their settings.
  */
 public class VaultsTest {
     private static final String ID = "0123456789abcdef";
@@ -145,5 +147,56 @@ public class VaultsTest {
         assertFalse(Vaults.isId("Default"));
         assertFalse(Vaults.isId("0123456789ABCDEF"));
         assertFalse(Vaults.isId("../password"));
+    }
+
+    @Test
+    public void theStartViewIsTheCodesOnlyForTheirValue() {
+        assertEquals(Vaults.START_VIEW_CODES, Vaults.startView("codes"));
+
+        // No value, and values changed by hand
+        String [] others = { "entries", null, "", "Codes", " codes", "list" };
+        for (String other : others) {
+            assertEquals(String.valueOf(other), Vaults.START_VIEW_ENTRIES,
+                         Vaults.startView(other));
+        }
+    }
+
+    @Test
+    public void anImportTakesOnlyKnownVaultSettingsWithAllowedValues() {
+        assertEquals(Collections.singletonMap(Vaults.START_VIEW_ATTRIBUTE, "codes"),
+                     Vaults.validSettings(settings(Vaults.START_VIEW_ATTRIBUTE, "codes")));
+        assertEquals(Collections.singletonMap(Vaults.START_VIEW_ATTRIBUTE, "entries"),
+                     Vaults.validSettings(settings(Vaults.START_VIEW_ATTRIBUTE, "entries")));
+
+        String [] invalid = { "Codes", "list", "", null };
+        for (String value : invalid) {
+            assertTrue(String.valueOf(value),
+                       Vaults.validSettings(settings(Vaults.START_VIEW_ATTRIBUTE, value)).isEmpty());
+        }
+
+        // The other attributes of a vault's system table, whatever their
+        // value, so that a file never writes over them
+        String [] attributes = {
+            "key", "biometric_key", "data_version", Vaults.NAME_ATTRIBUTE,
+            "entry_draft", "short_password_reminder"
+        };
+        for (String name : attributes) {
+            assertTrue(name, Vaults.validSettings(settings(name, "codes")).isEmpty());
+            assertTrue(name, Vaults.validSettings(settings(name, "x")).isEmpty());
+
+            Map<String, String> mixed = settings(name, "x");
+            mixed.put(Vaults.START_VIEW_ATTRIBUTE, "codes");
+            assertEquals(name, Collections.singletonMap(Vaults.START_VIEW_ATTRIBUTE, "codes"),
+                         Vaults.validSettings(mixed));
+        }
+
+        assertTrue(Vaults.validSettings(null).isEmpty());
+        assertTrue(Vaults.validSettings(new HashMap<String, String>()).isEmpty());
+    }
+
+    private static Map<String, String> settings(String name, String value) {
+        Map<String, String> settings = new HashMap<String, String>();
+        settings.put(name, value);
+        return settings;
     }
 }
