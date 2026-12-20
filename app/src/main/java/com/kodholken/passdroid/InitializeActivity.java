@@ -41,6 +41,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.WindowManager.LayoutParams;
@@ -664,8 +665,9 @@ public class InitializeActivity extends Activity {
         };
         settingsDialog = new AlertDialog.Builder(this)
             .setTitle(R.string.restore_settings_title)
-            .setMessage(getString(R.string.restore_settings_question) + "\n\n" +
-                        SettingsBackup.describe(this, changes))
+            // TextUtils.concat() keeps the styles of the changes
+            .setMessage(TextUtils.concat(getString(R.string.restore_settings_question), "\n\n",
+                                         SettingsBackup.describe(this, changes)))
             .setPositiveButton(R.string.restore_settings_apply, answer)
             .setNegativeButton(R.string.restore_settings_keep, answer)
             .setCancelable(false)
@@ -758,8 +760,11 @@ public class InitializeActivity extends Activity {
         if (restore.settings != null) {
             List<SettingsBackup.Change> changes = SettingsBackup.apply(this, restore.settings);
             if (!changes.isEmpty()) {
+                // In the colors of the list's theme, which the backup's
+                // settings may have changed
                 intent.putExtra(PasswordListActivity.EXTRA_RESTORED_SETTINGS,
-                                SettingsBackup.describe(this, changes));
+                                SettingsBackup.describe(ThemeSetting.forNextActivity(this),
+                                                        changes));
             }
         }
         if (restore.cleartext) {

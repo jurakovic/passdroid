@@ -19,7 +19,6 @@
 
 package com.kodholken.passdroid;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -34,6 +33,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.widget.Button;
@@ -45,16 +46,20 @@ import android.widget.TextView;
  * Imports a file into the vault the user is logged into. The screen reads
  * the picked file first, decrypting an encrypted one with the session key or
  * with the password the user enters, and shows what it holds: the number of
- * entries and, in a check box, the app's settings in it that would change.
- * Import stores its entries and the vault's settings in it, and applies the
- * app's settings only if the user ticks them. A file without entries can't
- * be imported, so an import never empties a vault.
+ * entries; the vault's settings in it that would change, which Import always
+ * stores with the entries; and, in a check box, the app's settings in it
+ * that would change. Import stores its entries and the vault's settings in
+ * it, and applies the app's settings only if the user ticks them. A file
+ * without entries can't be imported, so an import never empties a vault.
  */
 public class FileImportActivity extends SherlockTimeoutActivity {
 	private LinearLayout importLayout;
     private Button cancelButton;
     private Button importButton;
     private TextView importDesc2;
+    // Lists the vault's settings in the file that would change. Shown only
+    // when some would.
+    private TextView vaultSettingsText;
     // Lists the app's settings in the file that would change, and whether
     // to apply them. Shown only when some would.
     private CheckBox appSettingsBox;
@@ -99,6 +104,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
         importButton = (Button) this.findViewById(R.id.import_button);
         importDesc2 = (TextView) this.findViewById(R.id.import_desc_2);
+        vaultSettingsText = (TextView) this.findViewById(R.id.import_vault_settings);
         appSettingsBox = (CheckBox) this.findViewById(R.id.import_app_settings);
 
         // The file read before a rotation, see onRetainNonConfigurationInstance()
@@ -270,7 +276,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
         boolean applyAppSettings = appSettingsBox.getVisibility() == View.VISIBLE &&
                                    appSettingsBox.isChecked();
-        String settings = storeImport(applyAppSettings);
+        CharSequence settings = storeImport(applyAppSettings);
         if (settings == null) {
             showDialog(getString(R.string.failure), getString(R.string.import_failed));
             return;
@@ -281,15 +287,20 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         // and leaves the screen open.
         int count = fileImporter.getPasswordEntries().length;
         fileImporter = null;
+        vaultSettingsText.setVisibility(View.GONE);
         appSettingsBox.setVisibility(View.GONE);
         importButton.setEnabled(false);
 
-        String message = getResources().getQuantityString(R.plurals.import_done, count, count) +
-                         settings;
+        // Joined with TextUtils.concat(), which keeps the styles of the
+        // settings, unlike joining strings
+        CharSequence message = TextUtils.concat(
+                getResources().getQuantityString(R.plurals.import_done, count, count),
+                settings);
         if (cleartext) {
             deleteFileDialog(getString(R.string.success),
-                             message + (settings.isEmpty() ? " " : "\n\n") +
-                             "Do you want to delete the imported file from the device?");
+                             TextUtils.concat(message, settings.length() == 0 ? " " : "\n\n",
+                                              "Do you want to delete the imported file " +
+                                              "from the device?"));
         } else {
             showDialog(getString(R.string.success), message);
         }
@@ -306,26 +317,18 @@ public class FileImportActivity extends SherlockTimeoutActivity {
      *
      * @param applyAppSettings whether to apply the app's settings in the
      *                         file; otherwise the current ones stay.
-     * @return null if nothing was stored. Otherwise text for the message
-     *         about the import: the settings that changed, the vault's
-     *         first, after an empty line, or nothing if none did.
+     * @return null if nothing was stored. Otherwise styled text for the
+     *         message about the import: the settings that changed, the
+     *         vault's first, after an empty line, or nothing if none did.
      */
-    private String storeImport(boolean applyAppSettings) {
-        String vault = Vaults.getCurrentId(this);
-        String oldStartView = Vaults.getStartView(this, vault);
+    private CharSequence storeImport(boolean applyAppSettings) {
+        // Described before the file's settings replace the vault's
+        SpannableStringBuilder changes = new SpannableStringBuilder(
+                Vaults.describeChanges(this, Vaults.getSettings(this, Vaults.getCurrentId(this)),
+                                       fileImporter.getVaultSettings()));
         if (!PasswordModel.getInstance(this).setPasswords(fileImporter.getPasswordEntries(),
                                                           fileImporter.getVaultSettings())) {
             return null;
-        }
-        String newStartView = Vaults.getStartView(this, vault);
-
-        StringBuilder changes = new StringBuilder();
-        // The first setting on the screen after the vault's name
-        if (!newStartView.equals(oldStartView)) {
-            changes.append(getString(R.string.setting_change,
-                                     getString(R.string.start_view_setting),
-                                     startViewLabel(newStartView),
-                                     startViewLabel(oldStartView)));
         }
 
         Map<String, String> settings = fileImporter.getSettings();
@@ -342,15 +345,8 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         if (changes.length() == 0) {
             return "";
         }
-        return "\n\n" + getString(R.string.import_settings_changed) + "\n" + changes;
-    }
-
-    /** @return how the settings screen shows a start view, see Vaults. */
-    private String startViewLabel(String view) {
-        List<String> values = Arrays.asList(getResources().getStringArray(R.array.start_view_values));
-        String [] labels = getResources().getStringArray(R.array.start_view_entries);
-        int i = values.indexOf(view);
-        return i >= 0 && i < labels.length ? labels[i] : view;
+        return TextUtils.concat("\n\n", getString(R.string.import_settings_changed), "\n",
+                                changes);
     }
 
     /**
@@ -363,7 +359,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
                                  String.valueOf(ex.getMessage())));
     }
 
-    private void showDialog(String title, String message) {
+    private void showDialog(String title, CharSequence message) {
         AlertDialog alertDialog;
 
         alertDialog = new AlertDialog.Builder(this).create();
@@ -377,7 +373,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         alertDialog.show();
     }
 
-    private void deleteFileDialog(String title, String message) {
+    private void deleteFileDialog(String title, CharSequence message) {
         AlertDialog alertDialog;
 
         alertDialog = new AlertDialog.Builder(this).create();
@@ -458,6 +454,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
             importDesc2.setText(formatFailure(filename, String.valueOf(ex.getMessage())));
             importDesc2.setTextColor(COLOR_ERROR);
+            vaultSettingsText.setVisibility(View.GONE);
             appSettingsBox.setVisibility(View.GONE);
             importButton.setEnabled(false);
         }
@@ -470,6 +467,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     private void showPasswordNeeded(String filename) {
         importDesc2.setText(getString(R.string.import_other_password, filename));
         importDesc2.setTextColor(COLOR_OK);
+        vaultSettingsText.setVisibility(View.GONE);
         appSettingsBox.setVisibility(View.GONE);
         importButton.setText(R.string.import_enter_password);
         importButton.setEnabled(true);
@@ -484,16 +482,20 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
     /**
      * Show what the parsed or decrypted file holds: the number of its
-     * entries and, when its app settings would change any of the current
-     * ones, a check box that lists those changes, ticked unless the user
-     * unticked it before a rotation. A file without entries can't be
-     * imported, since it would leave the vault empty.
+     * entries; the vault's settings in it that would change, which Import
+     * always stores with the entries; and, when its app settings would
+     * change any of the current ones, a check box that lists those changes,
+     * ticked unless the user unticked it before a rotation. The changes are
+     * read again on every call, so a rotation shows them without saved
+     * state. A file without entries can't be imported, since it would leave
+     * the vault empty.
      */
     private void showContent(String filename) {
         int count = fileImporter.getPasswordEntries().length;
         if (count == 0) {
             importDesc2.setText(getString(R.string.import_no_entries, filename));
             importDesc2.setTextColor(COLOR_ERROR);
+            vaultSettingsText.setVisibility(View.GONE);
             appSettingsBox.setVisibility(View.GONE);
             appSettingsBox.setChecked(false);
             importButton.setText(R.string.import_button);
@@ -505,14 +507,27 @@ public class FileImportActivity extends SherlockTimeoutActivity {
                                                              count, filename, count));
         importDesc2.setTextColor(COLOR_OK);
 
+        // The heading and the styled changes are joined with
+        // TextUtils.concat(), which keeps the styles, unlike joining strings
+        CharSequence vaultChanges =
+                Vaults.describeChanges(this, Vaults.getSettings(this, Vaults.getCurrentId(this)),
+                                       fileImporter.getVaultSettings());
+        if (vaultChanges.length() == 0) {
+            vaultSettingsText.setVisibility(View.GONE);
+        } else {
+            vaultSettingsText.setText(TextUtils.concat(getString(R.string.import_vault_settings),
+                                                       "\n", vaultChanges));
+            vaultSettingsText.setVisibility(View.VISIBLE);
+        }
+
         List<SettingsBackup.Change> changes =
                 SettingsBackup.findChanges(this, fileImporter.getSettings());
         if (changes.isEmpty()) {
             appSettingsBox.setVisibility(View.GONE);
             appSettingsBox.setChecked(false);
         } else {
-            appSettingsBox.setText(getString(R.string.import_apply_app_settings) + "\n" +
-                                   SettingsBackup.describe(this, changes));
+            appSettingsBox.setText(TextUtils.concat(getString(R.string.import_apply_app_settings),
+                                                    "\n", SettingsBackup.describe(this, changes)));
             appSettingsBox.setChecked(savedApplyAppSettings == null || savedApplyAppSettings);
             appSettingsBox.setVisibility(View.VISIBLE);
         }

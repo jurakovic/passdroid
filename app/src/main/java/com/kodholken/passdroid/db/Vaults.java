@@ -2,6 +2,7 @@ package com.kodholken.passdroid.db;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -14,6 +15,7 @@ import com.kodholken.passdroid.BiometricUnlock;
 import com.kodholken.passdroid.Constants;
 import com.kodholken.passdroid.PasswordEntry;
 import com.kodholken.passdroid.R;
+import com.kodholken.passdroid.SettingsBackup;
 import com.kodholken.passdroid.Utils;
 
 import android.content.ContentValues;
@@ -23,6 +25,7 @@ import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 import android.preference.PreferenceManager;
+import android.text.SpannableStringBuilder;
 
 /**
  * The vaults. Each is a database of its own, with its own master key record,
@@ -396,7 +399,8 @@ public class Vaults {
      * @return the settings of a vault that an export of it carries, by name,
      *         every one of them, see FileExporter.setVaultSettings(). For now
      *         only the start view. A setting added here goes into
-     *         validSettings() too, so that an import stores it.
+     *         validSettings() too, and into describeChanges() with its title
+     *         and labels, so that an import stores it and shows it.
      */
     public static Map<String, String> getSettings(Context context, String id) {
         Map<String, String> settings = new TreeMap<String, String>();
@@ -423,6 +427,64 @@ public class Vaults {
             valid.put(START_VIEW_ATTRIBUTE, startView);
         }
         return valid;
+    }
+
+    /**
+     * @param current  a vault's settings, see getSettings().
+     * @param imported the settings of an imported file, null if it has
+     *                 none.
+     * @return the settings an import would store, see validSettings(), whose
+     *         value differs from the current one, by name with the new value.
+     *         So nothing is shown as a change that the import wouldn't make.
+     */
+    static Map<String, String> changes(Map<String, String> current,
+                                       Map<String, String> imported) {
+        Map<String, String> changes = new TreeMap<String, String>();
+        for (Map.Entry<String, String> setting : validSettings(imported).entrySet()) {
+            if (!setting.getValue().equals(current.get(setting.getKey()))) {
+                changes.put(setting.getKey(), setting.getValue());
+            }
+        }
+        return changes;
+    }
+
+    /**
+     * Describe the changes an import's settings would make to a vault's, the
+     * way SettingsBackup.describe() describes the app's, see
+     * SettingsBackup.appendChange(). It writes nothing: the import screen
+     * shows it before the import, and the message after the import lists
+     * it first, from the settings read before the file's were stored.
+     *
+     * @param current  the vault's settings, see getSettings().
+     * @param imported the settings of the imported file, null if it has
+     *                 none.
+     * @return styled text with the colors of the context's theme, empty if
+     *         nothing would change.
+     */
+    public static CharSequence describeChanges(Context context, Map<String, String> current,
+                                               Map<String, String> imported) {
+        SpannableStringBuilder text = new SpannableStringBuilder();
+        // For now the start view is the only one
+        String startView = changes(current, imported).get(START_VIEW_ATTRIBUTE);
+        if (startView != null) {
+            SettingsBackup.appendChange(context, text,
+                                        context.getString(R.string.start_view_setting),
+                                        startViewLabel(context, startView),
+                                        startViewLabel(context,
+                                                       current.get(START_VIEW_ATTRIBUTE)));
+        }
+        return text;
+    }
+
+    /**
+     * @return how the settings screen shows a start view, or null for none.
+     */
+    private static String startViewLabel(Context context, String view) {
+        List<String> values = Arrays.asList(context.getResources()
+                                            .getStringArray(R.array.start_view_values));
+        String [] labels = context.getResources().getStringArray(R.array.start_view_entries);
+        int i = values.indexOf(view);
+        return i >= 0 && i < labels.length ? labels[i] : view;
     }
 
     /**

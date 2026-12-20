@@ -38,6 +38,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -62,7 +63,8 @@ implements PasswordModelListener {
     public static final String EXTRA_SHORT_PASSWORD = "short_password";
     // After a backup was restored on the welcome screen: the number of
     // entries, the app's settings it changed as SettingsBackup.describe()
-    // lists them (if any), and the file if it isn't encrypted
+    // lists them (if any; styled text, a CharSequence, whose styles the
+    // intent keeps), and the file if it isn't encrypted
     public static final String EXTRA_RESTORED = "restored";
     public static final String EXTRA_RESTORED_SETTINGS = "restored_settings";
     public static final String EXTRA_RESTORED_FILE = "restored_file";
@@ -660,12 +662,15 @@ implements PasswordModelListener {
         };
 
         int count = getIntent().getIntExtra(EXTRA_RESTORED, 0);
-        String message = getResources().getQuantityString(R.plurals.restore_done,
-                                                          count, count);
-        String settings = getIntent().getStringExtra(EXTRA_RESTORED_SETTINGS);
+        CharSequence message = getResources().getQuantityString(R.plurals.restore_done,
+                                                                count, count);
+        // Joined with TextUtils.concat(), which keeps the styles of the
+        // settings, unlike joining strings
+        CharSequence settings = getIntent().getCharSequenceExtra(EXTRA_RESTORED_SETTINGS);
         if (settings != null) {
-            message += "\n\n" + getString(R.string.import_settings_changed) +
-                       "\n" + settings;
+            message = TextUtils.concat(message, "\n\n",
+                                       getString(R.string.import_settings_changed), "\n",
+                                       settings);
         }
 
         final Uri file = getIntent().getParcelableExtra(EXTRA_RESTORED_FILE);
@@ -676,7 +681,8 @@ implements PasswordModelListener {
                    .setPositiveButton(R.string.ok, null)
                    .setOnDismissListener(nextOnDismiss);
         } else {
-            builder.setMessage(message + "\n\n" + getString(R.string.restore_delete_question))
+            builder.setMessage(TextUtils.concat(message, "\n\n",
+                                                getString(R.string.restore_delete_question)))
                    .setCancelable(false)
                    .setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
                        @Override

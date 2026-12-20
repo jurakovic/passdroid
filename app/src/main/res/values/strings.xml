@@ -90,11 +90,11 @@ so they cannot be read without it.
 <string name="tap_to_copy_title">Tap to copy</string>
 <string name="tap_to_copy_summary">Copy a value on the entry screen with a tap. When off, a long press copies it.</string>
 <string name="clear_clipboard_title">Auto clear clipboard</string>
-<!-- The value of a check box setting, e.g. in "Log out on close: off (was on)" -->
+<!-- The value of a check box setting, e.g. "off" and "was on" under "Log out on close" in the settings an import changes -->
 <string name="setting_on">on</string>
 <string name="setting_off">off</string>
-<!-- A setting that an import changed: its title, the new value and the old one -->
-<string name="setting_change">%1$s: %2$s (was %3$s)</string>
+<!-- A setting that an import changes, after its new value; %1$s is its old value -->
+<string name="setting_old_value">was %1$s</string>
 <string name="biometric_unlock_failed">Fingerprint unlock failed. Log in with your master password.</string>
 <string name="biometric_invalidated">Fingerprint unlock was turned off because the fingerprints on this device have changed. Log in with your master password and turn it on again in Settings.</string>
 <string name="biometric_turned_off">Fingerprint unlock has been turned off. You can turn it on again in Settings.</string>
@@ -215,8 +215,10 @@ The app\'s settings in it, the same in every vault, are applied only if you choo
 </plurals>
 <!-- %1$s is the name of the file -->
 <string name="import_no_entries">%1$s contains no entries. It can\'t be imported, since it would leave this vault empty.</string>
+<!-- On the import screen, above its check box, followed by the vault's settings that would change -->
+<string name="import_vault_settings">The file also sets this vault\'s settings:</string>
 <!-- The check box of the import screen, followed by the settings that would change -->
-<string name="import_apply_app_settings">Also apply the app\'s settings in the file, the same in every vault. These would change:</string>
+<string name="import_apply_app_settings">Also apply the app\'s settings in the file, the same in every vault:</string>
 
 <string name="import_description_failure" formatted="false">Failed to read %f: %e.</string>
 
