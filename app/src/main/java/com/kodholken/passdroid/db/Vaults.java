@@ -452,8 +452,9 @@ public class Vaults {
      * Describe the changes an import's settings would make to a vault's, the
      * way SettingsBackup.describe() describes the app's, see
      * SettingsBackup.appendChange(). It writes nothing: the import screen
-     * shows it before the import, and the message after the import lists
-     * it first, from the settings read before the file's were stored.
+     * shows it before the import, and the messages after an import and
+     * after a restore on the welcome screen list it first, from the settings
+     * read before the file's were stored.
      *
      * @param current  the vault's settings, see getSettings().
      * @param imported the settings of the imported file, null if it has

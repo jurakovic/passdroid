@@ -1533,11 +1533,14 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    restored start view, which it reads
    itself. The list reports the restore, so that its timeouts already
    apply while the message is open: `EXTRA_RESTORED` (the number of entries),
-   `EXTRA_RESTORED_SETTINGS` (the app's settings that changed, as
-   `SettingsBackup.describe()` lists them for an import, but in the
-   colors of the list's theme, from `ThemeSetting.forNextActivity()`,
-   since the backup's settings may have changed it; styled text, which the
-   intent keeps as a `CharSequence`; not the start view) and, for a file in
+   `EXTRA_RESTORED_SETTINGS` (the settings that changed, as the import's
+   message lists them: the vault's first, from `Vaults.describeChanges()`
+   with the settings read before the entries were stored, for the new
+   vault a start view other than the entries, then the app's, from
+   `SettingsBackup.describe()`; but in the colors of the list's theme,
+   from `ThemeSetting.forNextActivity()`, since the backup's settings may
+   have changed it; styled text, which the intent keeps as a
+   `CharSequence`) and, for a file in
    the clear, `EXTRA_RESTORED_FILE`, for which it asks whether to delete the
    file (`Utils.deleteDocument()`). The access the file picker grants ends
    with the activity that picked the file, so the welcome screen keeps it
@@ -1739,8 +1742,8 @@ The screens join it with other text with `TextUtils.concat()`, which keeps
 the styles, unlike joining strings.
 The vault's settings are checked the same way, by `Vaults.validSettings()`,
 and `Vaults.describeChanges()` describes those a file would change, in the
-same form. The import screen shows them above the box, and the import's
-message lists them before the app's settings.
+same form. The import screen shows them above the box, and the messages
+after an import and after a restore list them before the app's settings.
 The check boxes and lists of `SettingsActivity` read their values only when
 they are created, and it stays below the import screen. So a setting that
 changes while it isn't in front marks it as stale, and it recreates itself
@@ -2434,8 +2437,8 @@ release:
     password. A wrong password asks again, Cancel returns to the welcome
     screen;
   - the same with "Keep current": the settings keep their defaults, and
-    the list's message names none. Either way the list opens with the
-    backup's screen after login;
+    the list's message names no app setting. Either way the list opens
+    with the backup's screen after login;
   - with the system's light theme, a backup with the dark theme, with
     "Apply": the question lists the settings in the colors of the light
     theme, and the list's message, in the dark theme, in those of the dark
@@ -2459,8 +2462,11 @@ release:
     follows the list's message;
   - an export of a vault set to "Screen after login: 2FA codes", encrypted
     keeping its password and in the clear with a new one: the list opens
-    with the 2FA codes, and Settings shows "2FA codes". A backup of the
-    previous release opens with the entries;
+    with the 2FA codes, its message lists "Screen after login" with "2FA
+    codes" and "was Entries", before the app's settings when "Apply" was
+    chosen, and Settings shows "2FA codes". A backup of the previous
+    release opens with the entries, and its message doesn't name the
+    screen after login;
   - a pending restore survives a rotation; going home and back drops it,
     with the notice, and the button reads "Restore from a backup" again;
   - a file that isn't an export shows the read error, and the screen still

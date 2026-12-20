@@ -62,9 +62,9 @@ implements PasswordModelListener {
     // is required for new ones, see MasterKey.MIN_PASSWORD_LENGTH
     public static final String EXTRA_SHORT_PASSWORD = "short_password";
     // After a backup was restored on the welcome screen: the number of
-    // entries, the app's settings it changed as SettingsBackup.describe()
-    // lists them (if any; styled text, a CharSequence, whose styles the
-    // intent keeps), and the file if it isn't encrypted
+    // entries, the settings it changed, the vault's first, as the import's
+    // message lists them (if any; styled text, a CharSequence, whose styles
+    // the intent keeps), and the file if it isn't encrypted
     public static final String EXTRA_RESTORED = "restored";
     public static final String EXTRA_RESTORED_SETTINGS = "restored_settings";
     public static final String EXTRA_RESTORED_FILE = "restored_file";

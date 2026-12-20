@@ -301,7 +301,9 @@ offered there.
   them; the entries and the screen after login are always restored. Keep
   the backup's password as your master password or choose a new one in the
   welcome screen's fields. A file in the clear always takes a new one. The
-  vault then opens with the backup's screen after login.
+  vault then opens with the backup's screen after login. The message after
+  the restore lists the backup's screen after login, unless it is the
+  entries, before the app's settings that changed.
 
 ### Appearance
 
