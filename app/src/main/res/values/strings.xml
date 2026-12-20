@@ -199,8 +199,8 @@ removed from the phone as quickly as possible since other applications will
 be able to read it.</string>
 
 <string name="import_description">This imports a file exported from Passdroid++ or Passdroid into this vault.
-Its entries replace all entries of this vault, and its vault settings, such as the screen after login, replace this vault\'s.
-The app\'s settings in it, the same in every vault, are applied only if you choose to.</string>
+Its entries replace all entries of this vault.
+Its vault settings, such as the screen after login, and its app settings, the same in every vault, are applied only if you choose to.</string>
 
 <!-- The import screen's button, which imports the file it shows -->
 <string name="import_button">Import</string>
@@ -215,9 +215,9 @@ The app\'s settings in it, the same in every vault, are applied only if you choo
 </plurals>
 <!-- %1$s is the name of the file -->
 <string name="import_no_entries">%1$s contains no entries. It can\'t be imported, since it would leave this vault empty.</string>
-<!-- On the import screen, above its check box, followed by the vault's settings that would change -->
-<string name="import_vault_settings">The file also sets this vault\'s settings:</string>
-<!-- The check box of the import screen, followed by the settings that would change -->
+<!-- The first check box of the import screen, followed by the vault's settings that would change -->
+<string name="import_apply_vault_settings">Also set this vault\'s settings in the file:</string>
+<!-- The second check box of the import screen, followed by the app's settings that would change -->
 <string name="import_apply_app_settings">Also apply the app\'s settings in the file, the same in every vault:</string>
 
 <string name="import_description_failure" formatted="false">Failed to read %f: %e.</string>

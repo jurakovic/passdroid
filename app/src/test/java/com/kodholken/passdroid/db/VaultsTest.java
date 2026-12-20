@@ -190,6 +190,8 @@ public class VaultsTest {
                          Vaults.validSettings(mixed));
         }
 
+        // None, as for an import whose vault settings aren't to be set:
+        // storeSettings() then writes nothing
         assertTrue(Vaults.validSettings(null).isEmpty());
         assertTrue(Vaults.validSettings(new HashMap<String, String>()).isEmpty());
     }
@@ -222,7 +224,8 @@ public class VaultsTest {
             assertEquals(name, codes, Vaults.changes(entries, mixed));
         }
 
-        // A file without the vault's settings
+        // A file without the vault's settings, or an import whose vault
+        // settings the user chose not to set
         assertTrue(Vaults.changes(entries, null).isEmpty());
     }
 

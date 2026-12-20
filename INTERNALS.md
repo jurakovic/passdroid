@@ -789,10 +789,11 @@ the current vault has changed since the last one was made.
   returns fully decrypted copies for an export, which the caller drops
   afterwards.
 - `setPasswords()` replaces **all** rows in one transaction, for an import.
-  In the same transaction it stores the vault's settings of the file, if it
-  has any (`Vaults.storeSettings()`), so an import never stores one without
-  the other. It encrypts the entries with the session key, and fails if the
-  user has been logged out.
+  In the same transaction it stores the vault's settings of the file it is
+  given (`Vaults.storeSettings()`), none for a file without them or when
+  the user chose to keep the vault's, so an import never stores them
+  without the entries. It encrypts the entries with the session key, and
+  fails if the user has been logged out.
 - `clear()` drops everything, the model itself too, since it reads one
   vault's database and the next login may be into another; `Session` calls
   it at every logout.
@@ -1329,9 +1330,10 @@ UTF-8 encoded:
   pinned entry; any other value, or none, imports as not pinned.
 - `<vault-settings>` holds the settings of the vault the export was made
   of (`Vaults.getSettings()`), in the form of `<settings>`, and every
-  export has it. An import or a restore stores its known settings with
-  allowed values together with the entries; a file without it, made before
-  it existed or by the original Passdroid, keeps the vault's. It came
+  export has it. A restore stores its known settings with allowed values
+  together with the entries, and so does an import if the user ticks them
+  (see [Importing](#importing)); a file without it, made before it existed
+  or by the original Passdroid, keeps the vault's. It came
   without a new format version: earlier versions read only `<system>` and
   `<settings>` and skip other elements, so one with format 4 imports such a
   file without it, and the vault opens with its entries there. None of the
@@ -1452,22 +1454,25 @@ message then counts the entries that were exported incomplete.
 4. **cleartext**: parsed directly;
 5. shows what the file holds (`showContent()`): its name and the number
    of its entries. A file without entries can't be imported, so an import
-   never empties a vault. Below, "The file also sets this vault's
-   settings" lists the vault's settings of the file that would change
-   (`Vaults.describeChanges()`). It shows only when some would, and has no
-   box, since step 6 always stores them. When the app's settings of the
-   file would change any of the current ones
-   (`SettingsBackup.findChanges()`), a check box, "Also apply the app's
-   settings", ticked at first, lists those changes. Both list them as the
-   message after the import does, and are worked out again each time the
+   never empties a vault. When the vault's settings of the file would
+   change any of the vault's (`Vaults.describeChanges()`), a check box,
+   "Also set this vault's settings", ticked at first, lists those changes.
+   Below it, when the app's settings of the file would change any of the
+   current ones (`SettingsBackup.findChanges()`), another check box, "Also
+   apply the app's settings", ticked at first, lists those. Each shows
+   only when some of its settings would change, and lists them as the
+   message after the import does. They are worked out again each time the
    screen shows the file, so a rotation shows them without saved state;
 6. Import stores the entries with `PasswordModel.setPasswords()`, which
-   **replaces all entries**, and the vault's settings of the file in one
-   transaction, then applies the app's settings of the file with
-   `SettingsBackup.apply()` only if the box is ticked (`importChosen()`,
-   `storeImport()`). The message lists the settings that changed, or
-   nothing if none did: the vault's first, from `describeChanges()`,
-   called before the entries are stored, then the app's
+   **replaces all entries**, and, only if their box is ticked, the vault's
+   settings of the file in one transaction; unticked, it passes none, so
+   the vault keeps its own. Then it applies the app's settings of the file
+   with `SettingsBackup.apply()` only if their box is ticked
+   (`importChosen()`, `storeImport()`). A hidden box counts as unticked,
+   since none of its settings would change. The message lists the
+   settings that changed, or nothing if none did: the vault's first, from
+   `describeChanges()`, called before the entries are stored with the
+   settings it stores, so none when their box is unticked, then the app's
    (`SettingsBackup.describe()`). Each shows its title in bold and under
    it the new value and, in grey, the old one ("Log out on close", and
    under it "off" and "was on", see
@@ -1481,7 +1486,7 @@ message then counts the entries that were exported incomplete.
 A rotation, and the recreation after a theme change, keep the file read
 until it is imported (`onRetainNonConfigurationInstance()`), so the
 password of a file decrypted with one isn't asked for again, and the saved
-state keeps the tick of the box. Nothing is stored before Import. A
+state keeps the ticks of the boxes. Nothing is stored before Import. A
 rotation after the import reads the file again.
 
 `FileImporter.parse()` decodes the bytes as UTF-8 itself (dropping a byte
@@ -1526,9 +1531,10 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    from the fields as in a setup, with the same checks.
 5. **Finishing**, either way: the `key` record is stored and the user
    logged in as in a setup, then `PasswordModel.setPasswords()` stores the
-   entries with the vault's settings of the file, whatever the answer
-   about the app's settings, and `SettingsBackup.apply()` the app's only if
-   the user chose to apply them, and the list opens, with
+   entries with the vault's settings of the file, without the import's
+   box, since the vault is new, and whatever the answer about the app's
+   settings, and `SettingsBackup.apply()` the app's only if the user
+   chose to apply them, and the list opens, with
    `EXTRA_SHORT_PASSWORD` for a short kept password. It opens with the
    restored start view, which it reads
    itself. The list reports the restore, so that its timeouts already
@@ -1735,19 +1741,19 @@ setting's title in bold, and under it, indented, the new value in bold in
 the theme's accent color (`colorAccent`), then "was" and the old value,
 smaller, in the theme's secondary text color (`textColorSecondary`). So a long
 title or value doesn't break a line in the middle of a change. The views
-that show it have the primary text color, so that the old values stand
-out: a check box and a dialog's message have it by default, and the
-import screen's `TextView`, whose default is the grey of the old values,
-sets it (`file_import.xml`). The colors
-come from the theme of the context it is given, so they suit the light
-and the dark theme; text for another screen takes that screen's theme,
+that show it, check boxes and dialog messages, have the primary text
+color by default, so that the old values stand out; a plain `TextView`
+would need it set, since its default is the grey of the old values. The
+colors come from the theme of the context it is given, so they suit the
+light and the dark theme; text for another screen takes that screen's theme,
 see [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
 The screens join it with other text with `TextUtils.concat()`, which keeps
 the styles, unlike joining strings.
 The vault's settings are checked the same way, by `Vaults.validSettings()`,
 and `Vaults.describeChanges()` describes those a file would change, in the
-same form. The import screen shows them above the box, and the messages
-after an import and after a restore list them before the app's settings.
+same form. The import screen lists them in a check box of their own,
+above the app's, and the messages after an import and after a restore
+list them before the app's settings.
 The check boxes and lists of `SettingsActivity` read their values only when
 they are created, and it stays below the import screen. So a setting that
 changes while it isn't in front marks it as stale, and it recreates itself
@@ -2002,11 +2008,11 @@ passphrase is out of reach.
   settings and their allowed values. An import writes the vault's settings
   only under their own names, with allowed values, never over another
   attribute of the vault, such as its key record. Before it imports
-  anything, an import shows the settings that would change: the vault's,
-  which it always stores with the entries, and the app's, which it applies
-  only if the user ticks them. It lists every setting it changed, the
-  start view too, so turning off "Log out on close", the screen off logout
-  or the clipboard clearing doesn't go unnoticed.
+  anything, an import shows the settings that would change, the vault's
+  and the app's, and writes each only if the user ticks them. It lists
+  every setting it changed, the start view too, so turning off "Log out
+  on close", the screen off logout or the clipboard clearing doesn't go
+  unnoticed.
 - A file without entries isn't imported, so an import never empties a
   vault.
 - Exports replace an existing file only once the export is complete, and
@@ -2501,25 +2507,26 @@ release:
 - Export encrypted and in the clear, change "Log out on close", the logout
   delay, the clipboard clearing, the theme and "Screen after login", add
   an entry, and import the encrypted export from Settings: the screen names
-  the file and its number of entries, then "The file also sets this
-  vault's settings:" with "Screen after login", and the ticked box "Also
+  the file and its number of entries, then the ticked box "Also set this
+  vault's settings" lists "Screen after login", and the ticked box "Also
   apply the app's settings" lists the four app settings. Each setting
   shows its title in bold and under it, indented, its new value in the
   accent color and "was" with its old value in grey, readable in the light
-  and the dark theme, and a long one wraps without breaking a change. A
-  rotation keeps the line, the box and its tick. Import: the entries are
-  those of the file, the message lists those five the same way, "Screen
-  after login" first, and back on Settings the check boxes, the summaries
-  and the theme are the imported ones. Back on the message instead of OK
-  leaves the import screen with Import turned off, without the line and
-  the box. Importing the same file again shows neither the line nor the
-  box and lists no settings, nor does an export of the original
-  Passdroid, which imports its entries and leaves "Screen after login" as
-  it is.
-  Repeat the changes and import with the box unticked: the entries and
-  "Screen after login" are the file's, the four keep their values, and the
-  message names only "Screen after login". The export in the clear does
-  the same, then offers to delete the file, also after an import with the
+  and the dark theme, and a long one wraps without breaking a change.
+  Untick either box: a rotation keeps both boxes and their ticks. Tick it
+  again and import: the entries are those of the file, the message lists
+  those five the same way, "Screen after login" first, and back on
+  Settings the check boxes, the summaries and the theme are the imported
+  ones. Back on the message instead of OK leaves the import screen with
+  Import turned off and no box. Importing the same file again shows no box
+  and lists no settings, nor does an export of the original Passdroid,
+  which imports its entries and leaves "Screen after login" as it is.
+  Repeat the changes and import with the app's box unticked: the entries
+  and "Screen after login" are the file's, the four keep their values, and
+  the message names only "Screen after login". Repeat them again and
+  import with the vault's box unticked: "Screen after login" keeps its
+  value and the message names only the four. The export in the clear does
+  the same, then offers to delete the file, also after an import with a
   box unticked.
 - Export a vault without entries and import the file into another vault:
   the screen says that it contains no entries, Import stays disabled, and
@@ -2752,19 +2759,23 @@ release:
     "Entries", export A in the clear and encrypted: the file in the clear
     has `<vault-settings>` with `<setting name="start_view">codes</setting>`
     after the entries, and `<settings>` without `start_view`. Pick A's
-    encrypted export for an import into B: the import screen shows "Screen
-    after login" with "2FA codes" and "was Entries", above the box when the
-    app's settings differ too, and Cancel leaves B opening with its
-    entries. Import it: the message lists "Screen after login" with "2FA
-    codes" and "was Entries" before the app's settings that changed,
-    Settings shows "2FA codes", Back on B's entries goes to its codes, and
-    the next login into B opens the codes; A is unchanged. Importing the
-    same file again shows and names no change. An export of B imported
-    into A shows and sets "Entries", "was 2FA codes". A file encrypted with
-    another master password shows the line only once its password is
-    entered. An export of the previous release, and one of the original
-    Passdroid, keep the vault's screen, and neither the import screen nor
-    the message names it.
+    encrypted export for an import into B: the ticked box "Also set this
+    vault's settings" lists "Screen after login" with "2FA codes" and "was
+    Entries", above the app's box when the app's settings differ too, and
+    Cancel leaves B opening with its entries. Import it with the box
+    unticked: the message doesn't name the screen after login, and B still
+    opens with its entries. Import it again, ticked, also after a rotation
+    keeps the tick: the message lists "Screen after login" with "2FA codes"
+    and "was Entries" before the app's settings that changed, Settings
+    shows "2FA codes", Back on B's entries goes to its codes, and the next
+    login into B opens the codes; A is unchanged. Importing the same file
+    again shows no box and names no change. An export of B imported into A
+    shows and sets "Entries", "was 2FA codes". A file whose only difference
+    is the screen after login shows the vault's box alone and imports
+    either way. A file encrypted with another master password shows the
+    box only once its password is entered. An export of the previous
+    release, and one of the original Passdroid, keep the vault's screen,
+    and neither the import screen nor the message names it.
     With the database read-only, an import says "Import failed.", and
     neither the entries nor the screen change.
   - With one vault, the menu of the entry screen has no "Copy to vault…"

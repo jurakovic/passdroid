@@ -33,21 +33,17 @@
                 android:paddingTop="5dip" />
 
             <!-- The vault's settings in the file that would change, see
-                 FileImportActivity.showContent(); there is no box, since an
-                 import always stores them. In the primary text color, as
-                 the box's text: a TextView's default is the grey of the
-                 old values, which would then not stand out. -->
-            <TextView
-                android:id="@+id/import_vault_settings"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingTop="5dip"
-                android:textColor="?android:attr/textColorPrimary"
-                android:visibility="gone" />
-
-            <!-- The app's settings in the file that would change, see
                  FileImportActivity.showContent(); the box stays next to the
                  first line of its text -->
+            <CheckBox
+                android:id="@+id/import_vault_settings"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dip"
+                android:gravity="top"
+                android:visibility="gone" />
+
+            <!-- The app's settings in the file that would change, likewise -->
             <CheckBox
                 android:id="@+id/import_app_settings"
                 android:layout_width="fill_parent"

@@ -432,7 +432,7 @@ public class Vaults {
     /**
      * @param current  a vault's settings, see getSettings().
      * @param imported the settings of an imported file, null if it has
-     *                 none.
+     *                 none or the user chose not to set them.
      * @return the settings an import would store, see validSettings(), whose
      *         value differs from the current one, by name with the new value.
      *         So nothing is shown as a change that the import wouldn't make.
@@ -458,7 +458,7 @@ public class Vaults {
      *
      * @param current  the vault's settings, see getSettings().
      * @param imported the settings of the imported file, null if it has
-     *                 none.
+     *                 none or the user chose not to set them.
      * @return styled text with the colors of the context's theme, empty if
      *         nothing would change.
      */
