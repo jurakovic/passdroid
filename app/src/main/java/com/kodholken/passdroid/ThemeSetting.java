@@ -24,8 +24,24 @@ public class ThemeSetting {
     }
 
     /**
-     * Apply the theme setting to an activity. It must be called from
-     * attachBaseContext(), before the resources of the activity are used.
+     * @return a context with the resources and the theme of an activity
+     *         started now, for what is prepared for the next screen, such as
+     *         styled text, when the setting may have changed since the
+     *         current activity was created: it keeps the theme it was
+     *         created with. E.g. a restore on the welcome screen may apply
+     *         the backup's theme before the list of entries opens.
+     */
+    public static Context forNextActivity(Context context) {
+        ContextThemeWrapper next = new ContextThemeWrapper(context.getApplicationContext(),
+                                                           R.style.AppTheme);
+        apply(next);
+        return next;
+    }
+
+    /**
+     * Apply the theme setting to an activity, from its attachBaseContext(),
+     * or to a context that stands in for one, see forNextActivity(). It must
+     * be called before their resources are used.
      *
      * @return the applied setting
      */

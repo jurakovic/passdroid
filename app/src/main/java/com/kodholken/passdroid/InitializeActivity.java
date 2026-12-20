@@ -20,6 +20,7 @@
 package com.kodholken.passdroid;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -41,6 +42,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
+import android.text.SpannableStringBuilder;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.WindowManager.LayoutParams;
@@ -664,8 +667,9 @@ public class InitializeActivity extends Activity {
         };
         settingsDialog = new AlertDialog.Builder(this)
             .setTitle(R.string.restore_settings_title)
-            .setMessage(getString(R.string.restore_settings_question) + "\n\n" +
-                        SettingsBackup.describe(this, changes))
+            // TextUtils.concat() keeps the styles of the changes
+            .setMessage(TextUtils.concat(getString(R.string.restore_settings_question), "\n\n",
+                                         SettingsBackup.describe(this, changes)))
             .setPositiveButton(R.string.restore_settings_apply, answer)
             .setNegativeButton(R.string.restore_settings_keep, answer)
             .setCancelable(false)
@@ -732,14 +736,20 @@ public class InitializeActivity extends Activity {
      * Store the entries and the settings of the backup once the key record
      * is stored and the user is logged in, and open the list: the entries
      * and the vault's settings together, then the app's settings if the
-     * user chose to apply them (PendingRestore.settings). If the entries
-     * can't be stored, the setup is undone, so there is never a vault
-     * without them.
+     * user chose to apply them (PendingRestore.settings). The list's
+     * message lists the vault's settings the backup set, then the app's
+     * settings that changed. If the entries can't be stored, the setup is
+     * undone, so there is never a vault without them.
      */
     private void finishRestore(PendingRestore restore, boolean shortPassword) {
         pending = null;
         updateRestoreViews();
 
+        // Read before the backup's replace them: the new vault has no start
+        // view yet, so only a backup with another one than the entries
+        // shows a change
+        Map<String, String> vaultSettings =
+                Vaults.getSettings(this, Vaults.getCurrentId(this));
         // The list opens with the vault's start view, which it reads itself
         if (!PasswordModel.getInstance(this).setPasswords(restore.entries,
                                                           restore.vaultSettings)) {
@@ -755,12 +765,22 @@ public class InitializeActivity extends Activity {
         // The list reports the restore, so that its timeouts already apply
         // while the message is open
         intent.putExtra(PasswordListActivity.EXTRA_RESTORED, restore.entries.length);
-        if (restore.settings != null) {
-            List<SettingsBackup.Change> changes = SettingsBackup.apply(this, restore.settings);
-            if (!changes.isEmpty()) {
-                intent.putExtra(PasswordListActivity.EXTRA_RESTORED_SETTINGS,
-                                SettingsBackup.describe(this, changes));
+        List<SettingsBackup.Change> appChanges = restore.settings == null ?
+                Collections.<SettingsBackup.Change>emptyList() :
+                SettingsBackup.apply(this, restore.settings);
+        // In the colors of the list's theme, which the backup's settings may
+        // have changed
+        Context list = ThemeSetting.forNextActivity(this);
+        SpannableStringBuilder changes = new SpannableStringBuilder(
+                Vaults.describeChanges(list, vaultSettings, restore.vaultSettings));
+        if (!appChanges.isEmpty()) {
+            if (changes.length() > 0) {
+                changes.append('\n');
             }
+            changes.append(SettingsBackup.describe(list, appChanges));
+        }
+        if (changes.length() > 0) {
+            intent.putExtra(PasswordListActivity.EXTRA_RESTORED_SETTINGS, changes);
         }
         if (restore.cleartext) {
             // The list asks whether to delete the file. The access the file

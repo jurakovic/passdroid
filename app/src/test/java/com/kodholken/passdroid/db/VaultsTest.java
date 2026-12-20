@@ -190,8 +190,43 @@ public class VaultsTest {
                          Vaults.validSettings(mixed));
         }
 
+        // None, as for an import whose vault settings aren't to be set:
+        // storeSettings() then writes nothing
         assertTrue(Vaults.validSettings(null).isEmpty());
         assertTrue(Vaults.validSettings(new HashMap<String, String>()).isEmpty());
+    }
+
+    @Test
+    public void anImportShowsOnlyTheVaultSettingsItWouldChange() {
+        Map<String, String> entries = settings(Vaults.START_VIEW_ATTRIBUTE, "entries");
+        Map<String, String> codes = settings(Vaults.START_VIEW_ATTRIBUTE, "codes");
+        assertEquals(codes, Vaults.changes(entries, codes));
+        assertEquals(entries, Vaults.changes(codes, entries));
+
+        // The same value, and values an import doesn't store
+        assertTrue(Vaults.changes(entries, entries).isEmpty());
+        String [] invalid = { "Codes", "", null };
+        for (String value : invalid) {
+            assertTrue(String.valueOf(value),
+                       Vaults.changes(entries, settings(Vaults.START_VIEW_ATTRIBUTE, value))
+                       .isEmpty());
+        }
+
+        // Other attributes of the vault, whatever their value, also next to
+        // a changed start view, which is then the only change
+        String [] attributes = { "key", Vaults.NAME_ATTRIBUTE };
+        for (String name : attributes) {
+            assertTrue(name, Vaults.changes(entries, settings(name, "codes")).isEmpty());
+            assertTrue(name, Vaults.changes(entries, settings(name, "x")).isEmpty());
+
+            Map<String, String> mixed = settings(name, "x");
+            mixed.put(Vaults.START_VIEW_ATTRIBUTE, "codes");
+            assertEquals(name, codes, Vaults.changes(entries, mixed));
+        }
+
+        // A file without the vault's settings, or an import whose vault
+        // settings the user chose not to set
+        assertTrue(Vaults.changes(entries, null).isEmpty());
     }
 
     private static Map<String, String> settings(String name, String value) {

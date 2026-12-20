@@ -11,7 +11,15 @@ import java.util.TreeMap;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
+import android.content.res.TypedArray;
+import android.graphics.Typeface;
 import android.preference.PreferenceManager;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.LeadingMarginSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 
 /**
  * The settings that are exported with the entries and imported again from
@@ -210,27 +218,79 @@ public class SettingsBackup {
     }
 
     /**
-     * @return one line per change, with the setting's title and its new and
-     *         old value as the settings screen shows them, e.g.
-     *         "Log out on close: off (was on)".
+     * @return the changes as styled text, with the setting's title and its
+     *         new and old value as the settings screen shows them, see
+     *         appendChange(), e.g. "Log out on close" and under it "off" and
+     *         "was on". Its colors are those of the context's theme.
      */
-    public static String describe(Context context, List<Change> changes) {
-        StringBuilder text = new StringBuilder();
+    public static CharSequence describe(Context context, List<Change> changes) {
+        SpannableStringBuilder text = new SpannableStringBuilder();
         for (Change change : changes) {
-            if (text.length() > 0) {
-                text.append('\n');
-            }
-
-            String title = context.getString(getTitles().get(change.name));
-            String value = label(context, change.name, change.newValue);
-            if (change.oldValue == null) {
-                text.append(title).append(": ").append(value);
-            } else {
-                text.append(context.getString(R.string.setting_change, title, value,
-                                              label(context, change.name, change.oldValue)));
-            }
+            appendChange(context, text, context.getString(getTitles().get(change.name)),
+                         label(context, change.name, change.newValue),
+                         change.oldValue == null ? null :
+                                 label(context, change.name, change.oldValue));
         }
-        return text.toString();
+        return text;
+    }
+
+    /**
+     * Append a setting that changes to styled text, on a new line if the
+     * text has one before it: the setting's title in bold, and under it,
+     * indented, its new value in bold in the theme's accent color, followed
+     * by "was" and its old value, smaller, in the secondary text color. The
+     * colors are taken from the context's theme, so that they suit the light
+     * and the dark theme: give the context of the screen that shows the
+     * text. Vaults.describeChanges() describes a vault's settings this way
+     * too.
+     *
+     * @param value    how the settings screen shows the new value.
+     * @param oldValue how the settings screen shows the old value, or null
+     *                 if the setting had none.
+     */
+    public static void appendChange(Context context, SpannableStringBuilder text,
+                                    String title, String value, String oldValue) {
+        if (text.length() > 0) {
+            text.append('\n');
+        }
+
+        int start = text.length();
+        text.append(title);
+        text.setSpan(new StyleSpan(Typeface.BOLD), start, text.length(),
+                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.append('\n');
+
+        int line = text.length();
+        text.append(value);
+        text.setSpan(new StyleSpan(Typeface.BOLD), line, text.length(),
+                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new ForegroundColorSpan(themeColor(context, android.R.attr.colorAccent)),
+                     line, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+        if (oldValue != null) {
+            text.append("  ");
+            int old = text.length();
+            text.append(context.getString(R.string.setting_old_value, oldValue));
+            text.setSpan(new ForegroundColorSpan(themeColor(context,
+                                                            android.R.attr.textColorSecondary)),
+                         old, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new RelativeSizeSpan(0.9f), old, text.length(),
+                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+
+        int indent = Math.round(8 * context.getResources().getDisplayMetrics().density);
+        text.setSpan(new LeadingMarginSpan.Standard(indent), line, text.length(),
+                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    /** @return the color of a theme attribute, e.g. android.R.attr.colorAccent. */
+    private static int themeColor(Context context, int attribute) {
+        TypedArray values = context.obtainStyledAttributes(new int [] { attribute });
+        try {
+            return values.getColor(0, 0);
+        } finally {
+            values.recycle();
+        }
     }
 
     /** @return how the settings screen shows the value of a setting. */
