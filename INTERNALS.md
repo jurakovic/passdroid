@@ -1734,7 +1734,11 @@ screen show before the user chooses whether to apply them.
 setting's title in bold, and under it, indented, the new value in bold in
 the theme's accent color (`colorAccent`), then "was" and the old value,
 smaller, in the theme's secondary text color (`textColorSecondary`). So a long
-title or value doesn't break a line in the middle of a change. The colors
+title or value doesn't break a line in the middle of a change. The views
+that show it have the primary text color, so that the old values stand
+out: a check box and a dialog's message have it by default, and the
+import screen's `TextView`, whose default is the grey of the old values,
+sets it (`file_import.xml`). The colors
 come from the theme of the context it is given, so they suit the light
 and the dark theme; text for another screen takes that screen's theme,
 see [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
