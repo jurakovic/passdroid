@@ -108,7 +108,7 @@ dependencies {
     // ("BC"). The tests check that the default provider the app uses now
     // reads and writes the same data.
     testImplementation 'org.bouncycastle:bcprov-jdk18on:1.86'
-    // The import of other password managers' exports reads JSON with the
-    // platform's org.json, which is only a stub in local unit tests
+    // The import of other apps' exports reads JSON with the platform's
+    // org.json, which is only a stub in local unit tests
     testImplementation 'org.json:json:20261213'
 }

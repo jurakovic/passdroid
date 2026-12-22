@@ -230,6 +230,29 @@ public class TotpTest {
     }
 
     @Test
+    public void uriWithSettings() {
+        String key = "JBSWY3DPEHPK3PXP";
+        String uri = Totp.toUri("jbsw y3dp ehpk 3pxp", "GitHub", "alice", "SHA256", "8", "60");
+        assertEquals("otpauth://totp/GitHub:alice?secret=" + key +
+                     "&issuer=GitHub&algorithm=SHA256&digits=8&period=60", uri);
+        assertEquals(uri, Totp.getSecretToStore(uri));
+
+        // The defaults
+        uri = Totp.toUri(key, "", "", "", "", "");
+        assertEquals("otpauth://totp/?secret=" + key, uri);
+        assertEquals(key, Totp.getSecretToStore(uri));
+
+        assertNull(Totp.toUri(key, "GitHub", "alice", "MD5", "6", "30"));
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1", "5", "30"));
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1", "x", "30"));
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1", "6", "30.5"));
+        // Not another parameter
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1&digits=8", "", ""));
+        assertNull(Totp.toUri("", "GitHub", "alice", "", "", ""));
+        assertNull(Totp.toUri("otpauth://totp/x?secret=" + key, "GitHub", "alice", "", "", ""));
+    }
+
+    @Test
     public void noUriForInvalidSecret() {
         assertNull(Totp.toUri("not base32!", "GitHub", "alice"));
         assertNull(Totp.toUri("", "GitHub", "alice"));

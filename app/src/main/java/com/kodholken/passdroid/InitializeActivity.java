@@ -75,9 +75,9 @@ import android.window.OnBackInvokedDispatcher;
  *   nothing then, also when the logout delay has passed while the key was
  *   derived and the timeout broadcast hasn't come yet.
  *
- * The backup may also be the unencrypted export of another password manager,
- * whose entries then fill the new vault; the notice says how many of its
- * items can't be imported.
+ * The backup may also be the unencrypted export of another password manager
+ * or of an authenticator app, whose entries then fill the new vault; the
+ * notice says how many of its items can't be imported.
  *
  * A restore reads the file and, for an encrypted one, asks for the password
  * it was exported with. If the app's settings in the file would change the
@@ -132,8 +132,10 @@ public class InitializeActivity extends Activity {
         final Uri uri;
         final String name;
         final PasswordEntry [] entries;
-        // Items that can't be imported, see FileImporter.getSkipped()
+        // Items that can't be imported, see FileImporter.getSkipped(), and
+        // whether they are accounts of an authenticator app
         final int skipped;
+        final boolean authenticatorExport;
         // The app's settings, null if the file has none or the user chose
         // to keep the current ones
         final Map<String, String> settings;
@@ -156,6 +158,7 @@ public class InitializeActivity extends Activity {
             this.name = name;
             this.entries = importer.getPasswordEntries();
             this.skipped = importer.getSkipped();
+            this.authenticatorExport = importer.isAuthenticatorExport();
             this.settings = applySettings ? importer.getSettings() : null;
             this.vaultSettings = importer.getVaultSettings();
             this.cleartext = cleartext;
@@ -832,7 +835,9 @@ public class InitializeActivity extends Activity {
             String notice = getResources().getQuantityString(
                     R.plurals.restore_notice, pending.entries.length,
                     pending.name, pending.entries.length);
-            if (pending.skipped > 0) {
+            if (pending.skipped > 0 && pending.authenticatorExport) {
+                notice += "\n" + getString(R.string.totp_import_skipped, pending.skipped);
+            } else if (pending.skipped > 0) {
                 notice += " " + getResources().getQuantityString(
                         R.plurals.import_skipped, pending.skipped, pending.skipped);
             }

@@ -721,10 +721,30 @@ public class FileExportImportTest {
         importer.parse();
 
         assertEquals("Proton Pass CSV", importer.getFormat());
+        assertFalse(importer.isAuthenticatorExport());
         assertEquals(1, importer.getSkipped());
         assertEntriesEqual(new PasswordEntry [] {
             createEntry("Mail", "alice", "secret", "note", "https://example.com")
         }, importer.getPasswordEntries());
+        assertNull(importer.getSettings());
+        assertNull(importer.getVaultSettings());
+    }
+
+    @Test
+    public void fileOfAnAuthenticatorAppIsImported() throws Exception {
+        String json = "{\"version\":1,\"header\":{},\"db\":{\"entries\":[" +
+                      "{\"type\":\"totp\",\"issuer\":\"Mail\",\"name\":\"alice\"," +
+                      "\"info\":{\"secret\":\"JBSWY3DPEHPK3PXP\"}}," +
+                      "{\"type\":\"steam\",\"name\":\"bob\"}]}}";
+        FileImporter importer = new FileImporter(json.getBytes(StandardCharsets.UTF_8));
+        assertFalse(importer.isEncrypted());
+        importer.parse();
+
+        assertEquals("Aegis", importer.getFormat());
+        assertTrue(importer.isAuthenticatorExport());
+        assertEquals(1, importer.getSkipped());
+        assertEquals(1, importer.getPasswordEntries().length);
+        assertEquals("JBSWY3DPEHPK3PXP", importer.getPasswordEntries()[0].getDecTotp());
         assertNull(importer.getSettings());
         assertNull(importer.getVaultSettings());
     }

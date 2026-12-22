@@ -16,23 +16,37 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Reads the unencrypted exports of other password managers, whose format it
- * tells by their content.
+ * Reads the unencrypted exports of other password managers and of
+ * authenticator apps, whose format it tells by their content.
  *
- * The files hold passwords in the clear, and the screens show and log the
- * errors. So an error never holds text of the file, nor a cause that may.
+ * The files hold passwords or 2FA secrets in the clear, and the screens show
+ * and log the errors. So an error never holds text of the file, nor a cause
+ * that may.
  */
 final class ThirdPartyImporter {
     /** What a file holds. */
     static final class Items {
         /** The name of the format, to show to the user */
         final String format;
+        /**
+         * Whether the file is from an authenticator app: each entry is a 2FA
+         * secret with its account, see ThirdPartyEntry.forTotp()
+         */
+        final boolean authenticator;
         final List<ThirdPartyEntry> entries = new ArrayList<ThirdPartyEntry>();
-        /** The number of items of a type that can't be imported, e.g. cards */
+        /**
+         * The number of items of a type that can't be imported, e.g. cards,
+         * or counter-based codes
+         */
         int skipped = 0;
 
         Items(String format) {
+            this(format, false);
+        }
+
+        Items(String format, boolean authenticator) {
             this.format = format;
+            this.authenticator = authenticator;
         }
 
         /**
@@ -100,7 +114,9 @@ final class ThirdPartyImporter {
         Items items = text.trim().startsWith("{") ? parseJson(text) :
                                                     CsvImporter.parse(text);
         if (items.entries.isEmpty()) {
-            throw new FileImporterException("The file has no logins or notes to import");
+            throw new FileImporterException(items.authenticator ?
+                    "The file has no 2FA secrets to import" :
+                    "The file has no logins or notes to import");
         }
         return items;
     }
@@ -128,6 +144,20 @@ final class ThirdPartyImporter {
         if (root.has("vaults")) {
             return ProtonPassImporter.parse(root);
         }
+        if (root.has("header") && root.has("db")) {
+            // Encrypted, the content is a text
+            if (root.opt("db") instanceof String) {
+                throw encrypted();
+            }
+            return AegisImporter.parse(object(root, "db"));
+        }
+        if (root.has("services") && root.has("schemaVersion")) {
+            // Encrypted, the services are here, and the list is empty
+            if (!string(root, "servicesEncrypted").isEmpty()) {
+                throw encrypted();
+            }
+            return TwoFasImporter.parse(root);
+        }
         throw unknownFormat();
     }
 
@@ -139,7 +169,8 @@ final class ThirdPartyImporter {
     static FileImporterException unknownFormat() {
         return new FileImporterException("Unknown format. Passdroid++ imports its " +
                 "own exports and those of Bitwarden, 1Password, Proton Pass, " +
-                "LastPass, KeePassXC, KeePass, Firefox, Apple Passwords and Chrome");
+                "LastPass, KeePassXC, KeePass, Firefox, Apple Passwords, Chrome, " +
+                "Aegis and 2FAS");
     }
 
     /**

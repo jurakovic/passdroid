@@ -462,6 +462,12 @@ public class ThirdPartyImporterTest {
         // With a password of its own
         assertRefused("The file is encrypted", "{\"encrypted\":true," +
                       "\"passwordProtected\":true,\"data\":\"2.s3cret\"}");
+        // Aegis and 2FAS
+        assertRefused("The file is encrypted", "{\"version\":1," +
+                      "\"header\":{\"slots\":[{\"key\":\"s3cret\"}],\"params\":{}}," +
+                      "\"db\":\"s3cret\"}");
+        assertRefused("The file is encrypted", "{\"services\":[],\"schemaVersion\":4," +
+                      "\"servicesEncrypted\":\"s3cret:salt:iv\"}");
     }
 
     @Test
@@ -475,6 +481,37 @@ public class ThirdPartyImporterTest {
     }
 
     @Test
+    public void authenticatorExportsWithoutSecretsAreRefused() {
+        String message = "The file has no 2FA secrets to import";
+        assertRefused(message, "{\"header\":{},\"db\":{\"entries\":[]}}");
+        assertRefused(message, "{\"header\":{},\"db\":null}");
+        assertRefused(message, "{\"services\":[],\"schemaVersion\":4}");
+        // Only a counter-based code, and one that isn't valid
+        assertRefused(message, "{\"header\":{},\"db\":{\"entries\":[" +
+                      "{\"type\":\"hotp\",\"name\":\"s3cret\"," +
+                      "\"info\":{\"secret\":\"" + SECRET + "\"}}]}}");
+        assertRefused(message, "{\"schemaVersion\":4,\"services\":[" +
+                      "{\"name\":\"s3cret\",\"secret\":\"s3cret!\"}]}");
+        // Half of what an export is recognized by
+        assertRefused(UNKNOWN, "{\"header\":{},\"s3cret\":1}");
+        assertRefused(UNKNOWN, "{\"services\":[\"s3cret\"]}");
+    }
+
+    @Test
+    public void authenticatorAccountIsTheEmailOrTheUsername() {
+        assertEquals(lines("system: GitHub", "email: alice@example.com", "totp: " + SECRET),
+                     fieldsOf(ThirdPartyEntry.forTotp(" GitHub ", " alice@example.com ",
+                                                      "jbsw y3dp ehpk 3pxp", "", "", "")));
+        // The default settings aren't kept, as for a scanned code
+        assertEquals(lines("system: GitHub", "username: alice", "totp: " + SECRET),
+                     fieldsOf(ThirdPartyEntry.forTotp("GitHub", "alice", SECRET,
+                                                      "SHA1", "6", "30")));
+        assertEquals(lines("system: alice", "username: alice", "totp: " + SECRET),
+                     fieldsOf(ThirdPartyEntry.forTotp("", "alice", SECRET, "", "", "")));
+        assertNull(ThirdPartyEntry.forTotp("GitHub", "alice", "", "", "", ""));
+    }
+
+    @Test
     public void importerKnowsTheFormatAndTheSkippedItems() throws Exception {
         ThirdPartyImporter.Items items = parse(
                 "type,name,url,username,password,note,totp,createTime\n" +
@@ -482,6 +519,7 @@ public class ThirdPartyImporterTest {
                 "creditCard,Visa,,,,{},,1700000000\n" +
                 "identity,Me,,,,{},,1700000000\n");
         assertNotNull(items.format);
+        assertFalse(items.authenticator);
         assertEquals(1, items.entries.size());
         assertEquals(2, items.skipped);
     }

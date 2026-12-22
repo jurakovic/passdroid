@@ -152,6 +152,44 @@ public class Totp {
     }
 
     /**
+     * Get an otpauth URI for a key with settings of its own, e.g. from the
+     * export of an authenticator app. The settings are the texts of the URI's
+     * parameters; an empty one leaves out its parameter, which stands for the
+     * default. They aren't parsed before, so that a value that is no number
+     * is refused here, instead of giving wrong codes with the default.
+     *
+     * @param key       the base32 encoded key.
+     * @param issuer    see toUri().
+     * @param account   see toUri().
+     * @param algorithm e.g. "SHA256".
+     * @param digits    e.g. "8".
+     * @param period    the seconds each code is valid, e.g. "60".
+     * @return null if the key or a setting is not valid, or not supported.
+     */
+    static String toUri(String key, String issuer, String account,
+                        String algorithm, String digits, String period) {
+        // The other toUri() returns a URI as it is
+        if (decodeBase32(key.trim()) == null) {
+            return null;
+        }
+
+        String uri = toUri(key, issuer, account);
+        if (uri == null) {
+            return null;
+        }
+
+        String [] [] parameters = {
+            { "algorithm", algorithm }, { "digits", digits }, { "period", period }
+        };
+        for (String [] parameter : parameters) {
+            if (!parameter[1].isEmpty()) {
+                uri += "&" + parameter[0] + "=" + encode(parameter[1]);
+            }
+        }
+        return parse(uri) != null ? uri : null;
+    }
+
+    /**
      * Percent encode a part of a URI, with %20 for spaces.
      */
     private static String encode(String text) {

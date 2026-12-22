@@ -29,7 +29,9 @@ original Passdroid](#moving-from-the-original-passdroid) if you used it. To
 choose between Passdroid++ and other password managers, see [Compared with
 other password managers](#compared-with-other-password-managers), and to
 bring your entries from one of them, [Moving from another password
-manager](#moving-from-another-password-manager).
+manager](#moving-from-another-password-manager). To bring the 2FA secrets of
+an authenticator app, see [Moving from an authenticator
+app](#moving-from-an-authenticator-app).
 
 ## Highlights
 
@@ -139,8 +141,9 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   are logged into: an export holds its entries and its screen after login,
   and importing one replaces its entries and, unless you untick it, its
   screen after login, while the entries of [another password
-  manager](#moving-from-another-password-manager) are added to its own. To
-  fill a new vault from a backup, import the backup in its Settings.
+  manager](#moving-from-another-password-manager) and the 2FA secrets of [an
+  authenticator app](#moving-from-an-authenticator-app) are added to its own.
+  To fill a new vault from a backup, import the backup in its Settings.
 - **Copy or move an entry** to another vault with "Copy to vault…" or
   "Move to vault…" in the menu of the entry screen, below "Pin to top":
   choose the vault and unlock it with its fingerprint, if it has
@@ -265,6 +268,8 @@ offered there.
   a screenshot. Empty system, email and username fields are filled in from
   the QR code. The camera permission is asked for when the scanner is first
   opened.
+- **Bring your 2FA secrets** from another authenticator app, see [Moving from
+  an authenticator app](#moving-from-an-authenticator-app).
 - **Show a 2FA secret as a QR code**, to move it to a separate authenticator
   app.
 - SHA-1, SHA-256 and SHA-512, 6 to 8 digits and any period are supported.
@@ -316,6 +321,10 @@ offered there.
   be imported too. Their entries are **added** to those of the vault, except
   those it already has. See [Moving from another password
   manager](#moving-from-another-password-manager).
+- **Import from an authenticator app**: the unencrypted JSON files of Aegis
+  and 2FAS. Each 2FA secret is **added to the entry** of its account, or as a
+  new entry if the vault has none. See [Moving from an authenticator
+  app](#moving-from-an-authenticator-app).
 - A file to import can have at most 10 MB. In a ZIP file of another password
   manager, only the file with the entries counts, not the attachments.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
@@ -329,7 +338,7 @@ offered there.
   vault then opens with the backup's screen after login. The message after
   the restore lists the backup's screen after login, unless it is the
   entries, before the app's settings that changed. The export of another
-  password manager can be picked there too.
+  password manager or of an authenticator app can be picked there too.
 
 ### Appearance
 
@@ -465,6 +474,53 @@ What isn't imported:
   says "Passkey: not imported"; the other files don't tell.
 - Encrypted exports, and the KDBX files of KeePass and KeePassXC.
 
+## Moving from an authenticator app
+
+1. In the other app, export your accounts **without encryption**:
+
+   | From | Export |
+   |---|---|
+   | Aegis | Settings → Import & Export → Export, as "Aegis (.JSON)" and with "Encrypt the vault" unticked |
+   | 2FAS | A backup file, with "Export file without password" ticked |
+
+2. In Passdroid++, go to Settings → Import / Export → Import from file and
+   pick the file. The screen shows what an import does with the 2FA secrets
+   before it stores anything. In a new Passdroid++, you can also tap "Restore
+   from a backup" on the welcome screen, pick the file and choose a master
+   password: each account then becomes an entry.
+3. Compare some codes with those of the other app. Then **delete the file**,
+   which holds your 2FA secrets for anyone to read, wherever it is:
+   Passdroid++ offers to delete it from the phone.
+
+What happens to the 2FA secrets:
+
+- A secret is added to the entry of its account: the one with the same name
+  and the same username or email, if it has no 2FA secret yet. Upper and
+  lower case don't matter, but the names must be the same otherwise: the
+  secret of `GitHub` isn't added to `github.com`. The entry's other fields
+  stay as they are, except that a note from Aegis goes below its own.
+- If there is no such entry, or more than one, the secret becomes a new
+  entry with the name and the account. You can copy the secret to the entry
+  it belongs to, and delete the new one.
+- A 2FA secret of the vault is never replaced: if the account's entry has
+  another one, the imported secret becomes a new entry too.
+- A secret that is already in the vault, whatever its entry is called, is
+  left out, so importing a file twice changes nothing the second time.
+- A new entry gets the groups as tags, and a favorite of Aegis is pinned.
+
+What isn't imported:
+
+- Accounts Passdroid++ has no codes for: counter-based ones (HOTP), those of
+  Steam and Yandex, mOTP, and codes with other algorithms than SHA-1, SHA-256
+  and SHA-512 or with fewer than 6 or more than 8 digits. Passdroid++ says how
+  many a file has. Keep the other app for them.
+- Encrypted exports.
+
+To keep the 2FA secrets apart from the passwords, add a [vault](#vaults) for
+them, log into it and import the file there. "Screen after login" lets it
+open with the codes. What it means to keep both in one vault is in
+[INTERNALS.md](INTERNALS.md#decisions).
+
 ## Backups
 
 Android backup is off, so make an encrypted export now and then and keep it
@@ -497,11 +553,11 @@ of Passdroid++.
   secrets are only decrypted while they are shown, copied or edited, a
   password also when you fill it into another app, 2FA secrets also for
   their codes, an entry's for a copy or a move to another vault, and all of
-  them for an export, for an import from another password manager, which
-  leaves out the entries the vault already has, and for a change of the
-  encryption key, e.g. to a new master password: these decrypt copies of
-  all entries and drop them afterwards. The statistics decrypt them only
-  into memory that is wiped right away.
+  them for an export, for an import from another password manager or an
+  authenticator app, which looks for what the vault already has, and for a
+  change of the encryption key, e.g. to a new master password: these decrypt
+  copies of all entries and drop them afterwards. The statistics decrypt them
+  only into memory that is wiped right away.
 - Copied passwords are removed from the clipboard after 45 seconds and are
   hidden in the clipboard preview. 2.3 only cleared the clipboard when the
   screen turned off.
@@ -533,7 +589,8 @@ of Passdroid++.
   off.
 - Strength rating in the password generator.
 - Settings are included in exports.
-- Import of the unencrypted exports of other password managers.
+- Import of the unencrypted exports of other password managers and of the
+  authenticator apps Aegis and 2FAS.
 
 ### Bugs fixed from 2.3
 

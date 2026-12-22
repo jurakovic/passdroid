@@ -208,7 +208,8 @@ be able to read it.</string>
 <string name="import_description">This imports a file into this vault.
 The entries of a file exported from Passdroid++ or Passdroid replace all entries of this vault.
 Its vault settings, such as the screen after login, and its app settings, the same in every vault, are applied only if you choose to.
-The entries of a file exported from another password manager are added to this vault.</string>
+The entries of a file exported from another password manager are added to this vault.
+The 2FA secrets of a file exported from Aegis or 2FAS are added to the entries of their accounts, or as new entries.</string>
 
 <!-- The import screen's button, which imports the file it shows -->
 <string name="import_button">Import</string>
@@ -231,6 +232,19 @@ The entries of a file exported from another password manager are added to this v
     <item quantity="one">%d other item, such as a card or an identity, can\'t be imported.</item>
     <item quantity="other">%d other items, such as cards or identities, can\'t be imported.</item>
 </plurals>
+<!-- The export of an authenticator app, followed by the lines from totp_import_updated to totp_import_skipped: %1$s is the name of the file, %2$s its format, e.g. "Aegis", %3$d the number of its accounts -->
+<plurals name="totp_import_contents">
+    <item quantity="one">%1$s (%2$s) contains the 2FA secret of %3$d account.</item>
+    <item quantity="other">%1$s (%2$s) contains the 2FA secrets of %3$d accounts.</item>
+</plurals>
+<!-- The numbers of 2FA secrets, before and after the import of an authenticator app's export, each on a line of its own and left out if it is 0 -->
+<string name="totp_import_updated">Added to entries of this vault: %d</string>
+<string name="totp_import_added">New entries: %d</string>
+<string name="totp_import_present">Already in this vault: %d</string>
+<!-- Also after restore_notice -->
+<string name="totp_import_skipped">Can\'t be imported, e.g. counter-based and Steam codes: %d</string>
+<!-- After the import of an authenticator app's export, followed by the lines above -->
+<string name="totp_import_done">Import finished.</string>
 <!-- %1$s is the name of the file -->
 <string name="import_no_entries">%1$s contains no entries. It can\'t be imported, since it would leave this vault empty.</string>
 <!-- The first check box of the import screen, followed by the vault's settings that would change -->

@@ -56,7 +56,7 @@ import android.util.Log;
 /**
  * Reads a file to import: an export of Passdroid++ or the original Passdroid,
  * encrypted or in the clear, or an unencrypted export of another password
- * manager, see ThirdPartyImporter.
+ * manager or of an authenticator app, see ThirdPartyImporter.
  */
 public class FileImporter {
     // Larger files are not read, e.g. a video picked by mistake would not
@@ -68,6 +68,7 @@ public class FileImporter {
     private Map<String, String> settings;
     private Map<String, String> vaultSettings;
     private String format;
+    private boolean authenticatorExport;
     private int skipped;
 
     /**
@@ -86,6 +87,7 @@ public class FileImporter {
         if (!isXml()) {
             ThirdPartyImporter.Items items = ThirdPartyImporter.parse(data);
             format = items.format;
+            authenticatorExport = items.authenticator;
             skipped = items.skipped;
             passwordEntries = items.toPasswordEntries();
             return;
@@ -406,8 +408,8 @@ public class FileImporter {
     }
 
     /**
-     * @return the name of the format of another password manager's export,
-     *         e.g. "Bitwarden CSV", or null for an export of Passdroid++ or
+     * @return the name of the format of another app's export, e.g.
+     *         "Bitwarden CSV", or null for an export of Passdroid++ or
      *         Passdroid. The entries of the former are no backup of the
      *         vault, so they are added to it instead of replacing its
      *         entries.
@@ -417,8 +419,17 @@ public class FileImporter {
     }
 
     /**
-     * @return the number of items in another password manager's export that
-     *         can't be imported, e.g. cards.
+     * @return whether the file is the export of an authenticator app, whose
+     *         entries are 2FA secrets with their accounts. They may belong to
+     *         entries the vault has already, see PasswordModel.mergeTotp().
+     */
+    public boolean isAuthenticatorExport() {
+        return authenticatorExport;
+    }
+
+    /**
+     * @return the number of items in another app's export that can't be
+     *         imported, e.g. cards, or counter-based codes.
      */
     public int getSkipped() {
         return skipped;
@@ -427,7 +438,7 @@ public class FileImporter {
     /**
      * @return the app's settings in the file by name, or null if the file
      *         has no settings, like the exports of Passdroid 2.3 and earlier
-     *         and those of other password managers.
+     *         and those of other apps.
      */
     public Map<String, String> getSettings() {
         return settings;
@@ -437,7 +448,7 @@ public class FileImporter {
      * @return the settings of the vault the file was exported from, by
      *         name, see Vaults.getSettings(), or null if the file has none,
      *         like the files made before they existed and the exports of the
-     *         original Passdroid and of other password managers.
+     *         original Passdroid and of other apps.
      */
     public Map<String, String> getVaultSettings() {
         return vaultSettings;

@@ -10,10 +10,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * An item of another password manager's export. The importer of the format
- * hands over the values as they are in the file, and toPasswordEntry() makes
- * the entry of them, by the same rules for every format. A value without a
- * field of its own goes into the note, so that nothing is lost.
+ * An item of another password manager's or an authenticator app's export. The
+ * importer of the format hands over the values as they are in the file, and
+ * toPasswordEntry() makes the entry of them, by the same rules for every
+ * format. A value without a field of its own goes into the note, so that
+ * nothing is lost.
  */
 final class ThirdPartyEntry {
     private static final String UNNAMED = "Imported";
@@ -65,6 +66,36 @@ final class ThirdPartyEntry {
     private final List<String> tags = new ArrayList<String>();
     // Go into the note, below the item's own
     private final List<String> lines = new ArrayList<String>();
+
+    /**
+     * Make the item of an account in an authenticator app, by the rules of a
+     * scanned setup QR code, see QrScan: the account is the email if it has an
+     * "@", else the username.
+     *
+     * @param system  the service, e.g. "GitHub"; if it is empty, the account
+     *                names the entry.
+     * @param account e.g. "alice@example.com".
+     * @param key     the base32 encoded key. For it and the settings see
+     *                Totp.toUri().
+     * @return null if Passdroid++ has no codes for the account.
+     */
+    static ThirdPartyEntry forTotp(String system, String account, String key,
+                                   String algorithm, String digits, String period) {
+        String uri = Totp.toUri(key, system, account, algorithm, digits, period);
+        if (uri == null) {
+            return null;
+        }
+
+        ThirdPartyEntry entry = new ThirdPartyEntry();
+        entry.setName(isBlank(system) ? account : system);
+        if (account.contains("@")) {
+            entry.setEmail(account.trim());
+        } else {
+            entry.setUsername(account.trim());
+        }
+        entry.addSecret(uri);
+        return entry;
+    }
 
     void setName(String name) {
         this.name = name;
