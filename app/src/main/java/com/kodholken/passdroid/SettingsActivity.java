@@ -55,11 +55,12 @@ import androidx.annotation.RequiresApi;
 /**
  * The settings, in groups (res/xml/settings.xml): first what belongs to the
  * vault the user is logged into, under the vault's name: its name, the
- * screen it opens with after a login, its master password, its fingerprint
- * unlock, its import and export, and deleting it. Then the app's settings,
- * the same in every vault: "Add vault…", which adds another vault with
- * InitializeActivity while the user stays logged into this one, and the
- * autofill service; logout and clipboard; appearance.
+ * screen it opens with after a login, its shortcut on the home screen, its
+ * master password, its fingerprint unlock, its import and export, and
+ * deleting it. Then the app's settings, the same in every vault: "Add
+ * vault…", which adds another vault with InitializeActivity while the user
+ * stays logged into this one, and the autofill service; logout and
+ * clipboard; appearance.
  */
 public class SettingsActivity extends TimeoutPreferenceActivity
                               implements OnSharedPreferenceChangeListener {
@@ -73,6 +74,9 @@ public class SettingsActivity extends TimeoutPreferenceActivity
     private Preference vaultNamePreference;
     // The view the list opens with after a login to that vault, see Vaults
     private ListPreference startViewPreference;
+    // Adds the vault's shortcut to the home screen, see VaultShortcuts. null
+    // before Android 8.0, which has no such shortcuts.
+    private Preference shortcutPreference;
     // A master password is being checked before the vault is deleted
     private boolean checking;
     // Whether Passdroid++ is Android's autofill service. null before
@@ -117,6 +121,19 @@ public class SettingsActivity extends TimeoutPreferenceActivity
                 return storeStartView((String) newValue);
             }
         });
+        shortcutPreference = findPreference("vault_shortcut");
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            vaultGroup.removePreference(shortcutPreference);
+            shortcutPreference = null;
+        } else {
+            shortcutPreference.setOnPreferenceClickListener(new OnPreferenceClickListener() {
+                @Override
+                public boolean onPreferenceClick(Preference preference) {
+                    addShortcut();
+                    return true;
+                }
+            });
+        }
         findPreference("delete_vault").setOnPreferenceClickListener(new OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference preference) {
@@ -191,6 +208,12 @@ public class SettingsActivity extends TimeoutPreferenceActivity
                                        R.string.biometric_setting_summary :
                                        R.string.biometric_not_available);
 
+        // Also after another launcher was chosen
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            shortcutPreference != null) {
+            updateShortcutPreference();
+        }
+
         // Also after Android's settings, which may have changed it
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             autofillPreference != null) {
@@ -214,6 +237,39 @@ public class SettingsActivity extends TimeoutPreferenceActivity
     protected void onPause() {
         resumed = false;
         super.onPause();
+    }
+
+    /**
+     * Show whether the launcher can add a shortcut.
+     */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private void updateShortcutPreference() {
+        boolean supported = VaultShortcuts.isSupported(this);
+        shortcutPreference.setEnabled(supported);
+        shortcutPreference.setSummary(supported ?
+                                      R.string.vault_shortcut_summary :
+                                      R.string.vault_shortcut_not_supported);
+    }
+
+    /**
+     * Ask the launcher to add the shortcut of the vault the user is logged
+     * into to the home screen.
+     */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private void addShortcut() {
+        if (!Session.getInstance().isLoggedIn()) {
+            return;
+        }
+
+        // The launcher asks in its own activity, like the file picker. No
+        // result comes back: onResume() clears the timer, as always.
+        Session.getInstance().setExtendedTimeout(true);
+        String id = Vaults.getCurrentId(this);
+        if (!VaultShortcuts.pin(this, id, Vaults.getName(this, id))) {
+            Session.getInstance().setExtendedTimeout(false);
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.vault_shortcut_failed));
+        }
     }
 
     /**

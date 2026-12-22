@@ -53,6 +53,13 @@ so they cannot be read without it.
 <!-- Whether the vault opens with its entries or its 2FA codes after a login -->
 <string name="start_view_setting">Screen after login</string>
 <string name="start_view_failed">The setting could not be saved.</string>
+<!-- Adds a shortcut to the home screen that opens the vault the user is logged into -->
+<string name="vault_shortcut_setting">Add to home screen</string>
+<string name="vault_shortcut_summary">Adds a shortcut that opens the login screen on this vault</string>
+<string name="vault_shortcut_not_supported">Your home screen app can\'t add shortcuts.</string>
+<string name="vault_shortcut_failed">The shortcut could not be added.</string>
+<!-- Shown by the launcher when the shortcut of a deleted vault is tapped, and by VaultShortcutActivity -->
+<string name="vault_shortcut_gone">This vault no longer exists.</string>
 <string name="vault_delete_setting">Delete this vault</string>
 <string name="vault_delete_summary">Asks for its master password, and suggests an export first</string>
 <string name="vault_delete_question">Delete the vault \"%1$s\" and all its entries? This can\'t be undone. Export the entries first if you may need them.</string>

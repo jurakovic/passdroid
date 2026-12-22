@@ -238,6 +238,22 @@ public class Session {
         Session session = getInstance();
 
         cancelTimeoutAlarm(context);
+        logoutIfDue(context);
+
+        session.timeoutEnd = 0;
+        session.sleepTimeAtPause = -1;
+        session.extendedTimeout = false;
+    }
+
+    /**
+     * Log out if a logout is due whose broadcast hasn't come yet: the timeout
+     * has passed, or the device has slept, since the application went to the
+     * background. Unlike clearTimeoutTimer(), it leaves a running timer as it
+     * is, for a caller after which no screen of the session may come to the
+     * front.
+     */
+    public static void logoutIfDue(Context context) {
+        Session session = getInstance();
 
         if (session.timeoutEnd != 0 &&
             SystemClock.elapsedRealtime() >= session.timeoutEnd) {
@@ -255,10 +271,6 @@ public class Session {
             Utils.debug("Logout: the device slept in the background");
             session.setLoggedIn(false);
         }
-
-        session.timeoutEnd = 0;
-        session.sleepTimeAtPause = -1;
-        session.extendedTimeout = false;
     }
 
     /**
@@ -309,8 +321,7 @@ public class Session {
 
     /**
      * Log out because the screen has been turned off, if the user has chosen
-     * to be logged out then. Open activities finish themselves when they
-     * receive the timeout broadcast.
+     * to be logged out then, see logoutAndClose().
      */
     public static void screenOff(Context context) {
         Session session = getInstance();
@@ -318,8 +329,20 @@ public class Session {
             return;
         }
 
-        Utils.debug("Logout: a screen broadcast");
-        session.setLoggedIn(false);
+        logoutAndClose(context, "a screen broadcast");
+    }
+
+    /**
+     * Log out from outside the screens of the session. Open activities, also
+     * the autofill picker in the task of another application, finish
+     * themselves when they receive the timeout broadcast. It doesn't count as
+     * a logout by the user, see isLoggedOutByUser().
+     *
+     * @param reason what logs out, for the log.
+     */
+    public static void logoutAndClose(Context context, String reason) {
+        Utils.debug("Logout: " + reason);
+        getInstance().setLoggedIn(false);
 
         Intent intent = new Intent(TIMEOUT_ACTION);
         intent.setPackage(context.getPackageName());
