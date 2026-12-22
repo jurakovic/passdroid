@@ -27,13 +27,29 @@ import com.kodholken.passdroid.db.Vaults;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.os.Bundle;
 
 /**
  * Main activity of the application. This is started upon application startup
  * and will determine which parts to launch depending on the stored application
- * state.
+ * state. It is the root of the application's task: started on top of it, it
+ * finishes, so that the task shows as it was.
  */
 public class MainActivity extends Activity {	
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+    	super.onCreate(savedInstanceState);
+
+    	// Started on top of the application's own task. Android does that
+    	// instead of only bringing the task to the front when the intent
+    	// differs from the one that started the task, e.g. the launcher's
+    	// after an installer's "Open". Finishing here skips onResume(), so
+    	// the task shows as it was, without a second login screen or list.
+    	if (!isTaskRoot()) {
+    		finish();
+    	}
+    }
+
     @Override
     public void onResume() {
     	super.onResume();

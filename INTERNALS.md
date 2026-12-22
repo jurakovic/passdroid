@@ -172,6 +172,13 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
      table exists, runs `DbMigration.preLoginMigration()`, which stores the
      data version if there is none (see [Database](#database)), and starts
      `LoginActivity` if there is a vault, else `InitializeActivity`.
+
+   It is the root of the app's task. When the app is started with an intent
+   other than the one that started the task, e.g. from the launcher after an
+   installer's "Open", Android adds a second `MainActivity` on top of the
+   task instead of only bringing it to the front. That one finishes in
+   `onCreate()`, before `onResume()`, so the task shows as it was instead of
+   getting a second login screen or list.
 3. `InitializeActivity` creates the master key from the new password (at
    least 15 characters), stores the record in the default vault's database
    and logs in. Its two fields have eye buttons (`PasswordToggle`), as do
@@ -2433,6 +2440,11 @@ release:
 - On a fresh install, Back on the welcome screen leaves the app, and
   opening it again shows the welcome screen. On the login screen Back also
   leaves the app.
+- With the app closed, i.e. not in the recent apps, start a debug build with
+  `adb shell am start -n com.jurakovic.passdroid.debug/com.kodholken.passdroid.MainActivity`,
+  go home and tap its icon: there is one login screen, and Back leaves the
+  app. The same once logged in, with "Log out on close" off and an entry
+  open: the icon returns to that entry.
 - On the login screen, a screenshot is refused or black, and the recent
   apps show a blank preview. Logging in with the password and with the
   fingerprint still works. After a wrong password the field is empty, with
