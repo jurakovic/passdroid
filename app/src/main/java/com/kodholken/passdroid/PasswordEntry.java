@@ -216,10 +216,10 @@ public class PasswordEntry {
 
     /**
      * A copy of the entry encrypted with another key, e.g. to add it to
-     * another vault. It has every field the entry has and the pin, while a
-     * field the entry never had stays null. It holds only the encrypted
-     * values, and no id: it is a new entry. The entry itself is left as it
-     * is.
+     * another vault. It has every field the entry has, the pin and the tags,
+     * while another field the entry never had stays null. It holds only the
+     * encrypted values, and no id: it is a new entry. The entry itself is
+     * left as it is.
      *
      * @return the copy, or null if a stored field can't be decrypted with
      *         key, see isDecrypted(), or a field can't be encrypted with
@@ -269,12 +269,16 @@ public class PasswordEntry {
         encEmail = decEmail != null ? encrypt(key, decEmail) : null;
         encTotp  = decTotp  != null ? encrypt(key, decTotp)  : null;
         encDate  = decDate  != null ? encrypt(key, decDate)  : null;
-        encTags  = decTags  != null ? encrypt(key, decTags)  : null;
 
         // Always written, and of the same length either way, so a copy of
         // the database can't tell pinned from unpinned entries by null or
         // by length
         encPinned = encrypt(key, isPinned() ? "1" : "0");
+
+        // Always written too, so a copy of the database can't tell by null
+        // which entries were written before the tags existed: a login fills
+        // those, see DbMigration.fillEmptyValues()
+        encTags = decTags != null ? encrypt(key, decTags) : encryptNoTags(key);
     }
 
     /**
@@ -284,6 +288,15 @@ public class PasswordEntry {
      */
     public static String encryptPinned(byte [] key, boolean pinned) {
         return encrypt(key, pinned ? "1" : "0");
+    }
+
+    /**
+     * @return the encrypted value of an entry without tags, to write to the
+     *         column alone, or null if it can't be encrypted, e.g. without a
+     *         key.
+     */
+    public static String encryptNoTags(byte [] key) {
+        return encrypt(key, "");
     }
 
     /*
@@ -530,8 +543,9 @@ public class PasswordEntry {
     }
 
     /**
-     * @return after encryptAll(), false if a field with a value, or the pin,
-     *         wasn't encrypted, so the entry must not be stored.
+     * @return after encryptAll(), false if a field with a value, the pin or
+     *         the tags, which it always writes, weren't encrypted, so the
+     *         entry must not be stored.
      */
     public boolean isEncrypted() {
         return isEncrypted(decSystem, encSystem) &&
@@ -542,8 +556,7 @@ public class PasswordEntry {
                isEncrypted(decEmail, encEmail) &&
                isEncrypted(decTotp, encTotp) &&
                isEncrypted(decDate, encDate) &&
-               isEncrypted(decTags, encTags) &&
-               encPinned != null;
+               encPinned != null && encTags != null;
     }
 
     private static boolean isEncrypted(String decrypted, String encrypted) {

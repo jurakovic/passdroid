@@ -322,21 +322,20 @@ public class PasswordEntryTest {
         entry.setDecUsername("alice");
         entry.setDecPassword("secret");
         entry.setDecDate("2026-10-25");
-        entry.setDecTags("Work, bank");
-        // No email, 2FA secret, note or URL
+        // No email, 2FA secret, note, URL or tags
 
         entry.encryptAll(key);
         assertTrue(entry.isEncrypted());
         assertNull(entry.getEncNote());
 
-        // Every field with a value counts, the tags too
-        entry.setEncTags(null);
-        assertFalse(entry.isEncrypted());
-        entry.encryptAll(key);
-        assertTrue(entry.isEncrypted());
-
         // The pin is always written, so an entry without one isn't encrypted
         entry.setEncPinned(null);
+        assertFalse(entry.isEncrypted());
+
+        // So are the tags, also for an entry without any
+        entry.encryptAll(key);
+        assertTrue(entry.isEncrypted());
+        entry.setEncTags(null);
         assertFalse(entry.isEncrypted());
 
         // Without a key nothing is encrypted, and nothing throws
@@ -467,10 +466,11 @@ public class PasswordEntryTest {
         assertNull(copy.getEncNote());
         assertNull(copy.getEncUrl());
         assertNull(copy.getEncDate());
-        assertNull(copy.getEncTags());
-        // The pin is written for every entry, unpinned for one without
+        // The pin and the tags are written for every entry, unpinned and no
+        // tags for one without
         PasswordEntry decrypted = copy.decryptedCopy(newKey);
         assertEquals("0", decrypted.getDecPinned());
+        assertEquals("", decrypted.getDecTags());
         assertEquals("secret", decrypted.getDecPassword());
         assertTrue(decrypted.isDecrypted());
     }
@@ -541,6 +541,55 @@ public class PasswordEntryTest {
         assertFalse(Arrays.equals(Arrays.copyOf(first, 16), Arrays.copyOf(second, 16)));
         assertFalse(Arrays.equals(first, second));
         assertEquals(first.length, second.length);
+    }
+
+    @Test
+    public void everyEntryStoresTags() {
+        byte [] key = randomBytes(32);
+        // An entry from before the tags existed, as a master password change
+        // or a copy to another vault encrypts it again
+        PasswordEntry old = encryptedEntry(key);
+        old.setEncTags(null);
+        old = old.decryptedCopy(key);
+        assertNull(old.getDecTags());
+
+        old.encryptAll(key);
+
+        // Not null: a copy of the database can't tell which entries were
+        // written before the tags existed
+        assertTrue(old.isEncrypted());
+        PasswordEntry stored = new PasswordEntry();
+        stored.setEncTags(old.getEncTags());
+        stored.decryptListFields(key);
+        assertEquals("", stored.getDecTags());
+    }
+
+    @Test
+    public void encryptNoTagsGivesTheValueOfAnEntryWithoutTags() throws Exception {
+        byte [] key = randomBytes(32);
+
+        // As for the entries without a value, which a login fills one by one
+        String first = PasswordEntry.encryptNoTags(key);
+        String second = PasswordEntry.encryptNoTags(key);
+
+        PasswordEntry entry = new PasswordEntry();
+        entry.setEncTags(first);
+        entry.decryptListFields(key);
+        assertEquals("", entry.getDecTags());
+
+        // Of the length the editors' empty field gives, and with an IV of its
+        // own: equal values would show which entries were filled
+        PasswordEntry added = new PasswordEntry();
+        added.setDecSystem("Mail");
+        added.setDecTags("");
+        added.encryptAll(key);
+        assertEquals(added.getEncTags().length(), first.length());
+        assertFalse(Arrays.equals(Arrays.copyOf(Base64.decode(first), 16),
+                                  Arrays.copyOf(Base64.decode(second), 16)));
+        assertFalse(first.equals(second));
+
+        // Without a key nothing is encrypted, and nothing throws
+        assertNull(PasswordEntry.encryptNoTags(null));
     }
 
     @Test
