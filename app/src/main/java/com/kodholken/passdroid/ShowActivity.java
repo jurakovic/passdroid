@@ -134,7 +134,7 @@ public class ShowActivity extends SherlockTimeoutActivity {
         this.setContentView(R.layout.show);
         FontSetting.apply(this, R.id.system, R.id.email, R.id.username,
                           R.id.password, R.id.totp, R.id.totp_code, R.id.note,
-                          R.id.url, R.id.date);
+                          R.id.url, R.id.date, R.id.tags);
 
         // The password is hidden until the user chooses to show it
         passwordToggle = new PasswordToggle(
@@ -204,6 +204,7 @@ public class ShowActivity extends SherlockTimeoutActivity {
         showField(R.id.url_title, R.id.url, entry.decryptUrl(key));
         showField(R.id.date_title, R.id.date,
                   DateField.format(this, entry.decryptDate(key)));
+        showField(R.id.tags_title, R.id.tags, entry.getDecTags());
     }
 
     /**
@@ -321,7 +322,7 @@ public class ShowActivity extends SherlockTimeoutActivity {
      * the 2FA secret are copied after a confirmation, which also works while
      * they are hidden. The note is copied like a secret, marked as sensitive
      * and cleared later, since notes often hold recovery codes or PINs. The
-     * URL opens in the browser, and the date is not copied.
+     * URL opens in the browser, and the date and the tags are not copied.
      */
     private void setupClipboardActions() {
         boolean tap = PreferenceManager.getDefaultSharedPreferences(this).

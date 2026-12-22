@@ -42,6 +42,7 @@ public class StatisticsTest {
         stored.setEncUrl(values.getEncUrl());
         stored.setEncDate(values.getEncDate());
         stored.setEncPinned(values.getEncPinned());
+        stored.setEncTags(values.getEncTags());
         stored.decryptListFields(KEY);
         return stored;
     }
@@ -49,6 +50,12 @@ public class StatisticsTest {
     private static PasswordEntry pinnedEntry() {
         PasswordEntry values = values(null, null, null);
         values.setPinned(true);
+        return stored(values);
+    }
+
+    private static PasswordEntry taggedEntry(String tags) {
+        PasswordEntry values = values(null, null, null);
+        values.setDecTags(tags);
         return stored(values);
     }
 
@@ -67,6 +74,7 @@ public class StatisticsTest {
         values.setDecNote("Recovery codes");
         values.setDecUrl("https://example.com");
         values.setDecDate("2026-10-25T14:30");
+        values.setDecTags("Work, bank");
         values.setPinned(true);
         return stored(values);
     }
@@ -97,6 +105,8 @@ public class StatisticsTest {
         assertEquals(0, statistics.withNote);
         assertEquals(0, statistics.withUrl);
         assertEquals(0, statistics.withDate);
+        assertEquals(0, statistics.withTags);
+        assertEquals(0, statistics.differentTags);
         assertEquals(0, statistics.pinned);
     }
 
@@ -123,7 +133,62 @@ public class StatisticsTest {
         assertEquals(1, statistics.withNote);
         assertEquals(1, statistics.withUrl);
         assertEquals(1, statistics.withDate);
+        assertEquals(1, statistics.withTags);
+        assertEquals(2, statistics.differentTags);
         assertEquals(1, statistics.pinned);
+    }
+
+    @Test
+    public void countsTheEntriesWithTagsAndTheDifferentTags() {
+        // An entry from before the tags existed has none
+        PasswordEntry old = taggedEntry(null);
+
+        Statistics statistics = count(
+            taggedEntry("Work, bank"),
+            taggedEntry("work"),
+            taggedEntry("BANK, shopping, banking"),
+            taggedEntry(""), old);
+
+        assertEquals(5, statistics.entries);
+        assertEquals(3, statistics.withTags);
+        // Work, bank, shopping and banking
+        assertEquals(4, statistics.differentTags);
+    }
+
+    @Test
+    public void emptyTagsDontCount() {
+        // The editors and an import store none of these, see Tags.normalize()
+        Statistics statistics = count(taggedEntry(","), taggedEntry(" , ,"),
+                                      taggedEntry("bank,, bank "));
+
+        assertEquals(1, statistics.withTags);
+        assertEquals(1, statistics.differentTags);
+    }
+
+    @Test
+    public void damagedTagsDontCount() throws Exception {
+        PasswordEntry entry = taggedEntry("bank");
+        entry.setEncTags(damage(entry.getEncTags()));
+        entry.decryptListFields(KEY);
+
+        Statistics statistics = count(entry);
+
+        assertEquals(0, statistics.withTags);
+        assertEquals(0, statistics.differentTags);
+    }
+
+    @Test
+    public void tagsIgnoreCaseInATurkishLocale() {
+        Locale locale = Locale.getDefault();
+        try {
+            // Where "I" lower-cases to a dotless i
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+
+            assertEquals(1, count(taggedEntry("MAIL"),
+                                  taggedEntry("mail")).differentTags);
+        } finally {
+            Locale.setDefault(locale);
+        }
     }
 
     @Test
@@ -173,6 +238,7 @@ public class StatisticsTest {
             values.setDecNote(value);
             values.setDecUrl(value);
             values.setDecDate(value);
+            values.setDecTags(value);
             entries[i] = stored(values);
         }
 

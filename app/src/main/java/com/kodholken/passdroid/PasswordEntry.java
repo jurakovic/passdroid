@@ -97,6 +97,7 @@ public class PasswordEntry {
     private String encTotp;
     private String encDate;
     private String encPinned;
+    private String encTags;
 
     private String decSystem;
     private String decUsername;
@@ -107,6 +108,7 @@ public class PasswordEntry {
     private String decTotp;   // 2FA secret, see Totp
     private String decDate;   // See DateField
     private String decPinned; // "1" if the entry is pinned to the top of the lists
+    private String decTags;   // Separated by commas, see Tags
 
     public void decryptAll(byte [] key) {
         decSystem   = decrypt(key, encSystem);
@@ -129,25 +131,27 @@ public class PasswordEntry {
         decTotp  = encTotp  != null ? decrypt(key, encTotp)  : null;
         decDate  = encDate  != null ? decrypt(key, encDate)  : null;
         decPinned = encPinned != null ? decrypt(key, encPinned) : null;
+        decTags  = encTags  != null ? decrypt(key, encTags)  : null;
     }
 
     /**
      * Decrypt only the fields that the list of entries shows, searches and
-     * orders by: the system, the username, the email and the pin. The
-     * others are decrypted when they are needed, with decryptPassword() etc.,
-     * and are not kept.
+     * orders by: the system, the username, the email, the tags and the pin.
+     * The others are decrypted when they are needed, with decryptPassword()
+     * etc., and are not kept.
      */
     public void decryptListFields(byte [] key) {
         decSystem   = decrypt(key, encSystem);
         decUsername = decrypt(key, encUsername);
         decEmail    = encEmail != null ? decrypt(key, encEmail) : null;
         decPinned   = encPinned != null ? decrypt(key, encPinned) : null;
+        decTags     = encTags  != null ? decrypt(key, encTags)  : null;
     }
 
     /**
      * Whether a search finds the entry, in the list of entries, its 2FA codes
      * and the autofill picker: the text is part of the decrypted system,
-     * username or email, ignoring case. A field that is null or didn't
+     * username, email or tags, ignoring case. A field that is null or didn't
      * decrypt matches nothing.
      *
      * Case is ignored by lower-casing with Locale.ROOT: in the default locale
@@ -162,7 +166,7 @@ public class PasswordEntry {
 
         String filter = text.toLowerCase(Locale.ROOT);
         return contains(decSystem, filter) || contains(decUsername, filter) ||
-               contains(decEmail, filter);
+               contains(decEmail, filter) || contains(decTags, filter);
     }
 
     private static boolean contains(String value, String filter) {
@@ -205,6 +209,7 @@ public class PasswordEntry {
         copy.encTotp     = encTotp;
         copy.encDate     = encDate;
         copy.encPinned   = encPinned;
+        copy.encTags     = encTags;
         copy.decryptAll(key);
         return copy;
     }
@@ -240,6 +245,7 @@ public class PasswordEntry {
         copy.decTotp     = null;
         copy.decDate     = null;
         copy.decPinned   = null;
+        copy.decTags     = null;
         return encrypted ? copy : null;
     }
 
@@ -263,6 +269,7 @@ public class PasswordEntry {
         encEmail = decEmail != null ? encrypt(key, decEmail) : null;
         encTotp  = decTotp  != null ? encrypt(key, decTotp)  : null;
         encDate  = decDate  != null ? encrypt(key, decDate)  : null;
+        encTags  = decTags  != null ? encrypt(key, decTags)  : null;
 
         // Always written, and of the same length either way, so a copy of
         // the database can't tell pinned from unpinned entries by null or
@@ -392,7 +399,7 @@ public class PasswordEntry {
     public boolean canDecrypt(byte [] key) {
         String [] fields = {
             encSystem, encUsername, encPassword, encNote, encUrl, encEmail,
-            encTotp, encDate, encPinned
+            encTotp, encDate, encPinned, encTags
         };
         for (String encrypted : fields) {
             if (encrypted == null) {
@@ -502,7 +509,8 @@ public class PasswordEntry {
                isDecrypted(encEmail, decEmail) &&
                isDecrypted(encTotp, decTotp) &&
                isDecrypted(encDate, decDate) &&
-               isDecrypted(encPinned, decPinned);
+               isDecrypted(encPinned, decPinned) &&
+               isDecrypted(encTags, decTags);
     }
 
     /**
@@ -513,7 +521,8 @@ public class PasswordEntry {
         return isDecrypted(encSystem, decSystem) &&
                isDecrypted(encUsername, decUsername) &&
                isDecrypted(encEmail, decEmail) &&
-               isDecrypted(encPinned, decPinned);
+               isDecrypted(encPinned, decPinned) &&
+               isDecrypted(encTags, decTags);
     }
 
     private static boolean isDecrypted(String encrypted, String decrypted) {
@@ -533,6 +542,7 @@ public class PasswordEntry {
                isEncrypted(decEmail, encEmail) &&
                isEncrypted(decTotp, encTotp) &&
                isEncrypted(decDate, encDate) &&
+               isEncrypted(decTags, encTags) &&
                encPinned != null;
     }
 
@@ -709,5 +719,17 @@ public class PasswordEntry {
     }
     public void setPinned(boolean pinned) {
         decPinned = pinned ? "1" : "0";
+    }
+    public String getEncTags() {
+        return encTags;
+    }
+    public void setEncTags(String encTags) {
+        this.encTags = encTags;
+    }
+    public String getDecTags() {
+        return decTags;
+    }
+    public void setDecTags(String decTags) {
+        this.decTags = decTags;
     }
 }

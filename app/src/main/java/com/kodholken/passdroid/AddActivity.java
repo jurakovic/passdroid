@@ -70,7 +70,7 @@ public class AddActivity extends SherlockTimeoutActivity {
     // Every text field, except the date
     private static final int [] TEXT_FIELDS = {
         R.id.system, R.id.email, R.id.username, R.id.password, R.id.totp,
-        R.id.note, R.id.url
+        R.id.note, R.id.url, R.id.tags
     };
 
     @Override
@@ -79,7 +79,7 @@ public class AddActivity extends SherlockTimeoutActivity {
         setContentView(R.layout.add);
         FontSetting.apply(this, R.id.system, R.id.email, R.id.username,
                           R.id.password, R.id.totp, R.id.note, R.id.url,
-                          R.id.date);
+                          R.id.date, R.id.tags);
 
         password = (EditText) findViewById(R.id.password);
         // A new password is visible while it is entered
@@ -147,6 +147,7 @@ public class AddActivity extends SherlockTimeoutActivity {
         values.setDecNote(text(R.id.note));
         values.setDecUrl(text(R.id.url));
         values.setDecDate(date.getValue());
+        values.setDecTags(text(R.id.tags));
         return values;
     }
 
@@ -163,6 +164,7 @@ public class AddActivity extends SherlockTimeoutActivity {
         ((TextView) findViewById(R.id.note)).setText(values.getDecNote());
         ((TextView) findViewById(R.id.url)).setText(values.getDecUrl());
         date.setValue(values.getDecDate());
+        ((TextView) findViewById(R.id.tags)).setText(values.getDecTags());
     }
 
     /**
@@ -303,6 +305,10 @@ public class AddActivity extends SherlockTimeoutActivity {
             "Please enter a system name before adding the password.");
             return ;
         }
+
+        // Normalized only for the database: readFields() gives the tags as
+        // they were typed, which hasChanges() compares
+        entry.setDecTags(Tags.normalize(entry.getDecTags()));
 
         entry.encryptAll(key);
         if (!entry.isEncrypted()) {

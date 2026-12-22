@@ -22,5 +22,5 @@ package com.kodholken.passdroid;
 public class Constants {
     // The database of the first vault, see db.Vaults
     public static final String  DBNAME = "password.db";
-    public static final int     DBVERSION = 4;
+    public static final int     DBVERSION = 5;
 }

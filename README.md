@@ -61,20 +61,24 @@ other password managers](#compared-with-other-password-managers).
 ### Entries
 
 Each entry has a **system** (the name of the service, required), **email**,
-**username**, **password**, **2FA secret**, **URL**, **date** and **note**,
-in that order. The note comes last and can have several lines. Every field
-is encrypted.
+**username**, **password**, **2FA secret**, **URL**, **date**, **tags** and
+**note**, in that order. The note comes last and can have several lines.
+Every field is encrypted.
 
 - The list is sorted by system, with the pinned entries first, and shows the
   username, or the email if there is no username, unless "Display username"
-  is off. Search matches the system, username and email, and the x in the
-  search field clears it.
+  is off. Search matches the system, username, email and tags, and the x in
+  the search field clears it.
+- **Tags** group entries, e.g. `work, bank`: type any number of them,
+  separated by commas, and search for one to find its entries. Spaces around
+  a tag, empty tags and repeats, also in another case, are dropped when you
+  save.
 - **Pin to top** in the menu of the entry screen pins an entry, e.g. a
   service you use often. A pinned entry has a pin icon and comes first in
   the list and on the 2FA codes screen. **Unpin** puts it back in its place.
 - A long press on an entry in the list asks whether to copy its password.
 - **Statistics** in the list menu counts the entries, how many have each
-  field, how many different emails and usernames they have, how many
+  field, how many different emails, usernames and tags they have, how many
   passwords are used by more than one entry, and how many entries are
   pinned.
 - On the entry screen a tap on the system, email, username or note copies
@@ -292,8 +296,7 @@ offered there.
   asks for that password first. Exports of the original Passdroid can be
   imported.
 - A file in a newer format, from a later version of Passdroid++, is refused
-  until you update Passdroid++. An export with the screen after login is no
-  newer format: a version without that setting imports it without it.
+  until you update Passdroid++.
 - **Importing replaces all entries** with those in the file. The file's
   screen after login is set only if "Also set this vault's settings" is
   ticked, and its app settings, the same in every vault, are applied only
@@ -454,9 +457,11 @@ of Passdroid++.
 - Vaults, each with its own master password and entries.
 - Autofill of logins in other apps and browsers.
 - Email, 2FA secret and date fields.
+- Tags, any number for each entry.
 - 2FA codes on the entry and on their own screen, scanning of setup QR codes,
   and showing a secret as a QR code.
-- Search also matches the username and the email, not only the system.
+- Search also matches the username, the email and the tags, not only the
+  system.
 - Pin entries to the top of the lists, e.g. the ones you use often.
 - Dark theme and a theme setting, a monospace font option and a font size
   setting.

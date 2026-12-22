@@ -9,8 +9,8 @@ import android.widget.TextView;
 
 /**
  * Shows how many entries there are, how many have each field, how many
- * different emails and usernames they have, and how many passwords more
- * than one entry uses. See Statistics.
+ * different emails, usernames and tags they have, how many passwords more
+ * than one entry uses, and how many entries are pinned. See Statistics.
  */
 public class StatisticsActivity extends TimeoutActivity {
     private TableLayout table;
@@ -60,6 +60,8 @@ public class StatisticsActivity extends TimeoutActivity {
         addRow(R.string.statistics_notes, entries(statistics.withNote));
         addRow(R.string.statistics_urls, entries(statistics.withUrl));
         addRow(R.string.statistics_dates, entries(statistics.withDate));
+        addRow(R.string.statistics_tags,
+               withDifferent(statistics.withTags, statistics.differentTags));
         addRow(R.string.statistics_pinned, entries(statistics.pinned));
     }
 

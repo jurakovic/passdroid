@@ -219,6 +219,22 @@
 
     <TextView
       android:paddingTop="10dip"
+      android:text="@string/tags"
+      android:textSize="13sp"
+      android:layout_width="fill_parent"
+      android:layout_height="wrap_content"/>
+
+    <EditText
+      android:imeOptions="flagNoPersonalizedLearning"
+      android:id="@+id/tags"
+      android:singleLine="true"
+      android:inputType="text"
+      android:hint="@string/tags_hint"
+      android:layout_width="fill_parent"
+      android:layout_height="wrap_content"/>
+
+    <TextView
+      android:paddingTop="10dip"
       android:text="@string/note"
       android:textSize="13sp"
       android:layout_width="fill_parent"

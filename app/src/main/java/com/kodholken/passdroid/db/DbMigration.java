@@ -234,6 +234,12 @@ public class DbMigration {
                         "from " + oldVersion + " to " + newVersion);
             db.execSQL("ALTER TABLE data ADD COLUMN pinned TEXT");
         }
+
+        if (oldVersion < 5 && newVersion >= 5 && hasTable(db, "data")) {
+            Utils.debug("Adding table column 'tags' due to version upgrade " +
+                        "from " + oldVersion + " to " + newVersion);
+            db.execSQL("ALTER TABLE data ADD COLUMN tags TEXT");
+        }
     }
 
     private static boolean hasTable(SQLiteDatabase db, String table) {

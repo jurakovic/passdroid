@@ -152,6 +152,7 @@ public class PasswordEntryTest {
         entry.setDecNote("note");
         entry.setDecUrl("https://example.com");
         entry.setDecDate("2026-10-25T14:30");
+        entry.setDecTags("Work, bank");
         entry.setPinned(pinned);
         entry.encryptAll(key);
 
@@ -167,6 +168,7 @@ public class PasswordEntryTest {
         stored.setEncUrl(entry.getEncUrl());
         stored.setEncDate(entry.getEncDate());
         stored.setEncPinned(entry.getEncPinned());
+        stored.setEncTags(entry.getEncTags());
         return stored;
     }
 
@@ -180,6 +182,7 @@ public class PasswordEntryTest {
         assertEquals("Mail", entry.getDecSystem());
         assertEquals("alice@example.com", entry.getDecEmail());
         assertEquals("alice", entry.getDecUsername());
+        assertEquals("Work, bank", entry.getDecTags());
         assertNull(entry.getDecPassword());
         assertNull(entry.getDecTotp());
         assertNull(entry.getDecNote());
@@ -208,22 +211,26 @@ public class PasswordEntryTest {
         assertEquals("secret", copy.getDecPassword());
         assertEquals("JBSWY3DPEHPK3PXP", copy.getDecTotp());
         assertEquals("2026-10-25T14:30", copy.getDecDate());
+        assertEquals("Work, bank", copy.getDecTags());
         assertNull(entry.getDecPassword());
     }
 
     @Test
     public void fieldsOfOldEntriesAreNull() {
-        // Entries added before the email, 2FA secret, date and pin existed
+        // Entries added before the email, 2FA secret, date, pin and tags
+        // existed
         byte [] key = randomBytes(32);
         PasswordEntry entry = encryptedEntry(key, true);
         entry.setEncEmail(null);
         entry.setEncTotp(null);
         entry.setEncDate(null);
         entry.setEncPinned(null);
+        entry.setEncTags(null);
 
         entry.decryptListFields(key);
 
         assertNull(entry.getDecEmail());
+        assertNull(entry.getDecTags());
         assertNull(entry.decryptTotp(key));
         assertNull(entry.decryptDate(key));
         assertNull(entry.getDecPinned());
@@ -273,6 +280,23 @@ public class PasswordEntryTest {
     }
 
     @Test
+    public void damagedTagsDamageTheEntry() throws Exception {
+        byte [] key = randomBytes(32);
+        PasswordEntry entry = encryptedEntry(key);
+        entry.setEncTags(damage(entry.getEncTags()));
+
+        entry.decryptListFields(key);
+
+        assertNull(entry.getDecTags());
+        // The other list fields are still there
+        assertEquals("Mail", entry.getDecSystem());
+        assertFalse(entry.listFieldsDecrypted());
+        assertFalse(entry.canDecrypt(key));
+        assertFalse(entry.decryptedCopy(key).isDecrypted());
+        assertNull(entry.encryptedCopy(key, randomBytes(32)));
+    }
+
+    @Test
     public void canDecryptAnEntryWithoutTheNewerFields() {
         byte [] key = randomBytes(32);
         PasswordEntry entry = encryptedEntry(key);
@@ -282,6 +306,7 @@ public class PasswordEntryTest {
         entry.setEncNote(null);
         entry.setEncUrl(null);
         entry.setEncPinned(null);
+        entry.setEncTags(null);
 
         assertTrue(entry.canDecrypt(key));
         assertTrue(entry.decryptedCopy(key).isDecrypted());
@@ -297,11 +322,18 @@ public class PasswordEntryTest {
         entry.setDecUsername("alice");
         entry.setDecPassword("secret");
         entry.setDecDate("2026-10-25");
+        entry.setDecTags("Work, bank");
         // No email, 2FA secret, note or URL
 
         entry.encryptAll(key);
         assertTrue(entry.isEncrypted());
         assertNull(entry.getEncNote());
+
+        // Every field with a value counts, the tags too
+        entry.setEncTags(null);
+        assertFalse(entry.isEncrypted());
+        entry.encryptAll(key);
+        assertTrue(entry.isEncrypted());
 
         // The pin is always written, so an entry without one isn't encrypted
         entry.setEncPinned(null);
@@ -355,7 +387,7 @@ public class PasswordEntryTest {
                entry.getDecPassword() == null && entry.getDecNote() == null &&
                entry.getDecUrl() == null && entry.getDecEmail() == null &&
                entry.getDecTotp() == null && entry.getDecDate() == null &&
-               entry.getDecPinned() == null;
+               entry.getDecPinned() == null && entry.getDecTags() == null;
     }
 
     @Test
@@ -384,6 +416,7 @@ public class PasswordEntryTest {
             assertEquals("note", decrypted.getDecNote());
             assertEquals("https://example.com", decrypted.getDecUrl());
             assertEquals("2026-10-25T14:30", decrypted.getDecDate());
+            assertEquals("Work, bank", decrypted.getDecTags());
             assertEquals(pinned, decrypted.isPinned());
 
             // Not with the key of the entry. One value may pass the padding
@@ -414,7 +447,8 @@ public class PasswordEntryTest {
 
     @Test
     public void anEncryptedCopyOfAnOldEntryHasNoNewerFields() {
-        // Added before the email, 2FA secret, note, URL, date and pin existed
+        // Added before the email, 2FA secret, note, URL, date, pin and tags
+        // existed
         byte [] key = randomBytes(32);
         byte [] newKey = randomBytes(32);
         PasswordEntry entry = encryptedEntry(key);
@@ -424,6 +458,7 @@ public class PasswordEntryTest {
         entry.setEncUrl(null);
         entry.setEncDate(null);
         entry.setEncPinned(null);
+        entry.setEncTags(null);
 
         PasswordEntry copy = entry.encryptedCopy(key, newKey);
 
@@ -432,6 +467,7 @@ public class PasswordEntryTest {
         assertNull(copy.getEncNote());
         assertNull(copy.getEncUrl());
         assertNull(copy.getEncDate());
+        assertNull(copy.getEncTags());
         // The pin is written for every entry, unpinned for one without
         PasswordEntry decrypted = copy.decryptedCopy(newKey);
         assertEquals("0", decrypted.getDecPinned());
@@ -693,6 +729,23 @@ public class PasswordEntryTest {
     }
 
     @Test
+    public void searchMatchesPartOfATagInAnyCase() {
+        PasswordEntry entry = searchEntry("PayPal", "alice", null);
+        entry.setDecTags("Work, banking");
+
+        assertTrue(entry.matchesSearch("bank"));
+        assertTrue(entry.matchesSearch("BANK"));
+        assertTrue(entry.matchesSearch("wor"));
+        assertFalse(entry.matchesSearch("shopping"));
+
+        // As in the list, where the entries have their list fields decrypted
+        byte [] key = randomBytes(32);
+        PasswordEntry stored = encryptedEntry(key);
+        stored.decryptListFields(key);
+        assertTrue(stored.matchesSearch("bank"));
+    }
+
+    @Test
     public void anEmptySearchMatchesEveryEntry() {
         assertTrue(searchEntry("Bank", "alice", "alice@example.com").matchesSearch(null));
         assertTrue(searchEntry("Bank", "alice", "alice@example.com").matchesSearch(""));
@@ -723,6 +776,9 @@ public class PasswordEntryTest {
             assertTrue(searchEntry("Instagram", null, null).matchesSearch("insta"));
             assertTrue(searchEntry("instagram", null, null).matchesSearch("INSTA"));
             assertTrue(searchEntry(null, "MIKE", null).matchesSearch("mike"));
+            PasswordEntry tagged = searchEntry("PayPal", null, null);
+            tagged.setDecTags("BILLS");
+            assertTrue(tagged.matchesSearch("bills"));
         } finally {
             Locale.setDefault(locale);
         }
