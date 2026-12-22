@@ -97,6 +97,7 @@ public class PasswordEntry {
     private String encTotp;
     private String encDate;
     private String encPinned;
+    private String encTags;
 
     private String decSystem;
     private String decUsername;
@@ -107,6 +108,7 @@ public class PasswordEntry {
     private String decTotp;   // 2FA secret, see Totp
     private String decDate;   // See DateField
     private String decPinned; // "1" if the entry is pinned to the top of the lists
+    private String decTags;   // Separated by commas, see Tags
 
     public void decryptAll(byte [] key) {
         decSystem   = decrypt(key, encSystem);
@@ -129,25 +131,27 @@ public class PasswordEntry {
         decTotp  = encTotp  != null ? decrypt(key, encTotp)  : null;
         decDate  = encDate  != null ? decrypt(key, encDate)  : null;
         decPinned = encPinned != null ? decrypt(key, encPinned) : null;
+        decTags  = encTags  != null ? decrypt(key, encTags)  : null;
     }
 
     /**
      * Decrypt only the fields that the list of entries shows, searches and
-     * orders by: the system, the username, the email and the pin. The
-     * others are decrypted when they are needed, with decryptPassword() etc.,
-     * and are not kept.
+     * orders by: the system, the username, the email, the tags and the pin.
+     * The others are decrypted when they are needed, with decryptPassword()
+     * etc., and are not kept.
      */
     public void decryptListFields(byte [] key) {
         decSystem   = decrypt(key, encSystem);
         decUsername = decrypt(key, encUsername);
         decEmail    = encEmail != null ? decrypt(key, encEmail) : null;
         decPinned   = encPinned != null ? decrypt(key, encPinned) : null;
+        decTags     = encTags  != null ? decrypt(key, encTags)  : null;
     }
 
     /**
      * Whether a search finds the entry, in the list of entries, its 2FA codes
      * and the autofill picker: the text is part of the decrypted system,
-     * username or email, ignoring case. A field that is null or didn't
+     * username, email or tags, ignoring case. A field that is null or didn't
      * decrypt matches nothing.
      *
      * Case is ignored by lower-casing with Locale.ROOT: in the default locale
@@ -162,7 +166,7 @@ public class PasswordEntry {
 
         String filter = text.toLowerCase(Locale.ROOT);
         return contains(decSystem, filter) || contains(decUsername, filter) ||
-               contains(decEmail, filter);
+               contains(decEmail, filter) || contains(decTags, filter);
     }
 
     private static boolean contains(String value, String filter) {
@@ -205,16 +209,17 @@ public class PasswordEntry {
         copy.encTotp     = encTotp;
         copy.encDate     = encDate;
         copy.encPinned   = encPinned;
+        copy.encTags     = encTags;
         copy.decryptAll(key);
         return copy;
     }
 
     /**
      * A copy of the entry encrypted with another key, e.g. to add it to
-     * another vault. It has every field the entry has and the pin, while a
-     * field the entry never had stays null. It holds only the encrypted
-     * values, and no id: it is a new entry. The entry itself is left as it
-     * is.
+     * another vault. It has every field the entry has, the pin and the tags,
+     * while another field the entry never had stays null. It holds only the
+     * encrypted values, and no id: it is a new entry. The entry itself is
+     * left as it is.
      *
      * @return the copy, or null if a stored field can't be decrypted with
      *         key, see isDecrypted(), or a field can't be encrypted with
@@ -240,6 +245,7 @@ public class PasswordEntry {
         copy.decTotp     = null;
         copy.decDate     = null;
         copy.decPinned   = null;
+        copy.decTags     = null;
         return encrypted ? copy : null;
     }
 
@@ -268,6 +274,11 @@ public class PasswordEntry {
         // the database can't tell pinned from unpinned entries by null or
         // by length
         encPinned = encrypt(key, isPinned() ? "1" : "0");
+
+        // Always written too, so a copy of the database can't tell by null
+        // which entries were written before the tags existed: a login fills
+        // those, see DbMigration.fillEmptyValues()
+        encTags = decTags != null ? encrypt(key, decTags) : encryptNoTags(key);
     }
 
     /**
@@ -277,6 +288,15 @@ public class PasswordEntry {
      */
     public static String encryptPinned(byte [] key, boolean pinned) {
         return encrypt(key, pinned ? "1" : "0");
+    }
+
+    /**
+     * @return the encrypted value of an entry without tags, to write to the
+     *         column alone, or null if it can't be encrypted, e.g. without a
+     *         key.
+     */
+    public static String encryptNoTags(byte [] key) {
+        return encrypt(key, "");
     }
 
     /*
@@ -392,7 +412,7 @@ public class PasswordEntry {
     public boolean canDecrypt(byte [] key) {
         String [] fields = {
             encSystem, encUsername, encPassword, encNote, encUrl, encEmail,
-            encTotp, encDate, encPinned
+            encTotp, encDate, encPinned, encTags
         };
         for (String encrypted : fields) {
             if (encrypted == null) {
@@ -502,7 +522,8 @@ public class PasswordEntry {
                isDecrypted(encEmail, decEmail) &&
                isDecrypted(encTotp, decTotp) &&
                isDecrypted(encDate, decDate) &&
-               isDecrypted(encPinned, decPinned);
+               isDecrypted(encPinned, decPinned) &&
+               isDecrypted(encTags, decTags);
     }
 
     /**
@@ -513,7 +534,8 @@ public class PasswordEntry {
         return isDecrypted(encSystem, decSystem) &&
                isDecrypted(encUsername, decUsername) &&
                isDecrypted(encEmail, decEmail) &&
-               isDecrypted(encPinned, decPinned);
+               isDecrypted(encPinned, decPinned) &&
+               isDecrypted(encTags, decTags);
     }
 
     private static boolean isDecrypted(String encrypted, String decrypted) {
@@ -521,8 +543,9 @@ public class PasswordEntry {
     }
 
     /**
-     * @return after encryptAll(), false if a field with a value, or the pin,
-     *         wasn't encrypted, so the entry must not be stored.
+     * @return after encryptAll(), false if a field with a value, the pin or
+     *         the tags, which it always writes, weren't encrypted, so the
+     *         entry must not be stored.
      */
     public boolean isEncrypted() {
         return isEncrypted(decSystem, encSystem) &&
@@ -533,7 +556,7 @@ public class PasswordEntry {
                isEncrypted(decEmail, encEmail) &&
                isEncrypted(decTotp, encTotp) &&
                isEncrypted(decDate, encDate) &&
-               encPinned != null;
+               encPinned != null && encTags != null;
     }
 
     private static boolean isEncrypted(String decrypted, String encrypted) {
@@ -709,5 +732,17 @@ public class PasswordEntry {
     }
     public void setPinned(boolean pinned) {
         decPinned = pinned ? "1" : "0";
+    }
+    public String getEncTags() {
+        return encTags;
+    }
+    public void setEncTags(String encTags) {
+        this.encTags = encTags;
+    }
+    public String getDecTags() {
+        return decTags;
+    }
+    public void setDecTags(String decTags) {
+        this.decTags = decTags;
     }
 }

@@ -30,6 +30,7 @@ public class EntryDraftTest {
         values.setDecEmail("alice@example.com");
         values.setDecTotp("JBSWY3DPEHPK3PXP");
         values.setDecDate(null);
+        values.setDecTags("Work, bank");
         return values;
     }
 
@@ -44,6 +45,7 @@ public class EntryDraftTest {
         encrypted.setEncEmail(null);
         encrypted.setEncTotp("dG90cA==");
         encrypted.setEncDate("ZGF0ZQ==");
+        encrypted.setEncTags("dGFncw==");
 
         for (long entryId : new long [] { -1, 42 }) {
             String value = EntryDraft.encode(encrypted, entryId, 1234567890123L);
@@ -61,17 +63,54 @@ public class EntryDraftTest {
             assertNull(draft.values.getEncEmail());
             assertEquals("dG90cA==", draft.values.getEncTotp());
             assertEquals("ZGF0ZQ==", draft.values.getEncDate());
+            assertEquals("dGFncw==", draft.values.getEncTags());
         }
     }
 
     @Test
     public void decodeRejectsOtherText() {
         assertNull(EntryDraft.decode(""));
-        assertNull(EntryDraft.decode("v1|-1|0|a|b"));
-        assertNull(EntryDraft.decode("v2|-1|0|||||||||"));
-        assertNull(EntryDraft.decode("v1|x|0|||||||||"));
-        assertNull(EntryDraft.decode("v1|-1|0||||||||||"));
-        assertNotNull(EntryDraft.decode("v1|-1|0||||||||"));
+        assertNull(EntryDraft.decode("v2|-1|0|a|b"));
+        assertNull(EntryDraft.decode("v3" + fields(9)));
+        assertNull(EntryDraft.decode("v2|x|0|||||||||"));
+        // Nine fields in v2, and eight in v1, which had no tags
+        assertNull(EntryDraft.decode("v2" + fields(8)));
+        assertNull(EntryDraft.decode("v2" + fields(10)));
+        assertNotNull(EntryDraft.decode("v2" + fields(9)));
+        assertNull(EntryDraft.decode("v1" + fields(7)));
+        assertNull(EntryDraft.decode("v1" + fields(9)));
+        assertNotNull(EntryDraft.decode("v1" + fields(8)));
+    }
+
+    /**
+     * @return a draft's text after the version, for a new entry with this
+     *         many empty fields.
+     */
+    private static String fields(int count) {
+        StringBuilder text = new StringBuilder("|-1|0");
+        for (int i = 0; i < count; i++) {
+            text.append('|');
+        }
+        return text.toString();
+    }
+
+    @Test
+    public void decodesADraftOfTheVersionBeforeTheTags() {
+        // Stored by a logout before an update of the app
+        PasswordEntry values = values();
+        values.setDecDate("2026-11-24T10:00");
+        String value = EntryDraft.encrypt(KEY, values, 7, 1000);
+        String v1 = "v1" + value.substring(2, value.lastIndexOf('|'));
+
+        EntryDraft.Draft draft = EntryDraft.decrypt(v1, KEY);
+
+        assertNotNull(draft);
+        assertEquals(7, draft.entryId);
+        assertEquals(1000, draft.savedAt);
+        assertEquals("GitHub", draft.values.getDecSystem());
+        assertEquals("s3cret|with|bars", draft.values.getDecPassword());
+        assertEquals("2026-11-24T10:00", draft.values.getDecDate());
+        assertNull(draft.values.getDecTags());
     }
 
     @Test
@@ -80,9 +119,10 @@ public class EntryDraftTest {
         String value = EntryDraft.encrypt(KEY, values, 7, 1000);
 
         assertNotNull(value);
-        assertTrue(value.startsWith("v1|7|1000|"));
+        assertTrue(value.startsWith("v2|7|1000|"));
         // Nothing is stored in the clear
-        assertTrue(!value.contains("GitHub") && !value.contains("s3cret"));
+        assertTrue(!value.contains("GitHub") && !value.contains("s3cret") &&
+                   !value.contains("Work, bank"));
 
         EntryDraft.Draft draft = EntryDraft.decrypt(value, KEY);
         assertNotNull(draft);
@@ -96,6 +136,7 @@ public class EntryDraftTest {
         assertEquals("alice@example.com", draft.values.getDecEmail());
         assertEquals("JBSWY3DPEHPK3PXP", draft.values.getDecTotp());
         assertNull(draft.values.getDecDate());
+        assertEquals("Work, bank", draft.values.getDecTags());
 
         // The values given are not changed
         assertNull(values.getEncPassword());
@@ -128,6 +169,11 @@ public class EntryDraftTest {
 
         changed = values();
         changed.setDecPassword("other");
+        assertTrue(EntryDraft.differ(values(), changed));
+
+        // As typed: not normalized, see Tags
+        changed = values();
+        changed.setDecTags("Work,bank");
         assertTrue(EntryDraft.differ(values(), changed));
     }
 }

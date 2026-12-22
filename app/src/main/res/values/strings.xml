@@ -280,6 +280,9 @@ would like to transfer this entry to</string>
 <string name="date">Date</string>
 <string name="date_not_set">Not set</string>
 <string name="clear_date">Clear date</string>
+<string name="tags">Tags</string>
+<!-- In the empty tags field of the add and edit screens -->
+<string name="tags_hint">Separated by commas</string>
 <string name="clear_search">Clear search</string>
 <string name="generator_options">Password generator</string>
 <string name="replace_password">Replace the password with a new one?</string>
@@ -384,6 +387,7 @@ would like to transfer this entry to</string>
 <string name="statistics_notes">Notes</string>
 <string name="statistics_urls">URLs</string>
 <string name="statistics_dates">Dates</string>
+<string name="statistics_tags">Tags</string>
 <string name="statistics_pinned">Pinned</string>
 <!-- How many entries have a field -->
 <plurals name="statistics_entry_count">

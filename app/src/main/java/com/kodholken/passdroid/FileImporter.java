@@ -290,6 +290,7 @@ public class FileImporter {
      *   3  Passdroid++: CDATA values, the email, 2FA secret and date fields
      *      and the settings. Its first builds were numbered 2.4.
      *   4  Passdroid++: the pinned field
+     *   5  Passdroid++: the tags field
      *
      * @throws FileImporterException if the version is invalid.
      */
@@ -354,8 +355,8 @@ public class FileImporter {
                 } else if (nodes.item(i).getNodeName().equals("vault-settings")) {
                     vaultSettings = parseSettingsNode(nodes.item(i));
                 }
-                // Other elements are skipped, as versions before this one
-                // skip <vault-settings>
+                // Other elements are skipped, as versions that don't know
+                // <vault-settings> skip it
             }
 
             passwordEntries = entries.toArray(new PasswordEntry [entries.size()]);
@@ -390,6 +391,7 @@ public class FileImporter {
             String email = "";
             String totp = "";
             String date = "";
+            String tags = "";
             boolean pinned = false;
 
             NodeList nodes = system.getChildNodes();
@@ -412,6 +414,8 @@ public class FileImporter {
                     totp = node.getTextContent();
                 } else if (node.getNodeName().equals("date")) {
                     date = node.getTextContent();
+                } else if (node.getNodeName().equals("tags")) {
+                    tags = node.getTextContent();
                 } else if (node.getNodeName().equals("pinned")) {
                     pinned = node.getTextContent().equals("true");
                 }
@@ -426,6 +430,8 @@ public class FileImporter {
             entry.setDecEmail(email);
             entry.setDecTotp(totp);
             entry.setDecDate(date);
+            // As the editors store them, e.g. for a file changed by hand
+            entry.setDecTags(Tags.normalize(tags));
             entry.setPinned(pinned);
 
             return entry;

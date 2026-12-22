@@ -73,7 +73,7 @@ public class EditActivity extends SherlockTimeoutActivity {
     // Every text field, except the date
     private static final int [] TEXT_FIELDS = {
         R.id.system, R.id.email, R.id.username, R.id.password, R.id.totp,
-        R.id.note, R.id.url
+        R.id.note, R.id.url, R.id.tags
     };
 
     @Override
@@ -92,7 +92,7 @@ public class EditActivity extends SherlockTimeoutActivity {
         setContentView(R.layout.add);
         FontSetting.apply(this, R.id.system, R.id.email, R.id.username,
                           R.id.password, R.id.totp, R.id.note, R.id.url,
-                          R.id.date);
+                          R.id.date, R.id.tags);
 
         ((TextView) findViewById(R.id.system)).setText(entry.getDecSystem());
         ((TextView) findViewById(R.id.email)).setText(entry.getDecEmail());
@@ -118,6 +118,8 @@ public class EditActivity extends SherlockTimeoutActivity {
         if (entry.getDecUrl() != null) {
             url.setText(entry.getDecUrl());
         }
+
+        ((TextView) findViewById(R.id.tags)).setText(entry.getDecTags());
 
         // After the entry's values, so that a rotation keeps the changes
         Object retainedValues = RetainedText.restore(this,
@@ -177,6 +179,7 @@ public class EditActivity extends SherlockTimeoutActivity {
         values.setDecNote(text(R.id.note));
         values.setDecUrl(text(R.id.url));
         values.setDecDate(date.getValue());
+        values.setDecTags(text(R.id.tags));
         return values;
     }
 
@@ -193,6 +196,7 @@ public class EditActivity extends SherlockTimeoutActivity {
         ((TextView) findViewById(R.id.note)).setText(values.getDecNote());
         ((TextView) findViewById(R.id.url)).setText(values.getDecUrl());
         date.setValue(values.getDecDate());
+        ((TextView) findViewById(R.id.tags)).setText(values.getDecTags());
     }
 
     /**
@@ -338,6 +342,10 @@ public class EditActivity extends SherlockTimeoutActivity {
         // The editor doesn't edit the pin: the entry keeps the one it has
         PasswordEntry stored = PasswordModel.getInstance(this).getById(passwordId);
         entry.setPinned(stored != null && stored.isPinned());
+
+        // Normalized only for the database: readFields() gives the tags as
+        // they were typed, which hasChanges() compares
+        entry.setDecTags(Tags.normalize(entry.getDecTags()));
 
         entry.encryptAll(key);
         if (!entry.isEncrypted()) {

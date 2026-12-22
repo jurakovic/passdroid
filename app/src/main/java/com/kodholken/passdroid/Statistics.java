@@ -6,6 +6,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -18,11 +19,12 @@ import javax.crypto.spec.SecretKeySpec;
  * list has them, see PasswordModel.getPasswords(). Only the numbers are
  * kept: no reference to the entries or to their values.
  *
- * The email, username and pin are the decrypted list fields. The password,
- * 2FA secret, note, URL and date are checked with PasswordEntry.hasTotp()
- * etc. and passwordMac(), which decrypt into byte arrays and wipe them, so
- * none of them becomes a string. Passwords are compared by their MACs, with a
- * random key made for each count, and the MACs are wiped once counted.
+ * The email, username, tags and pin are the decrypted list fields. The
+ * password, 2FA secret, note, URL and date are checked with
+ * PasswordEntry.hasTotp() etc. and passwordMac(), which decrypt into byte
+ * arrays and wipe them, so none of them becomes a string. Passwords are
+ * compared by their MACs, with a random key made for each count, and the MACs
+ * are wiped once counted.
  *
  * A field counts when it has a value that isn't empty or only spaces. A
  * field that can't be decrypted doesn't count either.
@@ -49,6 +51,9 @@ public final class Statistics {
     public final int withNote;
     public final int withUrl;
     public final int withDate;
+    /** Entries with tags, and the different tags, ignoring case, see Tags. */
+    public final int withTags;
+    public final int differentTags;
     /** Entries that are pinned to the top of the lists. */
     public final int pinned;
 
@@ -56,7 +61,8 @@ public final class Statistics {
                        int withUsername, int differentUsernames,
                        int withPassword, int reusedPasswords,
                        int entriesWithReusedPassword, int withTotp,
-                       int withNote, int withUrl, int withDate, int pinned) {
+                       int withNote, int withUrl, int withDate,
+                       int withTags, int differentTags, int pinned) {
         this.entries = entries;
         this.withEmail = withEmail;
         this.differentEmails = differentEmails;
@@ -69,6 +75,8 @@ public final class Statistics {
         this.withNote = withNote;
         this.withUrl = withUrl;
         this.withDate = withDate;
+        this.withTags = withTags;
+        this.differentTags = differentTags;
         this.pinned = pinned;
     }
 
@@ -86,11 +94,13 @@ public final class Statistics {
         int withNote = 0;
         int withUrl = 0;
         int withDate = 0;
+        int withTags = 0;
         int pinned = 0;
 
         // Dropped when this returns, with what is in them
         Set<String> emails = new HashSet<String>();
         Set<String> usernames = new HashSet<String>();
+        Set<String> differentTags = new HashSet<String>();
         // By the MACs of the passwords; a ByteBuffer compares its content
         Map<ByteBuffer, Integer> passwordUses = new HashMap<ByteBuffer, Integer>();
 
@@ -133,6 +143,15 @@ public final class Statistics {
             if (entry.hasDate(key)) {
                 withDate++;
             }
+
+            List<String> tags = Tags.split(entry.getDecTags());
+            if (!tags.isEmpty()) {
+                withTags++;
+                for (String tag : tags) {
+                    differentTags.add(tag.toLowerCase(Locale.ROOT));
+                }
+            }
+
             if (entry.isPinned()) {
                 pinned++;
             }
@@ -156,7 +175,8 @@ public final class Statistics {
         return new Statistics(entries.length, withEmail, emails.size(),
                               withUsername, usernames.size(), withPassword,
                               reusedPasswords, entriesWithReusedPassword,
-                              withTotp, withNote, withUrl, withDate, pinned);
+                              withTotp, withNote, withUrl, withDate, withTags,
+                              differentTags.size(), pinned);
     }
 
     /**

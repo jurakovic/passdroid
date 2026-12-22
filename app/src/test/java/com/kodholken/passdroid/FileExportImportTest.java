@@ -43,11 +43,17 @@ public class FileExportImportTest {
         entry.setDecNote(note);
         entry.setDecUrl(url);
         entry.setDecDate(date);
+        entry.setDecTags("");
         return entry;
     }
 
     private static PasswordEntry pinned(PasswordEntry entry) {
         entry.setPinned(true);
+        return entry;
+    }
+
+    private static PasswordEntry tagged(PasswordEntry entry, String tags) {
+        entry.setDecTags(tags);
         return entry;
     }
 
@@ -59,9 +65,12 @@ public class FileExportImportTest {
             createEntry("CDATA", "]]>", "]]]]>>", "x]]>y]]>", "]]"),
             createEntry("Unicode åäö", "ü", "€ß",
                         "", ""),
-            pinned(createEntry("All fields", "alice@example.com", "alice", "pw",
-                               "JBSW Y3DP EHPK 3PXP", "note", "https://example.com",
-                               "2026-10-25T14:30")),
+            pinned(tagged(createEntry("All fields", "alice@example.com", "alice",
+                                      "pw", "JBSW Y3DP EHPK 3PXP", "note",
+                                      "https://example.com", "2026-10-25T14:30"),
+                          "Work, bank")),
+            tagged(createEntry("Tags", "alice", "pw", "", ""),
+                   "a]]>b, <tags>, x & y, Žaba 😀"),
             createEntry("Special <&>", "a]]>b@example.com", "", "",
                         "otpauth://totp/A:b?secret=JBSWY3DPEHPK3PXP&issuer=A",
                         "", "", "2001-02-03T04:05"),
@@ -83,6 +92,7 @@ public class FileExportImportTest {
             assertEquals(expected[i].getDecEmail(), actual[i].getDecEmail());
             assertEquals(expected[i].getDecTotp(), actual[i].getDecTotp());
             assertEquals(expected[i].getDecDate(), actual[i].getDecDate());
+            assertEquals(expected[i].getDecTags(), actual[i].getDecTags());
             assertEquals(expected[i].getDecSystem(), expected[i].isPinned(),
                          actual[i].isPinned());
         }
@@ -286,6 +296,73 @@ public class FileExportImportTest {
         for (PasswordEntry entry : importer.getPasswordEntries()) {
             assertFalse(entry.getDecSystem(), entry.isPinned());
         }
+    }
+
+    @Test
+    public void exportCarriesTheTags() throws Exception {
+        PasswordEntry damaged = createEntry("Third", "carol", "secret", "", "");
+        // What a decrypted copy has for tags that didn't decrypt, or that
+        // the entry never had
+        damaged.setDecTags(null);
+        PasswordEntry [] entries = {
+            tagged(createEntry("First", "alice", "secret", "", ""), "Work, bank"),
+            createEntry("Second", "bob", "secret", "", ""), damaged
+        };
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        new FileExporter(output, APP_VERSION).exportCleartext(entries);
+
+        String xml = output.toString("UTF-8");
+        assertEquals(1, count(xml, "<tags><![CDATA[Work, bank]]></tags>"));
+        assertEquals(2, count(xml, "<tags>"));
+        FileImporter importer = new FileImporter(output.toByteArray());
+        importer.parse();
+        damaged.setDecTags("");
+        assertEntriesEqual(entries, importer.getPasswordEntries());
+    }
+
+    @Test
+    public void importNormalizesTheTags() throws Exception {
+        String xml =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+            "<passdroid version=\"5\" app-version=\"3.3.0\">\n" +
+            "  <system name=\"Mail\">\n" +
+            "    <tags><![CDATA[ Work, bank,,work ]]></tags>\n" +
+            "  </system>\n" +
+            "  <system name=\"Bank\">\n" +
+            "    <tags> , </tags>\n" +
+            "  </system>\n" +
+            "</passdroid>\n";
+
+        FileImporter importer = new FileImporter(xml.getBytes("UTF-8"));
+        importer.parse();
+
+        assertEntriesEqual(new PasswordEntry [] {
+            tagged(createEntry("Mail", "", "", "", ""), "Work, bank"),
+            createEntry("Bank", "", "", "", "")
+        }, importer.getPasswordEntries());
+    }
+
+    @Test
+    public void fileOfAnEarlierFormatImportsWithoutTags() throws Exception {
+        // Format 4, written before the tags existed
+        String xml =
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+            "<passdroid version=\"4\" app-version=\"3.3.0\">\n" +
+            "  <system name=\"Mail\">\n" +
+            "    <username><![CDATA[alice]]></username>\n" +
+            "    <password><![CDATA[secret]]></password>\n" +
+            "    <pinned><![CDATA[true]]></pinned>\n" +
+            "  </system>\n" +
+            "</passdroid>\n";
+
+        FileImporter importer = new FileImporter(xml.getBytes("UTF-8"));
+        importer.parse();
+
+        assertEntriesEqual(new PasswordEntry [] {
+            pinned(createEntry("Mail", "alice", "secret", "", ""))
+        }, importer.getPasswordEntries());
+        assertEquals("", importer.getPasswordEntries()[0].getDecTags());
     }
 
     private static Map<String, String> createSettings() {
@@ -593,6 +670,7 @@ public class FileExportImportTest {
         // The format version
         assertEquals(3, FileImporter.getFormatVersion("3"));
         assertEquals(4, FileImporter.getFormatVersion("4"));
+        assertEquals(5, FileImporter.getFormatVersion("5"));
     }
 
     @Test
@@ -603,6 +681,7 @@ public class FileExportImportTest {
         assertImported("2.4", "Tom &amp; Jerry", "Tom & Jerry");
         assertImported("3", "Tom &amp; Jerry", "Tom & Jerry");
         assertImported("4", "Tom &amp; Jerry", "Tom & Jerry");
+        assertImported("5", "Tom &amp; Jerry", "Tom & Jerry");
     }
 
     @Test

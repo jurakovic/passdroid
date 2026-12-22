@@ -35,7 +35,7 @@ public class PasswordData extends SQLiteOpenHelper {
      */
     public static final String [] COLUMNS = {
         "id", "system", "username", "password", "note", "url", "email", "totp",
-        "date", "pinned"
+        "date", "pinned", "tags"
     };
 
     /**
@@ -56,7 +56,7 @@ public class PasswordData extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE data (id INTEGER PRIMARY KEY AUTOINCREMENT, " +
                    "system TEXT NOT NULL, username TEXT, password TEXT, note TEXT, url TEXT, " +
-                   "email TEXT, totp TEXT, date TEXT, pinned TEXT)");
+                   "email TEXT, totp TEXT, date TEXT, pinned TEXT, tags TEXT)");
     }
 
     /**
@@ -74,6 +74,7 @@ public class PasswordData extends SQLiteOpenHelper {
         entry.setEncTotp(cur.getString(7));
         entry.setEncDate(cur.getString(8));
         entry.setEncPinned(cur.getString(9));
+        entry.setEncTags(cur.getString(10));
         return entry;
     }
 
@@ -91,6 +92,7 @@ public class PasswordData extends SQLiteOpenHelper {
         values.put("totp",     entry.getEncTotp());
         values.put("date",     entry.getEncDate());
         values.put("pinned",   entry.getEncPinned());
+        values.put("tags",     entry.getEncTags());
         return values;
     }
 

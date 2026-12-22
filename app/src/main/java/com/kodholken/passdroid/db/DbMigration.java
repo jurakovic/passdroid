@@ -66,10 +66,10 @@ public class DbMigration {
     }
 
     /**
-     * Convert the entries to the current data version, then fill the pins
-     * they don't have yet, see fillEmptyPins(). This needs the key, so it is
-     * done after the login, every time. If it fails, it is tried again at the
-     * next login.
+     * Convert the entries to the current data version, then fill the pins and
+     * the tags they don't have yet, see fillEmptyValues(). This needs the key,
+     * so it is done after the login, every time. If it fails, it is tried
+     * again at the next login.
      */
     public static void postLoginMigration(Context context) {
         SystemData system = new SystemData(context);
@@ -84,10 +84,10 @@ public class DbMigration {
             Utils.debug("Data version 2 to " + DATA_VERSION + " conversion: zero IV -> IV");
             result = zeroIvToIvConversion(context);
         } else {
-            // The pins are written in the current format, so not into the
+            // The values are written in the current format, so not into the
             // entries of a data version this app doesn't know
             if (dataVersion == DATA_VERSION) {
-                fillEmptyPins(context);
+                fillEmptyValues(context);
             }
             return;
         }
@@ -95,62 +95,36 @@ public class DbMigration {
         if (result) {
             Utils.debug("Database converted successfully");
             system.setDataVersion(DATA_VERSION);
-            fillEmptyPins(context);
+            fillEmptyValues(context);
         } else {
             Utils.error("Database conversion failed");
         }
     }
 
     /**
-     * Write the encrypted "not pinned" value into every entry that has no pin:
-     * those written before the database had the column (schema 4), and not
-     * since. Every entry written since has one, see
+     * Write the encrypted value of an entry without them, "not pinned" and no
+     * tags, into every entry that has no pin or no tags: those written before
+     * the database had the column (schema 4 for the pin, 5 for the tags), and
+     * not since. Every entry written since has both, see
      * PasswordEntry.encryptAll(), so without this a copy of the database
      * would show which entries those are. Each value has its own random IV,
-     * and is only written where the entry still has no pin. A database
-     * without such entries costs one query.
+     * and is only written where the entry still has none. A database without
+     * such entries costs two queries.
      *
      * A failure, e.g. because the storage is full, is logged and leaves the
      * rest for the next login. It never stops the login: an entry without a
-     * pin reads as not pinned.
+     * pin reads as not pinned, and one without the tags has none.
      */
-    private static void fillEmptyPins(Context context) {
-        byte [] key = Session.getInstance().getKey();
+    private static void fillEmptyValues(Context context) {
         SQLiteDatabase db = null;
         try {
             db = new PasswordData(context).getReadableDatabase();
-            long [] ids = getIdsWithoutPin(db);
-            if (ids.length == 0) {
-                return;
-            }
-            if (key == null) {
-                Utils.error("No key to fill the empty pins with");
-                return;
-            }
-
-            Utils.debug("Filling the empty pins of " + ids.length + " entries");
-            int filled = 0;
-            ContentValues values = new ContentValues();
-            db.beginTransaction();
-            try {
-                for (long id : ids) {
-                    String pinned = PasswordEntry.encryptPinned(key, false);
-                    if (pinned == null) {
-                        Utils.error("Failed to encrypt an empty pin");
-                        break;
-                    }
-                    values.put("pinned", pinned);
-                    filled += db.update("data", values, "id=? AND pinned IS NULL",
-                                        new String [] { Long.toString(id) });
-                }
-                // Also keeps the pins written before one failed to encrypt
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
-            }
-            Utils.debug("Filled " + filled + " empty pins");
+            // Each on its own: a database that had schema 4 has the pins, but
+            // not the tags
+            fillEmptyValues(db, "pinned");
+            fillEmptyValues(db, "tags");
         } catch (SQLException ex) {
-            Utils.error("Failed to fill the empty pins: " + ex.getMessage());
+            Utils.error("Failed to fill the empty pins and tags: " + ex.getMessage());
         } finally {
             if (db != null) {
                 db.close();
@@ -159,10 +133,50 @@ public class DbMigration {
     }
 
     /**
-     * @return the ids of the entries that have no pin.
+     * @param column the column to fill, "pinned" or "tags".
      */
-    private static long [] getIdsWithoutPin(SQLiteDatabase db) {
-        Cursor cur = db.query("data", new String [] { "id" }, "pinned IS NULL",
+    private static void fillEmptyValues(SQLiteDatabase db, String column) {
+        long [] ids = getIdsWithout(db, column);
+        if (ids.length == 0) {
+            return;
+        }
+
+        byte [] key = Session.getInstance().getKey();
+        if (key == null) {
+            Utils.error("No key to fill the empty values with: " + column);
+            return;
+        }
+
+        Utils.debug("Filling the empty values of " + ids.length + " entries: " + column);
+        int filled = 0;
+        ContentValues values = new ContentValues();
+        db.beginTransaction();
+        try {
+            for (long id : ids) {
+                String empty = column.equals("pinned") ?
+                        PasswordEntry.encryptPinned(key, false) :
+                        PasswordEntry.encryptNoTags(key);
+                if (empty == null) {
+                    Utils.error("Failed to encrypt an empty value: " + column);
+                    break;
+                }
+                values.put(column, empty);
+                filled += db.update("data", values, "id=? AND " + column + " IS NULL",
+                                    new String [] { Long.toString(id) });
+            }
+            // Also keeps the values written before one failed to encrypt
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        Utils.debug("Filled " + filled + " empty values: " + column);
+    }
+
+    /**
+     * @return the ids of the entries that have no value in a column.
+     */
+    private static long [] getIdsWithout(SQLiteDatabase db, String column) {
+        Cursor cur = db.query("data", new String [] { "id" }, column + " IS NULL",
                               null, null, null, null);
         try {
             long [] ids = new long[cur.getCount()];
@@ -228,11 +242,18 @@ public class DbMigration {
             db.execSQL("ALTER TABLE data ADD COLUMN date TEXT");
         }
 
-        // The rows get their pins at the next login, see fillEmptyPins()
+        // The rows get their pins at the next login, see fillEmptyValues()
         if (oldVersion < 4 && newVersion >= 4 && hasTable(db, "data")) {
             Utils.debug("Adding table column 'pinned' due to version upgrade " +
                         "from " + oldVersion + " to " + newVersion);
             db.execSQL("ALTER TABLE data ADD COLUMN pinned TEXT");
+        }
+
+        // And their tags, in the same way
+        if (oldVersion < 5 && newVersion >= 5 && hasTable(db, "data")) {
+            Utils.debug("Adding table column 'tags' due to version upgrade " +
+                        "from " + oldVersion + " to " + newVersion);
+            db.execSQL("ALTER TABLE data ADD COLUMN tags TEXT");
         }
     }
 

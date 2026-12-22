@@ -17,9 +17,13 @@ import android.database.SQLException;
 public final class EntryDraft {
     static final String ATTRIBUTE = "entry_draft";
 
-    private static final String VERSION = "v1";
+    // The versions of the stored text, see encode(). A draft of an earlier
+    // version is there when the app was updated before the next login.
+    private static final String VERSION = "v2";
+    private static final int FIELDS = 9;
+    private static final String VERSION_1 = "v1";  // Without the tags
+    private static final int FIELDS_1 = 8;
     private static final String SEPARATOR = "|";  // Not used by Base64
-    private static final int FIELDS = 8;
 
     /** A draft as it was stored. */
     public static final class Draft {
@@ -122,6 +126,7 @@ public final class EntryDraft {
         copy.setDecEmail(values.getDecEmail());
         copy.setDecTotp(values.getDecTotp());
         copy.setDecDate(values.getDecDate());
+        copy.setDecTags(values.getDecTags());
         copy.encryptAll(key);
         if (!copy.isEncrypted()) {
             return null;
@@ -148,8 +153,8 @@ public final class EntryDraft {
 
     /**
      * @param encrypted an entry with its values encrypted.
-     * @return "v1|<entry id>|<saved at>|" followed by the encrypted values
-     *         of the eight fields the editors edit, in the order of
+     * @return "v2|<entry id>|<saved at>|" followed by the encrypted values
+     *         of the nine fields the editors edit, in the order of
      *         PasswordData.COLUMNS, separated by "|", each empty if it is
      *         null. The pin isn't one of them, an editor keeps it.
      */
@@ -158,7 +163,8 @@ public final class EntryDraft {
             encrypted.getEncSystem(), encrypted.getEncUsername(),
             encrypted.getEncPassword(), encrypted.getEncNote(),
             encrypted.getEncUrl(), encrypted.getEncEmail(),
-            encrypted.getEncTotp(), encrypted.getEncDate()
+            encrypted.getEncTotp(), encrypted.getEncDate(),
+            encrypted.getEncTags()
         };
 
         StringBuilder result = new StringBuilder();
@@ -173,11 +179,16 @@ public final class EntryDraft {
 
     /**
      * @return the draft of encode()'s text, with its values still
-     *         encrypted, or null if the text isn't one.
+     *         encrypted, or null if the text isn't one. A "v1" text has the
+     *         first eight fields, so its draft has no tags.
      */
     static Draft decode(String value) {
         String [] parts = value.split("\\" + SEPARATOR, -1);
-        if (parts.length != 3 + FIELDS || !parts[0].equals(VERSION)) {
+        boolean hasTags = parts[0].equals(VERSION);
+        if (!hasTags && !parts[0].equals(VERSION_1)) {
+            return null;
+        }
+        if (parts.length != 3 + (hasTags ? FIELDS : FIELDS_1)) {
             return null;
         }
 
@@ -199,6 +210,9 @@ public final class EntryDraft {
         entry.setEncEmail(orNull(parts[8]));
         entry.setEncTotp(orNull(parts[9]));
         entry.setEncDate(orNull(parts[10]));
+        if (hasTags) {
+            entry.setEncTags(orNull(parts[11]));
+        }
         return new Draft(entry, entryId, savedAt);
     }
 
@@ -213,7 +227,8 @@ public final class EntryDraft {
                !same(a.getDecUrl(), b.getDecUrl()) ||
                !same(a.getDecEmail(), b.getDecEmail()) ||
                !same(a.getDecTotp(), b.getDecTotp()) ||
-               !same(a.getDecDate(), b.getDecDate());
+               !same(a.getDecDate(), b.getDecDate()) ||
+               !same(a.getDecTags(), b.getDecTags());
     }
 
     private static boolean same(String a, String b) {

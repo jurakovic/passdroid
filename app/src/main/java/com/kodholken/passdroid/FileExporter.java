@@ -46,7 +46,7 @@ public class FileExporter {
      * one: earlier versions skip the settings and the elements they don't
      * know, and keep their own values.
      */
-    static final int FORMAT_VERSION = 4;
+    static final int FORMAT_VERSION = 5;
 
     private OutputStream output;
     private String appVersion;
@@ -213,6 +213,7 @@ public class FileExporter {
             appendElement(sb, "note", entry.getDecNote());
             appendElement(sb, "url", entry.getDecUrl());
             appendElement(sb, "date", entry.getDecDate());
+            appendElement(sb, "tags", entry.getDecTags());
             appendElement(sb, "pinned", entry.isPinned() ? "true" : null);
             sb.append("  </system>\n");
         }
