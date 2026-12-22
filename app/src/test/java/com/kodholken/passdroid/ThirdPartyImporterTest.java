@@ -173,7 +173,8 @@ public class ThirdPartyImporterTest {
         // Browsers leave these characters in a query as they are
         String [] urls = {
             "https://www.Example.com/login?next=a|b", "HTTP://example.com:8080/{a}",
-            "https://alice@example.com/a b"
+            "https://alice@example.com/a b", "https://alice:p@ss@example.com/",
+            "example.com:8080", "https://example.com/@alice", "https://example.com/?a@b|c"
         };
         for (String url : urls) {
             ThirdPartyEntry entry = new ThirdPartyEntry();
@@ -183,8 +184,16 @@ public class ThirdPartyImporterTest {
 
         // A host that isn't valid either
         ThirdPartyEntry entry = new ThirdPartyEntry();
-        entry.addUrl("http://my_server:81/");
-        assertEquals(lines("system: my_server:81", "url: http://my_server:81/"),
+        entry.addUrl("http://alice:s3cret@my_server:81/");
+        assertEquals(lines("system: my_server", "url: http://alice:s3cret@my_server:81/"),
+                     fieldsOf(entry));
+        entry = new ThirdPartyEntry();
+        entry.addUrl("http://[fe80::1]:81/a|b");
+        assertEquals(lines("system: [fe80::1]", "url: http://[fe80::1]:81/a|b"),
+                     fieldsOf(entry));
+        entry = new ThirdPartyEntry();
+        entry.addUrl("https://žaba.example/");
+        assertEquals(lines("system: žaba.example", "url: https://žaba.example/"),
                      fieldsOf(entry));
 
         // The first one, if none has a host
@@ -203,6 +212,43 @@ public class ThirdPartyImporterTest {
                            "note: URL: my router", "URL: https://example.com/?a|b",
                            "URL: https://example.org/?a|b"),
                      fieldsOf(entry));
+    }
+
+    @Test
+    public void addressWithoutAHostGoesIntoTheNote() {
+        String [] urls = {
+            "https://alice:s3cret@/", "https://alice:s3cret@", "https://alice:12@/",
+            "https://alice@/a|b", "https://alice%3As3cret%40example.com/",
+            // A "#", "/" or "?" in the password that isn't escaped
+            "http://admin:pa#ss@192.168.1.1/", "http://admin:pa/ss@192.168.1.1/",
+            "http://admin:pa?ss@192.168.1.1/",
+            // Several lines in one value
+            "https://example.com\nhttps://example.org", "https://example.com/\nhttps://example.org/",
+            // Links of apps without a package
+            "android://hash@/", "androidapp://alice:s3cret@/"
+        };
+        for (String url : urls) {
+            ThirdPartyEntry entry = new ThirdPartyEntry();
+            entry.addUrl(url);
+            assertEquals(lines("system: Imported", "note: URL: " + url), fieldsOf(entry));
+        }
+    }
+
+    @Test
+    public void loginInAnAddressIsNotTheSystem() {
+        // Each reads as an address with another host: with an unescaped "#",
+        // "/" or "?" the login or a part of the password is in its place
+        String [] urls = {
+            "http://admin:12#ss@192.168.1.1/", "http://admin:12/s|s@192.168.1.1/",
+            "admin:12?ss@192.168.1.1", "ftp://admin:12/ss@192.168.1.1/",
+            "https://alice:p@ss.word/x@example.com/", "https://alice:p@ss.word/x|y@example.com/",
+            "http://domain/alice:s3cret@example.com/"
+        };
+        for (String url : urls) {
+            ThirdPartyEntry entry = new ThirdPartyEntry();
+            entry.addUrl(url);
+            assertEquals(lines("system: Imported", "url: " + url), fieldsOf(entry));
+        }
     }
 
     @Test

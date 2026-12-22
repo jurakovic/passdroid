@@ -1730,7 +1730,12 @@ by the same rules for every format:
 
 - **System**: the name, on one line; without one, the host of the URL, else
   the package of the Android app, else "Imported". The username Apple adds
-  to its titles is dropped.
+  to its titles is dropped. A URL can have a login in front of its host, and
+  a `/`, `?` or `#` in it that isn't escaped makes a part of the login read
+  as the host, e.g. `admin` in `http://admin:1#2@example.com`. The lists show
+  the system, so a URL with an `@` after the first of these characters names
+  the entry only if its host has a dot and no port or login of its own, as in
+  `https://example.com/@alice`.
 - **Email and username**: the email only from a format with an email field,
   Proton Pass. Other usernames stay usernames, also with an `@`, which
   autofill and the lists treat alike. In Proton's files from before that
@@ -1739,12 +1744,12 @@ by the same rules for every format:
   (`Totp.getSecretToStore()`). The others, e.g. `steam://…`, go into the
   note as `2FA: …`.
 - **URL**: the first one with a host (`UrlMatch.host()`), which autofill can
-  match with a site; if none has one, the first that starts with `http://` or
-  `https://`, e.g. one with a `|` in its query, which browsers leave as it is
-  but `java.net.URI` refuses. The others go into the note as `URL: …`. The
-  links of Android apps, `android://…@<package>/` and
-  `androidapp://<package>`, go into the note as `App: <package>`. `http://`
-  alone is no URL.
+  match with a site; if none has one, the first on one line that starts with
+  `http://` or `https://` and has a host all the same, e.g. one with a `|` in
+  its query, which browsers leave as it is but `java.net.URI` refuses. The
+  others go into the note as `URL: …`. The links of Android apps,
+  `android://…@<package>/` and `androidapp://<package>`, go into the note as
+  `App: <package>`. `http://` alone is no URL.
 - **Date**: when the item was created, where the format has it, in local
   time; otherwise none, not the time of the import.
 - **Tags**: the tags, and the folder, group or collection as one tag with its
@@ -2695,7 +2700,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | Class | Covers |
 |---|---|
 | `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format; an export told apart from another password manager's, also after a byte order mark and whitespace, and the format and the skipped items of the latter |
-| `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, or the first web address if none has one, Android links, the first valid 2FA secret, the note with the other values, a passkey, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls and lists; the file with the entries in a ZIP file; a byte order mark; unknown headers, JSON objects and texts, damaged JSON, other encodings, encrypted files, ZIP files without an export and files with nothing to import refused, without text of the file or a cause in the error |
+| `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, or the first web address if none has one, not a login in a URL as the system, Android links, the first valid 2FA secret, the note with the other values, a passkey, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls and lists; the file with the entries in a ZIP file; a byte order mark; unknown headers, JSON objects and texts, damaged JSON, other encodings, encrypted files, ZIP files without an export and files with nothing to import refused, without text of the file or a cause in the error |
 | `CsvImporterTest` | The CSV format of each password manager, also its older headers, with its own rules, e.g. Proton's types, LastPass's secure notes and KeePass's backslashes; columns in any order and case, unknown and repeated ones in the note; missing and empty values at the end; records with too many values and damaged quotes refused |
 | `BitwardenJsonImporterTest` | Bitwarden's JSON export: logins and notes with every field, folders, an organization's collections, nulls, other types counted, the trash left out |
 | `OnePasswordImporterTest` | 1Password's 1PUX data: a login with every field, the username, password and URL of the other categories, passwords without a place of their own, every type of value as text, other categories counted, the vaults as tags, nulls |

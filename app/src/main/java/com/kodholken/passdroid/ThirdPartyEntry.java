@@ -22,17 +22,29 @@ final class ThirdPartyEntry {
     // writes them, and "androidapp://<package>". Taken apart by hand, since
     // URI finds no host in a package with an underscore.
     private static final Pattern ANDROID_APP = Pattern.compile(
-            "android(?:app://|://(?:[^@/]*@)?)([^@/?#]+).*",
+            "android(?:app://|://(?:[^@/]*@)?)([A-Za-z0-9_.]+)(?:[/?#].*)?",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     // What some write for no URL
     private static final Pattern NO_URL = Pattern.compile(
             "https?:/*", Pattern.CASE_INSENSITIVE);
-    // A web address, with its host and port. Also one that URI refuses, and
-    // so UrlMatch.host() finds no host in, e.g. for a "|" in the query, which
-    // browsers leave as it is.
+    // A web address on one line; the group is its host. Also an address that
+    // URI refuses, and so UrlMatch.host() finds no host in, e.g. for a "|" in
+    // the query, which browsers leave as it is. After the host comes a port
+    // in digits, the path or nothing: "https://alice:secret@/" has no host,
+    // and its login must not be taken for one.
     private static final Pattern WEB_URL = Pattern.compile(
-            "https?://(?:[^/?#]*@)?([^@/?#]+).*",
-            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+            "https?://(?:[^/?#]*@)?([\\p{L}\\p{M}\\p{N}._-]+|\\[[0-9a-f:.]+\\])" +
+            "(?::[0-9]*)?(?:[/?#].*)?",
+            Pattern.CASE_INSENSITIVE);
+    // An address, with or without a scheme, that has an "@" after the first
+    // "/", "?" or "#". If that character is one of the login in front of the
+    // host, what reads as the host is a part of the login: "admin" in
+    // "http://admin:1#2@example.com". Only a host with a dot, and without a
+    // port or a login of its own, is taken for one, as in
+    // "https://example.com/@alice".
+    private static final Pattern DOUBTFUL_HOST = Pattern.compile(
+            "(?:[a-z][a-z0-9+.-]*://)?+(?![^/?#:@]*\\.[^/?#:@]*[/?#])[^/?#]*[/?#].*@.*",
+            Pattern.CASE_INSENSITIVE);
 
     private static final Pattern ISO_TIME = Pattern.compile(
             "([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.[0-9]+)?" +
@@ -238,8 +250,16 @@ final class ThirdPartyEntry {
         return "";
     }
 
-    /** @return the host of a URL of findUrl(), or null if it is empty. */
+    /**
+     * @return the host of a URL of findUrl() for the name of the entry,
+     *         without the port, or null if it is empty or the host may be a
+     *         part of a login: the lists show the name.
+     */
     private static String findHost(String url) {
+        if (DOUBTFUL_HOST.matcher(url).matches()) {
+            return null;
+        }
+
         String host = UrlMatch.host(url);
         Matcher matcher = WEB_URL.matcher(url);
         if (host == null && matcher.matches()) {
