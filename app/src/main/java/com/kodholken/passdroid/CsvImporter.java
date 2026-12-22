@@ -43,7 +43,7 @@ final class CsvImporter {
         ARCHIVED_DATE,    // Has a value if the item is archived
         FOLDER,           // With its path, separated by slashes
         FOLDERS,          // Several, separated by commas
-        LASTPASS_FOLDER,  // Separated by backslashes
+        LASTPASS_FOLDER,  // Separated by backslashes, "(none)" for no folder
         KEEPASSXC_GROUP,  // Starts with the root group, which holds all others
         TAGS,             // Separated by commas or semicolons
         VAULT,
@@ -344,7 +344,9 @@ final class CsvImporter {
             }
             break;
         case LASTPASS_FOLDER:
-            entry.addFolder(value.replace('\\', '/'));
+            if (!value.trim().equals("(none)")) {
+                entry.addFolder(value.replace('\\', '/'));
+            }
             break;
         case KEEPASSXC_GROUP:
             entry.addFolder(value.indexOf('/') >= 0 ?

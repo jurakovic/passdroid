@@ -139,7 +139,8 @@ public class CsvImporterTest {
             lines("system: Mail", "username: alice", "password: pw", "totp: " + SECRET,
                   "url: https://example.com", "tags: Work/Web", "pinned: yes", "note: note"),
             lines("system: Box", "note: NoteType:Server", "Hostname:h"),
-            lines("system: Empty", "username: bob", "password: pw", "tags: (none)")
+            // In no folder
+            lines("system: Empty", "username: bob", "password: pw")
         }, entries(csv));
 
         // Older files have no 2FA secret
