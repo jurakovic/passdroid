@@ -60,6 +60,8 @@ public class Session {
     private boolean isLoggedIn;  // Indicates whether the user is currently
     // logged in.
 
+    private int loginId;  // Different for every login, see getLoginId()
+
     private boolean needReload;
 
     private boolean exitMain;  // Indicates whether the MainActivity should 
@@ -113,6 +115,8 @@ public class Session {
         this.isLoggedIn = isLoggedIn;
 
         if (isLoggedIn) {
+            loginId++;
+
             // Make sure a timer or a pause left from before the login does
             // not log out the user, also the alarm of an earlier process:
             // the timeout receivers ignore it (isTimeoutDue()), and the next
@@ -131,6 +135,27 @@ public class Session {
             }
             PasswordModel.clear();
         }
+    }
+
+    /**
+     * @return a number that is different for every login. A screen keeps it
+     *         when it starts slow work whose result changes the current
+     *         vault, see isSameLogin().
+     */
+    public int getLoginId() {
+        return loginId;
+    }
+
+    /**
+     * Whether the user is still in the login that some work was started in.
+     * If they have been logged out meanwhile, also if they are logged in
+     * again, another vault may be the current one, and the result must not be
+     * written to it.
+     *
+     * @param loginId getLoginId() when the work was started.
+     */
+    public boolean isSameLogin(int loginId) {
+        return isLoggedIn && this.loginId == loginId;
     }
 
     public void addLogoutListener(LogoutListener listener) {

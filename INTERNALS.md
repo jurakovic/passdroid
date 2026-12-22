@@ -361,7 +361,10 @@ the shortcut, and `VaultShortcutActivity` is the screen it starts.
 - A login under way, or a fingerprint prompt open, for another vault, e.g.
   on the login screen that autofill opens in another app, doesn't log in, as
   when another vault is chosen, see
-  [Choosing and adding a vault](#choosing-and-adding-a-vault).
+  [Choosing and adding a vault](#choosing-and-adding-a-vault). Nor does a
+  master password change or a deletion under way in the vault that was
+  logged out of touch the one now current, see
+  [Background work](#background-work).
 
 ### Renaming and deleting a vault
 
@@ -401,14 +404,15 @@ is persisted.
   the vault's master password, in the field of `password_dialog.xml`, with
   `FLAG_SECURE` on its window, and checks it with `MasterKey.unlock()` in
   `Utils.runWithProgress()`, as before an unencrypted export; a wrong one
-  asks again, and the fingerprint isn't offered. The right one logs out
-  (`Session.logout()`), deletes the vault with `Vaults.delete()`, its
-  database with `Context.deleteDatabase()`, which deletes its journal too,
-  and its Keystore key, disables its shortcut on the home screen
-  (`VaultShortcuts.disable()`), and closes Settings. The list below finishes after
-  the logout, and the login screen opens the first of the other vaults,
-  which `delete()` made current, and hides its vault button if that is the
-  only one left. After the last vault the login screen
+  asks again, and the fingerprint isn't offered. A logout while it is
+  checked deletes nothing, see [Background work](#background-work). The
+  right one logs out (`Session.logout()`), deletes the vault with
+  `Vaults.delete()`, its database with `Context.deleteDatabase()`, which
+  deletes its journal too, and its Keystore key, disables its shortcut on
+  the home screen (`VaultShortcuts.disable()`), and closes Settings. The
+  list below finishes after the logout, and the login screen opens the first
+  of the other vaults, which `delete()` made current, and hides its vault
+  button if that is the only one left. After the last vault the login screen
   finishes too, so that `MainActivity` starts the setup of a new first
   vault in `password.db`.
 
@@ -588,6 +592,19 @@ non-cancelable progress dialog, and the completion on the UI thread, unless
 the activity has been destroyed or is finishing. Screens guard against
 starting the same work twice with a flag.
 
+A logout can come while the work runs, and then another login, into another
+vault, before the screen is destroyed: a vault's shortcut on the home screen
+changes the current vault right after its logout, while the logout's
+broadcast and the end of the screen come later. So a completion that
+changes the current vault, a master password change or the deletion of a
+vault, first checks `Session.isSameLogin()` with the `getLoginId()` of when
+the work was started, a number that is different for every login. If it isn't
+the same login, the screen finishes and nothing is changed. The login screen
+checks the vault instead, see
+[Choosing and adding a vault](#choosing-and-adding-a-vault). Copying or
+moving an entry decrypts the entry with the key of the session first, which
+fails with another vault's.
+
 ## Master key
 
 ### Current format
@@ -653,7 +670,10 @@ the next login. Fingerprint unlock can't be turned on before the upgrade.
 
 `ChangePasswordActivity` derives the key from the old password (which
 verifies it) and a new key from the new password in a background thread,
-then calls `DbMigration.changeKey()`. On success the old session key is
+then calls `DbMigration.changeKey()`. If the user has been logged out
+meanwhile, nothing is changed, also if they are logged in again, and both
+keys are wiped, or dropped unwiped if the screen has closed already, see
+[Background work](#background-work). On success the old session key is
 zeroed and replaced, and fingerprint unlock is turned off, since its stored
 key is the old one.
 
@@ -2497,7 +2517,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
 | `PasswordGeneratorTest` | Lengths, the characters of each set, an unknown set, two passwords differ |
-| `SessionTest` | Both kinds of logout wipe the key; logout listeners get the key before it is wiped, a failing one doesn't stop the logout, and none is called without a key; a timeout is due after a logout, not right after a login |
+| `SessionTest` | Both kinds of logout wipe the key; logout listeners get the key before it is wiped, a failing one doesn't stop the logout, and none is called without a key; the same login (`isSameLogin()`) until the logout, also with a new key, and not after another login; a timeout is due after a logout, not right after a login |
 | `ShortPasswordReminderTest` | The reminder setting encrypted and decrypted, both values of the same length, a fresh nonce each time; not with another key or without one; modified, truncated and other text, other values and other associated data rejected |
 | `EntryDraftTest` | Drafts encoded and decoded with empty fields and both kinds of entry id, other text rejected; encrypted and decrypted, not with another key or without one; editor values compared field by field |
 | `DateFieldTest` | Dates with and without a time, invalid values, the year-month-day format |
@@ -2907,6 +2927,11 @@ release:
     edit screen shows, with the change. Do the same logged into the other
     vault: the login screen opens on the shortcut's vault, and the next
     login into the other vault offers the draft.
+  - With "Log out on close" off, change the master password of one vault,
+    and while "Changing password…" shows, go home and tap the other vault's
+    shortcut: the login screen opens on that vault, and each vault still
+    opens with the password it had. If the change was done before the tap,
+    the vault it was made in has its new password.
   - With the default settings, open the file picker of an import, go home
     and tap the shortcut of the vault logged into: the file picker shows. Go
     home again, wait 3 minutes and open the app: the file picker still

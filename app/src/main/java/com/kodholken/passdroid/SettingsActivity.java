@@ -475,7 +475,8 @@ public class SettingsActivity extends TimeoutPreferenceActivity
     /**
      * Check the master password against the vault's record in the
      * background, since it is slow. The right one deletes the vault, a
-     * wrong one asks again.
+     * wrong one asks again. Nothing is deleted if the user has been logged
+     * out meanwhile, since another vault may be the current one then.
      */
     private void checkDeletePassword(final String password) {
         if (checking) {
@@ -484,6 +485,7 @@ public class SettingsActivity extends TimeoutPreferenceActivity
 
         final String record = new SystemData(this).getKey();
         final boolean [] correct = new boolean[1];
+        final int login = Session.getInstance().getLoginId();
 
         checking = true;
         Utils.runWithProgress(this, getString(R.string.checking), new Runnable() {
@@ -500,7 +502,7 @@ public class SettingsActivity extends TimeoutPreferenceActivity
             @Override
             public void run() {
                 checking = false;
-                if (!Session.getInstance().isLoggedIn()) {
+                if (!Session.getInstance().isSameLogin(login)) {
                     finish();
                     return;
                 }
