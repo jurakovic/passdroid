@@ -200,6 +200,27 @@ public class TotpTest {
     }
 
     @Test
+    public void base32RoundTrip() {
+        // RFC 4648 section 10, without the padding
+        String [] [] vectors = {
+            { "", "" }, { "f", "MY" }, { "fo", "MZXQ" }, { "foo", "MZXW6" },
+            { "foob", "MZXW6YQ" }, { "fooba", "MZXW6YTB" }, { "foobar", "MZXW6YTBOI" }
+        };
+        for (String [] vector : vectors) {
+            byte [] data = vector[0].getBytes(StandardCharsets.US_ASCII);
+            assertEquals(vector[1], Totp.encodeBase32(data));
+            assertArrayEquals(data, Totp.decodeBase32(vector[1]));
+        }
+
+        // Every byte
+        byte [] data = new byte[256];
+        for (int i = 0; i < data.length; i++) {
+            data[i] = (byte) i;
+        }
+        assertArrayEquals(data, Totp.decodeBase32(Totp.encodeBase32(data)));
+    }
+
+    @Test
     public void uriForQrCode() {
         String uri = Totp.toUri("jbsw y3dp-ehpk 3pxp==", "Git Hub", "alice+test@example.com");
         assertEquals("otpauth://totp/Git%20Hub:alice%2Btest%40example.com" +

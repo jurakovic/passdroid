@@ -24,6 +24,7 @@ public class Totp {
     private static final int [] POWERS_OF_TEN = {
         1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000
     };
+    private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
     private final byte [] key;
     private final String algorithm;
@@ -314,6 +315,31 @@ public class Totp {
         }
 
         return null;
+    }
+
+    /**
+     * Encode a key in base32 (RFC 4648), without padding, as services show
+     * it.
+     */
+    static String encodeBase32(byte [] data) {
+        StringBuilder output = new StringBuilder();
+        int buffer = 0;
+        int bits = 0;
+
+        for (byte b : data) {
+            buffer = (buffer << 8) | (b & 0xff);
+            bits += 8;
+            while (bits >= 5) {
+                bits -= 5;
+                output.append(BASE32.charAt(buffer >> bits));
+                buffer &= (1 << bits) - 1;
+            }
+        }
+        if (bits > 0) {
+            output.append(BASE32.charAt(buffer << (5 - bits)));
+        }
+
+        return output.toString();
     }
 
     /**
