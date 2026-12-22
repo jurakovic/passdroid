@@ -29,6 +29,7 @@ import java.util.Set;
 import com.kodholken.passdroid.db.PasswordData;
 import com.kodholken.passdroid.db.Vaults;
 
+import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.SQLException;
@@ -101,9 +102,9 @@ public class PasswordModel {
 
     /**
      * @return copies of the entries with all fields decrypted, e.g. for an
-     *         export, or to compare them with those to add. The model only
-     *         keeps the fields that the list shows decrypted, see
-     *         PasswordEntry.decryptListFields().
+     *         export, or to compare them with those to add or to give them
+     *         2FA secrets. The model only keeps the fields that the list shows
+     *         decrypted, see PasswordEntry.decryptListFields().
      */
     public PasswordEntry[] getDecryptedPasswords() {
         PasswordEntry [] entries = getPasswords();
@@ -127,7 +128,7 @@ public class PasswordModel {
      */
     public boolean setPasswords(PasswordEntry [] passwords,
                                 Map<String, String> vaultSettings) {
-        return storePasswords(passwords, true, vaultSettings);
+        return storePasswords(passwords, new PasswordEntry[0], true, vaultSettings);
     }
 
     /**
@@ -138,7 +139,28 @@ public class PasswordModel {
      */
     public int addPasswords(PasswordEntry [] passwords) {
         PasswordEntry [] added = findNew(passwords, getDecryptedPasswords());
-        return storePasswords(added, false, null) ? added.length : -1;
+        return storePasswords(added, new PasswordEntry[0], false, null) ? added.length : -1;
+    }
+
+    /**
+     * @param imported the decrypted entries of an authenticator app's export,
+     *                 each with a 2FA secret.
+     * @return what mergeTotp() would change now. Nothing is stored.
+     */
+    TotpMerge planTotpMerge(PasswordEntry [] imported) {
+        return TotpMerge.plan(imported, getDecryptedPasswords());
+    }
+
+    /**
+     * Bring the 2FA secrets of an authenticator app's export into the vault,
+     * those of its own entries and new ones together, see TotpMerge.
+     *
+     * @param imported see planTotpMerge().
+     * @return what changed, or null if nothing was stored.
+     */
+    TotpMerge mergeTotp(PasswordEntry [] imported) {
+        TotpMerge merge = planTotpMerge(imported);
+        return storePasswords(merge.added, merge.updated, false, null) ? merge : null;
     }
 
     /**
@@ -185,11 +207,15 @@ public class PasswordModel {
     /**
      * Store entries and the vault's settings together, or nothing.
      *
-     * @param replace whether to delete the entries of the vault first.
+     * @param added   the decrypted entries to add.
+     * @param updated the decrypted entries of the vault to write again, by
+     *                their ids.
+     * @param replace whether to delete the entries of the vault first; there
+     *                is none to update then.
      * @return false if nothing was stored.
      */
-    private boolean storePasswords(PasswordEntry [] passwords, boolean replace,
-                                   Map<String, String> vaultSettings) {
+    private boolean storePasswords(PasswordEntry [] added, PasswordEntry [] updated,
+                                   boolean replace, Map<String, String> vaultSettings) {
         // The user has been logged out
         byte [] key = Session.getInstance().getKey();
         if (key == null) {
@@ -205,16 +231,15 @@ public class PasswordModel {
                 SQLiteStatement stmt = db.compileStatement("DELETE FROM data");
                 stmt.execute();
             }
-            for (PasswordEntry entry : passwords) {
-                entry.encryptAll(key);
-                if (!entry.isEncrypted()) {
-                    // Rolled back below, the entries stay as they were
-                    throw new SQLException("Encryption failed");
-                }
-
-                long id = db.insertOrThrow("data", null,
-                                           PasswordData.getValues(entry));
+            for (PasswordEntry entry : added) {
+                long id = db.insertOrThrow("data", null, encryptedValues(entry, key));
                 entry.setId(id);
+            }
+            for (PasswordEntry entry : updated) {
+                if (db.update("data", encryptedValues(entry, key),
+                              "id=" + entry.getId(), null) != 1) {
+                    throw new SQLException("Entry to update not found");
+                }
             }
             // In the same transaction, so that the entries and the vault's
             // settings of a file are stored together or not at all
@@ -236,6 +261,19 @@ public class PasswordModel {
         }
 
         return res;
+    }
+
+    /**
+     * @return the values of an entry to write, encrypted.
+     * @throws SQLException if one can't be encrypted, so that
+     *         storePasswords() rolls back and the entries stay as they were.
+     */
+    private static ContentValues encryptedValues(PasswordEntry entry, byte [] key) {
+        entry.encryptAll(key);
+        if (!entry.isEncrypted()) {
+            throw new SQLException("Encryption failed");
+        }
+        return PasswordData.getValues(entry);
     }
 
     public void addListener(PasswordModelListener listener) {

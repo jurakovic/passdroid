@@ -143,7 +143,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
 | Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader` |
-| 2FA | `Totp`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
+| 2FA | `Totp`, `TotpMerge`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
 | Misc | `Utils`, `Version`, `Constants`, `AboutActivity`, `RetainedText` |
@@ -872,8 +872,8 @@ fails the padding check. An entry with such a field, a damaged pin too, is
   a value. `DbMigration.changeKey()` uses it to refuse re-encrypting a
   database with the wrong key, or with a damaged entry,
   `encryptedCopy()`, the copy of an entry encrypted with another vault's
-  key, to refuse a damaged entry, and `PasswordModel.findNew()` not to take
-  a damaged entry for an equal one.
+  key, to refuse a damaged entry, `PasswordModel.findNew()` not to take a
+  damaged entry for an equal one, and `TotpMerge` not to change one.
 - `canDecrypt()` checks every stored field of an entry without creating a
   string of any value: it decrypts into byte arrays and wipes them. The
   entry screen uses it to find a damaged entry, so that finding one
@@ -912,7 +912,7 @@ the current vault has changed since the last one was made.
   shows them.
 - `getById()` finds an entry by its database id. `getDecryptedPasswords()`
   returns fully decrypted copies, for an export and for `addPasswords()`,
-  which the caller drops afterwards.
+  `planTotpMerge()` and `mergeTotp()`, which the caller drops afterwards.
 - `setPasswords()` replaces **all** rows in one transaction, for an import
   of an export of Passdroid++ or Passdroid, and for a restore.
   In the same transaction it stores the vault's settings of the file it is
@@ -930,6 +930,28 @@ the current vault has changed since the last one was made.
   nothing, and an entry that differs in any value is added rather than
   dropped. Only the entries from before the import count: two equal ones in
   one file are both added.
+- `mergeTotp()` brings the 2FA secrets of an authenticator app's export into
+  the vault, and `planTotpMerge()` tells beforehand what it would change
+  (`TotpMerge`). Most belong to accounts the vault has already, with their
+  password, so unlike `addPasswords()` it also changes entries. It tells for
+  each secret, given as an entry with its system, account and note:
+  - it is **left out** if any entry of the vault has it, whatever the entry
+    is called: the same key, algorithm, digits and period
+    (`Totp.equals()`), as the key or as a URI. So a second import changes
+    nothing, and a secret that is twice in an export comes in once;
+  - it goes **to the entry** with the same system and account if there is
+    exactly one and its 2FA secret is empty. The account is the username or
+    the email, and case (`Locale.ROOT`) and the spaces around the values
+    don't count. A secret without an account only goes to an entry with
+    neither. The entry gets the note too, below its own unless that contains
+    it, since notes hold recovery codes. Its other fields stay as they are;
+  - otherwise, with no such entry, several, or one with another secret, it
+    becomes a **new entry**. A secret is never replaced.
+
+  A damaged entry never gets a secret, but one it has that did decrypt is in
+  the vault. The changed entries are encrypted again and written by their id
+  in one transaction with the new ones; an update that doesn't change
+  exactly one row rolls back everything.
 - `clear()` drops everything, the model itself too, since it reads one
   vault's database and the next login may be into another; `Session` calls
   it at every logout.
@@ -2710,7 +2732,8 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
 | `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, except the pin and the tags, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; tags as a list field, damaged ones, always written, and `encryptNoTags()`, with its own IV for each value; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username, email or a tag in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
-| `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, what is stored for a scan, issuer and account, URIs for QR codes |
+| `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, equal secrets in any notation, what is stored for a scan, issuer and account, URIs for QR codes |
+| `TotpMergeTest` | What bringing in 2FA secrets changes: the entry with the same username or email gets the secret, ignoring case and spaces, also in a Turkish locale; a new entry for another account, several entries of the account, one with another or an invalid secret, and an account on one side only; a secret the vault has under another name or as a URI, and one that is twice in the export, left out; two secrets for one entry; the note below the entry's own, once; the other fields untouched; damaged entries |
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
 | `PasswordGeneratorTest` | Lengths, the characters of each set, an unknown set, two passwords differ |

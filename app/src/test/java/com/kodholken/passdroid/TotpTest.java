@@ -2,6 +2,7 @@ package com.kodholken.passdroid;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
@@ -102,6 +103,28 @@ public class TotpTest {
         assertNotNull(totp);
         assertEquals(0, totp.getCounter(59999));
         assertEquals(1, totp.getCounter(60000));
+    }
+
+    @Test
+    public void equalSecretsGiveTheSameCodes() {
+        Totp totp = Totp.parse(SHA1_KEY);
+        String [] same = {
+            "gezd gnbv-gy3t qojq gezd gnbv gy3t qojq==",
+            "otpauth://totp/x?secret=" + SHA1_KEY,
+            "otpauth://totp/Other:bob?secret=" + SHA1_KEY +
+                "&issuer=Other&algorithm=sha1&digits=6&period=30"
+        };
+        for (String secret : same) {
+            assertEquals(totp, Totp.parse(secret));
+            assertEquals(totp.hashCode(), Totp.parse(secret).hashCode());
+        }
+
+        String uri = "otpauth://totp/x?secret=" + SHA1_KEY;
+        assertNotEquals(totp, Totp.parse("JBSWY3DPEHPK3PXP"));
+        assertNotEquals(totp, Totp.parse(uri + "&algorithm=SHA256"));
+        assertNotEquals(totp, Totp.parse(uri + "&digits=8"));
+        assertNotEquals(totp, Totp.parse(uri + "&period=60"));
+        assertNotEquals(totp, SHA1_KEY);
     }
 
     @Test

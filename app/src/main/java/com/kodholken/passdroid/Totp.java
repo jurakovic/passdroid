@@ -6,6 +6,7 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -373,5 +374,26 @@ public class Totp {
      */
     public int getSecondsLeft(long time) {
         return period - (int) (time / 1000 % period);
+    }
+
+    /**
+     * @return whether the other object is a 2FA secret that gives the same
+     *         codes, however either was written: as the key, with or without
+     *         spaces, or as a URI, with any label.
+     */
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof Totp)) {
+            return false;
+        }
+
+        Totp other = (Totp) o;
+        return Arrays.equals(key, other.key) && algorithm.equals(other.algorithm) &&
+               digits == other.digits && period == other.period;
+    }
+
+    @Override
+    public int hashCode() {
+        return Arrays.hashCode(key) * 31 + algorithm.hashCode() + digits * 7 + period;
     }
 }
