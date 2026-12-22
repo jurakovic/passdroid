@@ -169,6 +169,43 @@ public class ThirdPartyImporterTest {
     }
 
     @Test
+    public void webAddressThatIsNoValidUriIsTheUrlToo() {
+        // Browsers leave these characters in a query as they are
+        String [] urls = {
+            "https://www.Example.com/login?next=a|b", "HTTP://example.com:8080/{a}",
+            "https://alice@example.com/a b"
+        };
+        for (String url : urls) {
+            ThirdPartyEntry entry = new ThirdPartyEntry();
+            entry.addUrl(url);
+            assertEquals(lines("system: example.com", "url: " + url), fieldsOf(entry));
+        }
+
+        // A host that isn't valid either
+        ThirdPartyEntry entry = new ThirdPartyEntry();
+        entry.addUrl("http://my_server:81/");
+        assertEquals(lines("system: my_server:81", "url: http://my_server:81/"),
+                     fieldsOf(entry));
+
+        // The first one, if none has a host
+        entry = new ThirdPartyEntry();
+        entry.setName("Mail");
+        entry.addUrl("my router");
+        entry.addUrl("https://example.com/?a|b");
+        entry.addUrl("https://example.org/?a|b");
+        assertEquals(lines("system: Mail", "url: https://example.com/?a|b",
+                           "note: URL: my router", "URL: https://example.org/?a|b"),
+                     fieldsOf(entry));
+
+        // One with a host comes before it
+        entry.addUrl("https://example.net");
+        assertEquals(lines("system: Mail", "url: https://example.net",
+                           "note: URL: my router", "URL: https://example.com/?a|b",
+                           "URL: https://example.org/?a|b"),
+                     fieldsOf(entry));
+    }
+
+    @Test
     public void firstValidSecretIsTheSecret() {
         ThirdPartyEntry entry = new ThirdPartyEntry();
         entry.setName("Mail");

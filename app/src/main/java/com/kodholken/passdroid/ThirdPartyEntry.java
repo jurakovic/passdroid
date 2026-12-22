@@ -27,6 +27,12 @@ final class ThirdPartyEntry {
     // What some write for no URL
     private static final Pattern NO_URL = Pattern.compile(
             "https?:/*", Pattern.CASE_INSENSITIVE);
+    // A web address, with its host and port. Also one that URI refuses, and
+    // so UrlMatch.host() finds no host in, e.g. for a "|" in the query, which
+    // browsers leave as it is.
+    private static final Pattern WEB_URL = Pattern.compile(
+            "https?://(?:[^/?#]*@)?([^@/?#]+).*",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private static final Pattern ISO_TIME = Pattern.compile(
             "([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\\.[0-9]+)?" +
@@ -112,7 +118,7 @@ final class ThirdPartyEntry {
         }
     }
 
-    /** Add a URL. The entry gets the first one with a host. */
+    /** Add a URL. The entry gets one of them, see findUrl(). */
     void addUrl(String url) {
         String trimmed = url.trim();
         if (!trimmed.isEmpty() && !NO_URL.matcher(trimmed).matches() &&
@@ -159,18 +165,14 @@ final class ThirdPartyEntry {
     PasswordEntry toPasswordEntry(boolean tagVault) {
         List<String> noteLines = new ArrayList<String>(lines);
 
-        String url = "";
-        String host = null;
+        String url = findUrl();
         String app = null;
         for (String candidate : urls) {
             Matcher matcher = ANDROID_APP.matcher(candidate);
             if (matcher.matches()) {
                 app = app == null ? matcher.group(1) : app;
                 noteLines.add("App: " + matcher.group(1));
-            } else if (host == null && UrlMatch.host(candidate) != null) {
-                url = candidate;
-                host = UrlMatch.host(candidate);
-            } else {
+            } else if (!candidate.equals(url)) {
                 noteLines.add("URL: " + candidate);
             }
         }
@@ -192,6 +194,7 @@ final class ThirdPartyEntry {
         // The name on one line, as the editors have it
         String system = name.replaceAll("\\s*[\\r\\n]+\\s*", " ").trim();
         if (system.isEmpty()) {
+            String host = findHost(url);
             system = host != null ? host : app != null ? app : UNNAMED;
         }
 
@@ -215,6 +218,36 @@ final class ThirdPartyEntry {
         entry.setDecNote(joinNote(noteLines));
         entry.setPinned(pinned);
         return entry;
+    }
+
+    /**
+     * @return the first URL with a host, which autofill can match with a
+     *         site, else the first web address, empty if there is neither.
+     */
+    private String findUrl() {
+        for (String url : urls) {
+            if (!ANDROID_APP.matcher(url).matches() && UrlMatch.host(url) != null) {
+                return url;
+            }
+        }
+        for (String url : urls) {
+            if (WEB_URL.matcher(url).matches()) {
+                return url;
+            }
+        }
+        return "";
+    }
+
+    /** @return the host of a URL of findUrl(), or null if it is empty. */
+    private static String findHost(String url) {
+        String host = UrlMatch.host(url);
+        Matcher matcher = WEB_URL.matcher(url);
+        if (host == null && matcher.matches()) {
+            host = UrlMatch.host(matcher.group(1));
+            // E.g. with an underscore
+            host = host != null ? host : matcher.group(1);
+        }
+        return host;
     }
 
     /**
