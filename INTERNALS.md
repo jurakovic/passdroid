@@ -132,7 +132,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 
 | Area | Classes |
 |---|---|
-| Startup | `PassdroidApplication`, `MainActivity`, `InitializeActivity`, `PasswordLengthHint`, `LoginActivity`, `HorizontalSwipe`, `ShortPasswordReminder` |
+| Startup | `PassdroidApplication`, `MainActivity`, `InitializeActivity`, `PasswordLengthHint`, `LoginActivity`, `HorizontalSwipe`, `ShortPasswordReminder`, `VaultShortcuts`, `VaultShortcutActivity` |
 | Session | `Session`, the four `Timeout*Activity` base classes, `ScreenOffListener` |
 | Crypto | `MasterKey` (key derivation), `Crypto` (legacy key, AES helpers), `PasswordEntry` (field encryption), `Base64` |
 | Data | `db/PasswordData`, `db/SystemData`, `db/DbMigration`, `db/Vaults`, `PasswordModel`, `PasswordModelListener` |
@@ -172,6 +172,17 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
      table exists, runs `DbMigration.preLoginMigration()`, which stores the
      data version if there is none (see [Database](#database)), and starts
      `LoginActivity` if there is a vault, else `InitializeActivity`.
+
+   It is the root of the app's task. When the app is started with an intent
+   other than the one that started the task, e.g. from the launcher after an
+   installer's "Open", Android adds a second `MainActivity` on top of the
+   task instead of only bringing it to the front. That one finishes in
+   `onCreate()`, before `onResume()`, so the task shows as it was instead of
+   getting a second login screen or list.
+
+   The shortcut of a vault on the home screen starts `VaultShortcutActivity`,
+   which starts `MainActivity`, see
+   [Opening a vault from the home screen](#opening-a-vault-from-the-home-screen).
 3. `InitializeActivity` creates the master key from the new password (at
    least 15 characters), stores the record in the default vault's database
    and logs in. Its two fields have eye buttons (`PasswordToggle`), as do
@@ -291,24 +302,92 @@ prompt "Enter your master password". `onResume()` updates it, after
   returning to the app that asked. A swipe switches the vault as on the
   app's own login screen.
 
+### Opening a vault from the home screen
+
+On Android 8.0 and later, "Add to home screen" (`vault_shortcut`) in the
+vault's group in Settings adds a shortcut to the home screen that opens the
+login screen on the vault the user is logged into, with its fingerprint
+prompt, whichever vault is current when it is tapped. `VaultShortcuts` adds
+the shortcut, and `VaultShortcutActivity` is the screen it starts.
+
+- **The shortcut**, a pinned shortcut in Android's terms, has the id
+  `vault-<id>`, the vault's name as its label, the app's icon, and an intent
+  that starts `VaultShortcutActivity` with the vault's id in `EXTRA_VAULT`.
+  A shortcut on the home screen keeps this intent across updates of the
+  app, so the class and the extra must keep their names.
+- **Adding** (`pin()`): `ShortcutManager.requestPinShortcut()` asks the
+  launcher, which asks the user in a dialog of its own. That is another
+  app's activity, like the file picker, so Settings sets the extended
+  timeout first (see [The timeout](#the-timeout)). Nothing tells the app
+  what the user chose. The setting is disabled, and says so, while the
+  default launcher can't add shortcuts (`isSupported()`, checked in
+  `onResume()`), and an alert says "The shortcut could not be added." if
+  the request fails.
+- **Renaming and deleting** the vault: `Vaults.rename()` renames the
+  shortcut (`rename()`). `Vaults.delete()` disables it (`disable()`), since
+  an app can't remove a shortcut from the home screen: it stays there until
+  the user removes it, and a tap says "This vault no longer exists." The
+  default vault has the same id when it is set up again after the last vault
+  was deleted. A disabled shortcut can't be added, so `pin()` first enables
+  the shortcut and gives it the vault's current name. So the old shortcut,
+  if it is still on the home screen, works again too.
+- **`VaultShortcutActivity`** isn't exported: the launcher starts a shortcut
+  through the system (`LauncherApps.startShortcut()`), which starts its
+  intent as the app itself. So no other app can change the vault the login
+  screen opens. It has no window (`Theme.NoDisplay`), so it needs no
+  `FLAG_SECURE`, and finishes in `onCreate()`. It has a task of its own
+  (`taskAffinity=""`), kept out of the recent apps: it would become the root
+  of the app's task if there is none, and the `MainActivity` it starts would
+  then finish, see [Startup and navigation](#startup-and-navigation).
+- It first runs `Session.logoutIfDue()`, so a session whose logout is due
+  ends before the check, and then does what `VaultShortcuts.actionFor()`
+  says:
+  - **Logged out** (`SWITCH`): it makes the vault current and starts
+    `MainActivity` with `FLAG_ACTIVITY_CLEAR_TASK`, which closes the app's
+    open screens. `MainActivity` prepares the vault's database and starts
+    the login screen, which opens the fingerprint prompt if the vault has
+    fingerprint unlock, also right after a logout from the menu
+    (`setLoggedOutByUser(false)`). The same for the vault that is current
+    already, so the login screen always opens afresh, with an empty field.
+  - **Logged into the vault** (`OPEN`): the app comes to the front as it
+    is. Its task isn't cleared, since that would close an open editor.
+  - **Logged into another vault** (`LOG_OUT_AND_SWITCH`), i.e. with "Log out
+    on close" off, or within the logout delay: it logs out of that vault
+    with `Session.logoutAndClose()` and goes on as when logged out. The
+    editors keep their changes as a draft, as at any logout.
+  - **The vault no longer exists** (`GONE`): it says "This vault no longer
+    exists." and brings the app to the front as it is. Launchers don't start
+    a disabled shortcut, so this is only for one that couldn't be disabled.
+- A login under way, or a fingerprint prompt open, for another vault, e.g.
+  on the login screen that autofill opens in another app, doesn't log in, as
+  when another vault is chosen, see
+  [Choosing and adding a vault](#choosing-and-adding-a-vault). Nor does a
+  master password change or a deletion under way in the vault that was
+  logged out of touch the one now current, see
+  [Background work](#background-work).
+
 ### Renaming and deleting a vault
 
 Settings starts with the group of the vault the user is logged into
 (`vault_group`), titled `Vault "<name>"`, see
 [Settings, theme and fonts](#settings-theme-and-fonts): "Vault name"
 (`vault_name`), whose summary is the vault's name, "Screen after login"
-(`start_view`), "Change master password", fingerprint unlock, "Import /
-Export" and "Delete this vault" (`delete_vault`). "Add vault…"
+(`start_view`), "Add to home screen" (`vault_shortcut`, from Android 8.0 on,
+see [Opening a vault from the home screen](#opening-a-vault-from-the-home-screen)),
+"Change master password", fingerprint unlock, "Import / Export" and "Delete
+this vault" (`delete_vault`). "Add vault…"
 (`add_vault`, see
 [Choosing and adding a vault](#choosing-and-adding-a-vault)) doesn't act
 on that vault, and is the first item of the App group below it. None of
-`vault_name`, `start_view`, `add_vault` and `delete_vault` is persisted.
+`vault_name`, `start_view`, `vault_shortcut`, `add_vault` and `delete_vault`
+is persisted.
 
 - **Renaming**: a dialog with the name (`vault_name_dialog.xml`), checked
   as when a vault is added, and stored with `Vaults.rename()`. The
   summary of "Vault name" and the title of the vault's group show the new
   name at once. It sets `needReload`, so the list shows the new name as
-  its subtitle, which it shows with more than one vault.
+  its subtitle, which it shows with more than one vault. The label of the
+  vault's shortcut on the home screen follows (`VaultShortcuts.rename()`).
 - **Screen after login**: whether the list opens with the vault's entries,
   the default, or its 2FA codes, a list whose summary is the choice.
   `SettingsActivity` sets its value from `Vaults.getStartView()` in
@@ -325,13 +404,15 @@ on that vault, and is the first item of the App group below it. None of
   the vault's master password, in the field of `password_dialog.xml`, with
   `FLAG_SECURE` on its window, and checks it with `MasterKey.unlock()` in
   `Utils.runWithProgress()`, as before an unencrypted export; a wrong one
-  asks again, and the fingerprint isn't offered. The right one logs out
-  (`Session.logout()`), deletes the vault with `Vaults.delete()`, its
-  database with `Context.deleteDatabase()`, which deletes its journal too,
-  and its Keystore key, and closes Settings. The list below finishes after
-  the logout, and the login screen opens the first of the other vaults,
-  which `delete()` made current, and hides its vault button if that is the
-  only one left. After the last vault the login screen
+  asks again, and the fingerprint isn't offered. A logout while it is
+  checked deletes nothing, see [Background work](#background-work). The
+  right one logs out (`Session.logout()`), deletes the vault with
+  `Vaults.delete()`, its database with `Context.deleteDatabase()`, which
+  deletes its journal too, and its Keystore key, disables its shortcut on
+  the home screen (`VaultShortcuts.disable()`), and closes Settings. The
+  list below finishes after the logout, and the login screen opens the first
+  of the other vaults, which `delete()` made current, and hides its vault
+  button if that is the only one left. After the last vault the login screen
   finishes too, so that `MainActivity` starts the setup of a new first
   vault in `password.db`.
 
@@ -409,7 +490,10 @@ the decrypted entries. A `Session.LogoutListener`
 `beforeLogout()`, e.g. to encrypt something with it. A listener that throws
 a `RuntimeException` is logged and the logout goes on. `logout()` (the menu
 item and back on the list) also sets `loggedOutByUser`, so the login screen
-doesn't open the fingerprint prompt right away.
+doesn't open the fingerprint prompt right away. `logoutAndClose()`, for a
+logout from outside the screens of the session (when the screen turns off,
+and by the shortcut of another vault), doesn't set it, and sends the timeout
+broadcast, so that the open screens finish.
 
 Activities that show data extend one of four base classes:
 `TimeoutActivity`, `TimeoutListActivity`, `TimeoutPreferenceActivity` and
@@ -433,9 +517,11 @@ platform base classes, and `SherlockTimeoutActivity` is identical to
 `LoginActivity` and `InitializeActivity` don't extend one of them, so they
 set `FLAG_SECURE` themselves, first thing in `onCreate()`, as does the
 autofill trampoline `AutofillActivity`, which shows nothing and runs
-`Session.clearTimeoutTimer()` itself before it checks the login. The
-autofill picker is a `TimeoutListActivity` like the list, though it runs in
-the task of another app, see [Autofill](#autofill). `InitializeActivity`
+`Session.clearTimeoutTimer()` itself before it checks the login.
+`VaultShortcutActivity`, which a vault's shortcut starts, has no window, and
+runs `Session.logoutIfDue()` before it checks the login. The autofill picker
+is a `TimeoutListActivity` like the list, though it runs in the task of
+another app, see [Autofill](#autofill). `InitializeActivity`
 adding a vault from Settings is a screen of the session all the same, and
 does the rest itself: the timeout receiver, the resume counting, and
 finishing in `onResume()` if the session is no longer logged in, see
@@ -449,15 +535,21 @@ finishing in `onResume()` if the session is no longer logged in, see
   timeout broadcast, as an immutable `PendingIntent` limited to the app's
   package.
 - `clearTimeoutTimer()` cancels the alarm and logs out **if the deadline has
-  passed**. The alarm is inexact, and since Android 14 broadcasts are held
-  back while the app is cached, so the check on return is what actually
-  enforces the timeout.
-- While the system file or image picker, the camera permission dialog, or
-  Android's dialog that sets the autofill service, is open for the app,
+  passed** (`logoutIfDue()`). The alarm is inexact, and since Android 14
+  broadcasts are held back while the app is cached, so the check on return
+  is what actually enforces the timeout.
+- `VaultShortcutActivity` runs `logoutIfDue()` alone, which leaves a running
+  timer as it is. It may bring the app to the front with another app's
+  screen on top, such as the file picker. Then no screen of the session
+  resumes and pauses again, which would set the timer again.
+- While the system file or image picker, the camera permission dialog,
+  Android's dialog that sets the autofill service, or the home screen's
+  dialog that adds a vault's shortcut, is open for the app,
   `setExtendedTimeout(true)` makes the delay at least 2 minutes. The
   activity that started the picker calls `clearTimeoutTimer()`
   itself in `onActivityResult()`, which runs before `onResume()`, and
-  finishes if the session ended.
+  finishes if the session ended. The home screen's dialog gives no result,
+  so there only the next `onResume()` clears the timer.
 - **The alarm outlives the process** that set it, which an update or
   swiping the app away from the recent apps ends. So `setTimeoutTimer()`
   and `clearTimeoutTimer()` look its `PendingIntent` up (the same intent,
@@ -485,10 +577,11 @@ finishing in `onResume()` if the session is no longer logged in, see
 - Since Android 14 these broadcasts are also held back for cached apps and
   only the last one is delivered, which is then usually `SCREEN_ON`. That is
   why `SCREEN_ON` is handled the same way.
-- As a backup for the held-back broadcasts, `clearTimeoutTimer()` compares
-  the device sleep time (`elapsedRealtime() - uptimeMillis()`, the uptime
-  clock stops while the device sleeps) with the value recorded when the app
-  went to the background. If the device slept for more than a second, the
+- As a backup for the held-back broadcasts, `logoutIfDue()`, which
+  `clearTimeoutTimer()` runs, compares the device sleep time
+  (`elapsedRealtime() - uptimeMillis()`, the uptime clock stops while the
+  device sleeps) with the value recorded when the app went to the
+  background. If the device slept for more than a second, the
   screen was off, and the user is logged out.
 
 ### Background work
@@ -498,6 +591,19 @@ password, reading a QR code from an image) in a plain thread behind a
 non-cancelable progress dialog, and the completion on the UI thread, unless
 the activity has been destroyed or is finishing. Screens guard against
 starting the same work twice with a flag.
+
+A logout can come while the work runs, and then another login, into another
+vault, before the screen is destroyed: a vault's shortcut on the home screen
+changes the current vault right after its logout, while the logout's
+broadcast and the end of the screen come later. So a completion that
+changes the current vault, a master password change or the deletion of a
+vault, first checks `Session.isSameLogin()` with the `getLoginId()` of when
+the work was started, a number that is different for every login. If it isn't
+the same login, the screen finishes and nothing is changed. The login screen
+checks the vault instead, see
+[Choosing and adding a vault](#choosing-and-adding-a-vault). Copying or
+moving an entry decrypts the entry with the key of the session first, which
+fails with another vault's.
 
 ## Master key
 
@@ -564,7 +670,10 @@ the next login. Fingerprint unlock can't be turned on before the upgrade.
 
 `ChangePasswordActivity` derives the key from the old password (which
 verifies it) and a new key from the new password in a background thread,
-then calls `DbMigration.changeKey()`. On success the old session key is
+then calls `DbMigration.changeKey()`. If the user has been logged out
+meanwhile, nothing is changed, also if they are logged in again, and both
+keys are wiped, or dropped unwiped if the screen has closed already, see
+[Background work](#background-work). On success the old session key is
 zeroed and replaced, and fingerprint unlock is turned off, since its stored
 key is the old one.
 
@@ -677,8 +786,9 @@ vault and don't know of the others. `db/Vaults`:
   [Settings, theme and fonts](#settings-theme-and-fonts)), kept there
   rather than in `Session`, so that it is the same after Android restarts
   the process for the activity on top, which doesn't go through
-  `MainActivity`. It changes only while the user is logged out, since the
-  session and the loaded entries are those of one vault.
+  `MainActivity`. The user chooses it on the login screen, or with a vault's
+  shortcut on the home screen. It changes only while the user is logged out,
+  since the session and the loaded entries are those of one vault.
 - If the current vault's file is gone, `getCurrentId()` makes another one
   current first (`checkCurrent()`): the first vault, or with none the
   default vault, whose database a setup creates. An id that isn't one, e.g.
@@ -690,8 +800,9 @@ vault and don't know of the others. `db/Vaults`:
   afterwards, while logged out, and adding one in Settings leaves the
   current vault as it is. The setup on the welcome screen, without a vault,
   sets up the default vault.
-- **Renaming and deleting**: `rename()` stores the name, and `delete()`
-  deletes the database and the vault's Keystore key, see
+- **Renaming and deleting**: `rename()` stores the name and renames the
+  vault's shortcut on the home screen, and `delete()` deletes the database
+  and the vault's Keystore key and disables the shortcut, see
   [Renaming and deleting a vault](#renaming-and-deleting-a-vault).
 - **A vault's settings**: the start view, the view the list opens with
   (`getStartView()`, `setStartView()`). `getSettings()` gives the settings
@@ -1222,7 +1333,8 @@ another vault, such as the first one or the default one, and never from
 all of them.
 
 - **Logged out**, `AutofillActivity` starts the login screen on the
-  current vault, the one chosen or added last on the login screen, see
+  current vault, the one chosen or added last on the login screen, or
+  opened last by a vault's shortcut on the home screen, see
   [Vaults](#vaults). The user can choose another vault there, which then
   stays the current one, also for the app's own login screen, but can't
   add one, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
@@ -1693,7 +1805,7 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 |---|---|---|---|
 | `close_logout` | `true` | `Session.setTimeoutTimer()` | yes |
 | `logout_delay` | `5` (seconds: 5, 30, 60, 300) | `Session.getTimeout()` | yes |
-| `screen_off_logout` | `true` | `Session.screenOff()`, `clearTimeoutTimer()` | yes |
+| `screen_off_logout` | `true` | `Session.screenOff()`, `logoutIfDue()` | yes |
 | `tap_to_copy` | `true` | `ShowActivity` | yes |
 | `clear_clipboard` | `true` | `ClipboardClearReceiver` | yes |
 | `display_username` | `true` | the password list and the 2FA codes screen | yes |
@@ -1704,9 +1816,10 @@ Settings are default `SharedPreferences`, defined in `res/xml/settings.xml`:
 | `biometric_unlock` | not persisted | `SettingsActivity` | no |
 | `autofill_service` | not persisted: whether Passdroid++ is Android's autofill service | `SettingsActivity`, see [Autofill](#autofill) | no |
 | `passwordLength`, `passwordCharset` | 17, 0 | `PasswordGenerator`: the generator and the generate button of the add and edit screens | no |
-| `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, chosen on the login screen, see [Vaults](#vaults) | no |
+| `current_vault` | `default` (the vault in `password.db`) | `Vaults`: the vault that is open, chosen on the login screen or by a vault's shortcut, see [Vaults](#vaults) | no |
 | `vault_name`, `delete_vault` | not persisted: the name is stored in the vault | `SettingsActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | no |
 | `start_view` | `entries` (`codes`); not persisted: stored in the vault | `PasswordListActivity`, see [Renaming and deleting a vault](#renaming-and-deleting-a-vault) | with the vault, in `<vault-settings>` |
+| `vault_shortcut` | not persisted: it adds the vault's shortcut to the home screen | `SettingsActivity`, from Android 8.0 on, see [Opening a vault from the home screen](#opening-a-vault-from-the-home-screen) | no |
 | `add_vault` | not persisted: it starts `InitializeActivity` | `SettingsActivity`, see [Choosing and adding a vault](#choosing-and-adding-a-vault) | no |
 
 The settings screen, `SettingsActivity`, has four groups
@@ -1714,8 +1827,8 @@ The settings screen, `SettingsActivity`, has four groups
 the vault the user is logged into or acts on it, and is titled
 `Vault "<name>"` with that vault's name, which `SettingsActivity` sets in
 `onResume()` and after a rename: `vault_name`, `start_view`,
-`change_password`, `biometric_unlock`, `import_export` (the sub-screen of
-`ImportExportActivity`) and `delete_vault`. The others hold the app's
+`vault_shortcut`, `change_password`, `biometric_unlock`, `import_export`
+(the sub-screen of `ImportExportActivity`) and `delete_vault`. The others hold the app's
 settings, the same in every vault: "App" (`app_group`: `add_vault`,
 `autofill_service`), "Logout and clipboard" (`logout_group`:
 `close_logout`, `logout_delay`, `screen_off_logout`, `tap_to_copy`,
@@ -1800,13 +1913,14 @@ Behavior that depends on the Android version, and where it is handled:
 |---|---|---|
 | 7.0–7.1 | No platform PBKDF2-HMAC-SHA256 | `MasterKey.deriveKey()` fallback |
 | 8.0 | The autofill framework | `PassdroidAutofillService`, `AutofillStructure`, `AutofillActivity`, `AutofillPickerActivity` (`@RequiresApi(26)`, `tools:targetApi="26"` in the manifest); `SettingsActivity`, which shows the "Autofill service" setting only from 8.0 on |
+| 8.0 | Shortcuts an app can pin to the home screen (`ShortcutManager.requestPinShortcut()`) | `VaultShortcuts`; `SettingsActivity`, which shows "Add to home screen" only from 8.0 on |
 | 9 | `clearPrimaryClip()`, `hasSigningCertificate()` | `ClipboardClearReceiver`, `TrustedBrowsers` |
 | 9–10 | Biometric availability checks | `BiometricUnlock.isAvailable()` |
 | 10 | No clipboard reads in the background | `ClipboardClearReceiver` |
 | 11 | `BIOMETRIC_STRONG`, `setUserAuthenticationParameters()`, package visibility | `BiometricUnlock`, `<queries>` in the manifest |
 | 12 | Immutable `PendingIntent`s, exported launcher activity | `Session`, `ClipboardClearReceiver`, `PassdroidAutofillService`, manifest |
 | 13 | `RECEIVER_NOT_EXPORTED`, photo picker, sensitive clips, back callbacks | `Utils.registerNotExportedReceiver()`, `QrScan`, `Utils`, activities |
-| 14 | Held-back broadcasts for cached apps, `accessibilityDataSensitive` | `Session.clearTimeoutTimer()`, layouts |
+| 14 | Held-back broadcasts for cached apps, `accessibilityDataSensitive` | `Session.logoutIfDue()`, layouts |
 | 15 | Edge-to-edge windows | `Utils.applySystemBarInsets()` |
 | 16 | No `onBackPressed()` for apps that target it | `OnBackInvokedCallback` |
 
@@ -1841,8 +1955,10 @@ Other settings:
   only with `android:permission="android.permission.BIND_AUTOFILL_SERVICE"`,
   which only the system holds, so no app can bind it. The autofill screens
   are not exported: the system starts `AutofillActivity` through the
-  service's own immutable `PendingIntent`. The timeout and screen off
-  receivers are registered at runtime as not exported, with
+  service's own immutable `PendingIntent`. Nor is `VaultShortcutActivity`:
+  the launcher starts a vault's shortcut through the system, which starts
+  its intent as the app itself. The timeout and screen off receivers are
+  registered at runtime as not exported, with
   `ContextCompat.registerReceiver()`
   (`Utils.registerNotExportedReceiver()`): since Android 13 with
   `RECEIVER_NOT_EXPORTED`, before with the signature permission
@@ -1884,8 +2000,9 @@ be undone, ask for the master password.
 
 **Vault names are stored in the clear** and shown on the login screen, so
 anyone holding the phone, or a copy of the app's data, sees which vaults
-there are and what they are called. A vault keeps its entries behind a
-master password of its own; it isn't hidden.
+there are and what they are called. A vault added to the home screen shows
+its name there too, and the launcher keeps it in its own data. A vault keeps
+its entries behind a master password of its own; it isn't hidden.
 
 Everything rests on the **master password**: anyone with a copy of the data
 can try passwords offline, as fast as their hardware allows.
@@ -1973,6 +2090,11 @@ passphrase is out of reach.
   logout, the key is dropped unwiped, as at the login. A move deletes the
   entry only once the copy is written, so a failure leaves it in both
   vaults, never in neither.
+- A vault's shortcut on the home screen only opens the login screen on the
+  vault and unlocks nothing. It holds the vault's id and name. The screen it
+  starts isn't exported, so no other app can change the vault the login
+  screen opens. A tap while the user is logged into another vault logs out
+  of that one, which wipes its key.
 - The names of the vaults are in the clear, see
   [Threat model](#threat-model), and so is the screen each opens with
   after a login (`start_view`). A copy of the database shows little more
@@ -2233,8 +2355,9 @@ autofill service.
   and grants nothing else.
 - Only the launcher activity and the autofill service are exported, the
   service only to the system (`BIND_AUTOFILL_SERVICE`). The receivers are
-  not exported, and the timeout alarm and the autofill suggestion are
-  immutable intents for the app itself.
+  not exported, nor is the screen that a vault's shortcut on the home screen
+  starts, and the timeout alarm and the autofill suggestion are immutable
+  intents for the app itself.
 - The `<queries>` of the manifest let the app see the trusted browsers and
   the apps with a launcher icon on Android 11 and later, to name the app
   that asks for a login. They aren't a permission.
@@ -2394,7 +2517,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
 | `PasswordGeneratorTest` | Lengths, the characters of each set, an unknown set, two passwords differ |
-| `SessionTest` | Both kinds of logout wipe the key; logout listeners get the key before it is wiped, a failing one doesn't stop the logout, and none is called without a key; a timeout is due after a logout, not right after a login |
+| `SessionTest` | Both kinds of logout wipe the key; logout listeners get the key before it is wiped, a failing one doesn't stop the logout, and none is called without a key; the same login (`isSameLogin()`) until the logout, also with a new key, and not after another login; a timeout is due after a logout, not right after a login |
 | `ShortPasswordReminderTest` | The reminder setting encrypted and decrypted, both values of the same length, a fresh nonce each time; not with another key or without one; modified, truncated and other text, other values and other associated data rejected |
 | `EntryDraftTest` | Drafts encoded and decoded with empty fields and both kinds of entry id, other text rejected; encrypted and decrypted, not with another key or without one; editor values compared field by field |
 | `DateFieldTest` | Dates with and without a time, invalid values, the year-month-day format |
@@ -2407,6 +2530,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
 | `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one; the start view of a stored value, the entries for any but `codes`; the vault's settings an import takes (`validSettings()`): the start view with an allowed value, never another attribute of the vault, none without settings; the vault's settings an import would change (`changes()`): only an allowed value that differs, never another attribute, none without settings |
+| `VaultShortcutsTest` | What a tap on a vault's shortcut does (`actionFor()`): the vault gone, logged into it, logged into another one, logged out with it current or not; the id of each vault's shortcut |
 
 BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
 default provider reads and writes what the BouncyCastle provider wrote. There
@@ -2433,6 +2557,11 @@ release:
 - On a fresh install, Back on the welcome screen leaves the app, and
   opening it again shows the welcome screen. On the login screen Back also
   leaves the app.
+- With the app closed, i.e. not in the recent apps, start a debug build with
+  `adb shell am start -n com.jurakovic.passdroid.debug/com.kodholken.passdroid.MainActivity`,
+  go home and tap its icon: there is one login screen, and Back leaves the
+  app. The same once logged in, with "Log out on close" off and an entry
+  open: the icon returns to that entry.
 - On the login screen, a screenshot is refused or black, and the recent
   apps show a blank preview. Logging in with the password and with the
   fingerprint still works. After a wrong password the field is empty, with
@@ -2657,16 +2786,17 @@ release:
   are empty, since they aren't in the saved state.
 - Turn fingerprint unlock on and off, log in with it.
 - Settings shows the groups `Vault "<name>"`, with the name of the vault
-  logged into ("Vault name", "Screen after login", "Change master
-  password", "Unlock with fingerprint", "Import / Export", "Delete this
-  vault"), App ("Add vault…", "Autofill service"), "Logout and clipboard"
+  logged into ("Vault name", "Screen after login", "Add to home screen",
+  "Change master password", "Unlock with fingerprint", "Import / Export",
+  "Delete this vault"), App ("Add vault…", "Autofill service"), "Logout and clipboard"
   ("Log out on close", "Logout delay", "Log out when the screen turns off",
   "Tap to copy", "Auto clear clipboard") and Appearance ("Display
   username", "Theme", "Font", "Font size", "Date format"). "Import /
   Export" opens its sub-screen, and "Delete this vault" → "Export first"
   opens the export. With "Log out on close" off, "Logout delay" is greyed
-  out. On Android 7.x the App group has only "Add vault…". An import that
-  changes the app's settings lists them in the order of the screen.
+  out. On Android 7.x the vault's group has no "Add to home screen", and the
+  App group has only "Add vault…". An import that changes the app's settings
+  lists them in the order of the screen.
 - Vaults, in a debug build installed over the previous release, with a
   vault that has fingerprint unlock on:
   - The login, the entries and fingerprint unlock work as before, and the
@@ -2778,6 +2908,41 @@ release:
     and neither the import screen nor the message names it.
     With the database read-only, an import says "Import failed.", and
     neither the entries nor the screen change.
+  - On emulators with Android 8.0 (API 26), 11 (API 30) and 15 or later,
+    each with its own launcher, and on a Samsung phone, if there is one,
+    Settings → "Add to home screen" is below "Screen after login". It opens
+    the launcher's dialog with the vault's name and the app's icon, and
+    after "Add" the shortcut is on the home screen. With the default
+    settings, staying 10 seconds in that dialog doesn't log out.
+  - With the default settings and the other vault current, log out, go home
+    and tap the shortcut: the login screen names the shortcut's vault and
+    opens its fingerprint prompt at once, and the fingerprint opens that
+    vault. With fingerprint unlock off in that vault, the password field
+    shows without a prompt. Back leaves the app, and its icon then opens
+    that vault too. The same with the other vault's login screen left in the
+    background, with a password typed: there is one login screen, with an
+    empty field.
+  - With "Log out on close" off, log into the shortcut's vault, change
+    something on an entry's edit screen, go home and tap the shortcut: the
+    edit screen shows, with the change. Do the same logged into the other
+    vault: the login screen opens on the shortcut's vault, and the next
+    login into the other vault offers the draft.
+  - With "Log out on close" off, change the master password of one vault,
+    and while "Changing password…" shows, go home and tap the other vault's
+    shortcut: the login screen opens on that vault, and each vault still
+    opens with the password it had. If the change was done before the tap,
+    the vault it was made in has its new password.
+  - With the default settings, open the file picker of an import, go home
+    and tap the shortcut of the vault logged into: the file picker shows. Go
+    home again, wait 3 minutes and open the app: the file picker still
+    shows, and Back from it leads to the login screen.
+  - Rename the shortcut's vault: the label follows. Delete the vault: the
+    shortcut is greyed out, and a tap on it says "This vault no longer
+    exists." Delete the last vault, set up a new one and add its shortcut:
+    the greyed-out shortcut of the old default vault works again, with the
+    new name.
+  - With a launcher that can't add shortcuts, if there is one, "Add to home
+    screen" is greyed out and says so.
   - With one vault, the menu of the entry screen has no "Copy to vault…"
     or "Move to vault…". With two, a damaged entry (see the test above
     that damages two entries) has neither, and still has "Pin to top".
@@ -2875,8 +3040,8 @@ release:
     Passdroid++. The setting isn't shown on Android 7.x.
 - `aapt2 dump xmltree --file AndroidManifest.xml
   app/build/outputs/apk/release/app-release-unsigned.apk` shows the autofill
-  service with its permission, the autofill activities not exported, and the
-  `<queries>`.
+  service with its permission, the autofill activities and
+  `VaultShortcutActivity` not exported, and the `<queries>`.
 
 ## Making changes
 
@@ -3081,6 +3246,10 @@ Use the debug app for test vaults only.
   import, since XML normalizes line ends. Fixing it needs an escape in the
   export format.
 - Import replaces all entries; there is no merge.
+- The shortcut of a deleted vault stays on the home screen, disabled, until
+  the user removes it: an app can't remove a shortcut from there.
+- Adding a vault's shortcut that is on the home screen already may add a
+  second one, depending on the launcher.
 - The settings are the app's, the same for every vault, except the screen
   after login: applying the app's settings of a vault's export, which an
   import offers, applies them to every vault.

@@ -124,6 +124,36 @@ public class SessionTest {
     }
 
     @Test
+    public void sameLoginUntilTheLogout() {
+        Session session = Session.getInstance();
+        session.setLoggedIn();
+        int login = session.getLoginId();
+        assertTrue(session.isSameLogin(login));
+
+        // A master password change replaces the key of the session
+        session.setKey(new byte [] { 1, 2, 3, 4 });
+        assertTrue(session.isSameLogin(login));
+
+        session.setLoggedIn(false);
+        assertFalse(session.isSameLogin(login));
+    }
+
+    @Test
+    public void laterLoginIsNotTheSame() {
+        Session session = Session.getInstance();
+        session.setLoggedIn();
+        int login = session.getLoginId();
+
+        // E.g. into another vault, while work started before still runs
+        session.setLoggedIn(false);
+        session.setLoggedIn();
+
+        assertFalse(session.isSameLogin(login));
+        assertTrue(session.isSameLogin(session.getLoginId()));
+        session.setLoggedIn(false);
+    }
+
+    @Test
     public void timeoutNotDueAfterLogin() {
         Session session = Session.getInstance();
         session.setLoggedIn(false);

@@ -128,6 +128,7 @@ public class ChangePasswordActivity extends TimeoutActivity {
 
         final String record = new SystemData(this).getKey();
         final MasterKey [] keys = new MasterKey[2];
+        final int login = Session.getInstance().getLoginId();
 
         changing = true;
         Utils.runWithProgress(this, "Changing password…", new Runnable() {
@@ -142,6 +143,19 @@ public class ChangePasswordActivity extends TimeoutActivity {
             @Override
             public void run() {
                 changing = false;
+                if (!Session.getInstance().isSameLogin(login)) {
+                    // Logged out meanwhile, and another vault may be the
+                    // current one, e.g. by its shortcut on the home screen:
+                    // the change must not reach that vault
+                    for (MasterKey key : keys) {
+                        if (key != null) {
+                            Arrays.fill(key.getKey(), (byte) 0);
+                        }
+                    }
+                    finish();
+                    return;
+                }
+
                 if (keys[0] == null) {
                     Utils.alertDialog(ChangePasswordActivity.this,
                                       "Invalid password",

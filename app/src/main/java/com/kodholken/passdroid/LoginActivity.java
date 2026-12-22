@@ -386,8 +386,8 @@ public class LoginActivity extends Activity {
                     Arrays.fill(key, (byte) 0);
                 } else if (Session.getInstance().isLoggedIn() ||
                            !vault.equals(Vaults.getCurrentId(LoginActivity.this))) {
-                    // The user logged in, or chose another vault, on another
-                    // login screen meanwhile
+                    // The user logged in on another login screen meanwhile, or
+                    // chose another vault there or with a vault's shortcut
                     Arrays.fill(key, (byte) 0);
                     catchUp();
                 } else {
@@ -468,11 +468,11 @@ public class LoginActivity extends Activity {
     /**
      * Catch up with another login screen, e.g. the one autofill opens in
      * another app, once a login here was given up because the user logged
-     * in there, or chose another vault there, meanwhile. In split screen,
-     * from Android 10 on, both screens stay resumed, so onResume() doesn't
-     * run here to do it. Logged in, this screen is done, as in onResume();
-     * otherwise it shows the vault now current, the one its next login
-     * opens.
+     * in there, or chose another vault there or with a vault's shortcut,
+     * meanwhile. In split screen, from Android 10 on, both screens stay
+     * resumed, so onResume() doesn't run here to do it. Logged in, this
+     * screen is done, as in onResume(); otherwise it shows the vault now
+     * current, the one its next login opens.
      */
     private void catchUp() {
         if (Session.getInstance().isLoggedIn()) {

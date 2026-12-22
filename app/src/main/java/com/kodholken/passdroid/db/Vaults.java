@@ -17,6 +17,7 @@ import com.kodholken.passdroid.PasswordEntry;
 import com.kodholken.passdroid.R;
 import com.kodholken.passdroid.SettingsBackup;
 import com.kodholken.passdroid.Utils;
+import com.kodholken.passdroid.VaultShortcuts;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -39,6 +40,10 @@ import android.text.SpannableStringBuilder;
  *
  * A vault's own settings, such as the view the list opens with, are stored
  * in its system table and exported with its entries, see getSettings().
+ *
+ * A vault can have a shortcut on the home screen, which shows its name and
+ * opens the login screen on it, see VaultShortcuts. It follows a rename, and
+ * a delete disables it.
  */
 public class Vaults {
     /** The id of the vault in Constants.DBNAME. */
@@ -339,7 +344,7 @@ public class Vaults {
     }
 
     /**
-     * Rename a vault.
+     * Rename a vault, and its shortcut on the home screen, if it has one.
      *
      * @throws SQLException if the database can't be written.
      */
@@ -350,6 +355,7 @@ public class Vaults {
         } else {
             system.setAttribute(NAME_ATTRIBUTE, name);
         }
+        VaultShortcuts.rename(context, id, name);
     }
 
     /**
@@ -540,8 +546,10 @@ public class Vaults {
 
     /**
      * Delete a vault for good: its database and the Keystore key of its
-     * fingerprint unlock. If it was the current vault, another one becomes
-     * current, see checkCurrent(). Only while the user is logged out.
+     * fingerprint unlock. Its shortcut on the home screen, if it has one, is
+     * disabled, since an app can't remove it. If it was the current vault,
+     * another one becomes current, see checkCurrent(). Only while the user is
+     * logged out.
      *
      * @return false if the database could not be deleted.
      */
@@ -549,6 +557,7 @@ public class Vaults {
         boolean deleted = context.deleteDatabase(fileName(id));
         if (deleted) {
             BiometricUnlock.deleteKey(keystoreAlias(id));
+            VaultShortcuts.disable(context, id);
         }
         checkCurrent(context);
         return deleted;

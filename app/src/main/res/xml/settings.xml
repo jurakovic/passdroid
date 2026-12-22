@@ -27,6 +27,14 @@
     android:entries="@array/start_view_entries"
     android:entryValues="@array/start_view_values"/>
 
+  <!-- Not persisted: adds a shortcut to the home screen that opens the login
+       screen on this vault, see VaultShortcuts. SettingsActivity sets the
+       summary, and removes it before Android 8.0. -->
+  <Preference
+    android:key="vault_shortcut"
+    android:persistent="false"
+    android:title="@string/vault_shortcut_setting"/>
+
   <!-- The intents of change_password, import_export and add_vault are set
        in SettingsActivity, since an <intent> here would have to hardcode
        the application id. -->

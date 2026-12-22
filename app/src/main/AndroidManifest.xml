@@ -115,6 +115,19 @@
         <activity android:label="@string/import_password_title"
                   android:name=".ImportPasswordActivity"/>
 
+        <!-- Started by the shortcut of a vault on the home screen, see
+             VaultShortcuts: the system starts it as the app itself, so it
+             isn't exported. In a task of its own (taskAffinity): it would
+             become the root of the app's task if there is none, and the
+             MainActivity it starts would then finish, since it isn't the
+             root. The shortcuts keep its name across updates, so it must
+             stay as it is. -->
+        <activity android:name=".VaultShortcutActivity"
+                  android:exported="false"
+                  android:taskAffinity=""
+                  android:excludeFromRecents="true"
+                  android:theme="@android:style/Theme.NoDisplay"/>
+
         <receiver android:name=".ClipboardClearReceiver"
                   android:exported="false"/>
 

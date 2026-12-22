@@ -118,6 +118,15 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   vault and to the right for the one before, in the order of the list.
   Passdroid++ opens the vault chosen last. With one vault, the login screen
   looks as it did before there were vaults.
+- **Add a vault to the home screen** in Settings → "Add to home screen"
+  while you are logged into it, on Android 8.0 and later. The shortcut,
+  named after the vault, opens the login screen on that vault, with its
+  fingerprint prompt if it has fingerprint unlock on, and makes it the vault
+  Passdroid++ opens. If you are logged into that vault, the shortcut opens
+  Passdroid++ as it is; if you are logged into another vault, it logs you
+  out of that one first. Renaming the vault renames the shortcut. Deleting
+  the vault disables it, and you then remove it from the home screen
+  yourself.
 - Autofill fills logins from the vault you are logged into, see
   [Autofill](#autofill).
 - The master password change, exports and imports work on the vault you
@@ -154,7 +163,8 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   export its entries first if you may need them. After the last vault,
   Passdroid++ starts again with the welcome screen.
 - With more than one vault, the names of the vaults show on the login
-  screen, so anyone holding the phone sees which vaults there are.
+  screen, so anyone holding the phone sees which vaults there are. The name
+  of a vault added to the home screen shows there too.
 
 ### Fingerprint unlock
 
@@ -174,9 +184,9 @@ on in Settings.
 - After Passdroid++ has been in the background for **5 seconds**. You can
   choose 5 or 30 seconds, 1 or 5 minutes, or turn "Log out on close" off.
 - **When the screen turns off** (a setting, on by default).
-- While the system file picker or image picker, or Android's dialog that
-  makes Passdroid++ the autofill service, is open for Passdroid++, you get
-  at least 2 minutes.
+- While the system file picker or image picker, Android's dialog that makes
+  Passdroid++ the autofill service, or the home screen's dialog that adds a
+  vault's shortcut, is open for Passdroid++, you get at least 2 minutes.
 - Logging out forgets the key and everything that was decrypted.
 - Unsaved changes on the add or edit screen are kept, encrypted, and
   offered after the next login.
@@ -359,7 +369,8 @@ As of November 2026, from each app's own website and documentation.
 ## Installing
 
 - Android 7.0 or later. Fingerprint unlock needs Android 9 or later,
-  autofill Android 8.0 or later. A camera is optional.
+  autofill and the shortcuts of vaults on the home screen Android 8.0 or
+  later. A camera is optional.
 - Passdroid++ is not on Google Play. Download `Passdroid_v<version>.apk` from
   the [releases](https://github.com/jurakovic/passdroid/releases) and open it
   on the phone. The first time, Android asks you to allow installing apps
