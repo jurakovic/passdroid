@@ -170,7 +170,7 @@ final class CsvImporter {
 
     // The types of items that are mainly a login or a text. Others, e.g.
     // cards and identities, are skipped.
-    private static final Set<String> TYPES = new HashSet<String>(
+    static final Set<String> TYPES = new HashSet<String>(
             Arrays.asList("login", "note", "wifi", "custom"));
 
     // The row with this URL holds the sync keys of Firefox itself

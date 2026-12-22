@@ -1,9 +1,12 @@
 package com.kodholken.passdroid;
 
+import static com.kodholken.passdroid.ThirdPartyImporter.objects;
+import static com.kodholken.passdroid.ThirdPartyImporter.string;
+import static com.kodholken.passdroid.ThirdPartyImporter.strings;
+
 import java.util.HashMap;
 import java.util.Map;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -23,15 +26,14 @@ final class BitwardenJsonImporter {
     static ThirdPartyImporter.Items parse(JSONObject root) {
         Map<String, String> folders = new HashMap<String, String>();
         for (String key : new String [] { "folders", "collections" }) {
-            for (JSONObject folder : ThirdPartyImporter.objects(root, key)) {
-                folders.put(ThirdPartyImporter.string(folder, "id"),
-                            ThirdPartyImporter.string(folder, "name"));
+            for (JSONObject folder : objects(root, key)) {
+                folders.put(string(folder, "id"), string(folder, "name"));
             }
         }
 
         ThirdPartyImporter.Items items = new ThirdPartyImporter.Items("Bitwarden JSON");
-        for (JSONObject item : ThirdPartyImporter.objects(root, "items")) {
-            if (!ThirdPartyImporter.string(item, "deletedDate").isEmpty()) {
+        for (JSONObject item : objects(root, "items")) {
+            if (!string(item, "deletedDate").isEmpty()) {
                 // In the trash
                 continue;
             }
@@ -48,33 +50,30 @@ final class BitwardenJsonImporter {
 
     private static ThirdPartyEntry readItem(JSONObject item, Map<String, String> folders) {
         ThirdPartyEntry entry = new ThirdPartyEntry();
-        entry.setName(ThirdPartyImporter.string(item, "name"));
-        entry.setNote(ThirdPartyImporter.string(item, "notes"));
+        entry.setName(string(item, "name"));
+        entry.setNote(string(item, "notes"));
         entry.setPinned(item.optBoolean("favorite"));
-        entry.setArchived(!ThirdPartyImporter.string(item, "archivedDate").isEmpty());
-        entry.setCreated(ThirdPartyEntry.parseIsoTime(
-                ThirdPartyImporter.string(item, "creationDate")));
+        entry.setArchived(!string(item, "archivedDate").isEmpty());
+        entry.setCreated(ThirdPartyEntry.parseIsoTime(string(item, "creationDate")));
 
-        addFolder(entry, folders.get(ThirdPartyImporter.string(item, "folderId")));
-        JSONArray collections = item.optJSONArray("collectionIds");
-        for (int i = 0; collections != null && i < collections.length(); i++) {
-            addFolder(entry, folders.get(String.valueOf(collections.opt(i))));
+        addFolder(entry, folders.get(string(item, "folderId")));
+        for (String id : strings(item, "collectionIds")) {
+            addFolder(entry, folders.get(id));
         }
 
-        for (JSONObject field : ThirdPartyImporter.objects(item, "fields")) {
-            entry.addLine(ThirdPartyImporter.string(field, "name"),
-                          ThirdPartyImporter.string(field, "value"));
+        for (JSONObject field : objects(item, "fields")) {
+            entry.addLine(string(field, "name"), string(field, "value"));
         }
 
         JSONObject login = item.optJSONObject("login");
         if (login != null) {
-            entry.setUsername(ThirdPartyImporter.string(login, "username"));
-            entry.setPassword(ThirdPartyImporter.string(login, "password"));
-            entry.addSecret(ThirdPartyImporter.string(login, "totp"));
-            for (JSONObject uri : ThirdPartyImporter.objects(login, "uris")) {
-                entry.addUrl(ThirdPartyImporter.string(uri, "uri"));
+            entry.setUsername(string(login, "username"));
+            entry.setPassword(string(login, "password"));
+            entry.addSecret(string(login, "totp"));
+            for (JSONObject uri : objects(login, "uris")) {
+                entry.addUrl(string(uri, "uri"));
             }
-            entry.setPasskey(!ThirdPartyImporter.objects(login, "fido2Credentials").isEmpty());
+            entry.setPasskey(!objects(login, "fido2Credentials").isEmpty());
         }
         return entry;
     }

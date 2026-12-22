@@ -7,13 +7,21 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.TimeZone;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 /**
  * Tests the entry made of another password manager's item, the same for every
@@ -23,6 +31,9 @@ import org.junit.Test;
 public class ThirdPartyImporterTest {
     static final String SECRET = "JBSWY3DPEHPK3PXP";
     private static final String UNKNOWN = "Unknown format. ";
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
     private TimeZone timeZone;
 
@@ -279,6 +290,50 @@ public class ThirdPartyImporterTest {
         assertEquals(0, ThirdPartyImporter.objects(object, "null").size());
         assertEquals(0, ThirdPartyImporter.objects(object, "text").size());
         assertEquals(0, ThirdPartyImporter.objects(object, "missing").size());
+
+        assertEquals(Arrays.asList("text"), ThirdPartyImporter.strings(object, "list"));
+        assertEquals(0, ThirdPartyImporter.strings(object, "null").size());
+        assertEquals(0, ThirdPartyImporter.strings(object, "missing").size());
+    }
+
+    private byte [] readZip(String ... names) throws Exception {
+        File file = folder.newFile();
+        ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(file));
+        for (String name : names) {
+            zip.putNextEntry(new ZipEntry(name));
+            zip.write(("content of " + name).getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        zip.close();
+        try (FileChannel channel = FileChannel.open(file.toPath())) {
+            return ThirdPartyImporter.readZip(channel, 1000);
+        }
+    }
+
+    @Test
+    public void zipFilesHoldTheEntriesInOneFile() throws Exception {
+        assertEquals("content of export.data", new String(
+                readZip("export.attributes", "files/a___data.json", "export.data"), "UTF-8"));
+        assertEquals("content of Proton Pass/data.json", new String(
+                readZip("Proton Pass/data.json", "Proton Pass/files/a.pdf"), "UTF-8"));
+        assertEquals("content of data.json", new String(
+                readZip("attachments/1/a.pdf", "data.json"), "UTF-8"));
+    }
+
+    @Test
+    public void otherZipFilesAreRefused() throws Exception {
+        assertZipRefused(UNKNOWN, "holiday.jpg", "files/data.json");
+        assertZipRefused(UNKNOWN);
+        assertZipRefused("The file is encrypted", "Proton Pass/data.pgp");
+    }
+
+    private void assertZipRefused(String message, String ... names) throws Exception {
+        try {
+            readZip(names);
+            fail("The file was accepted");
+        } catch (FileImporterException ex) {
+            assertTrue(ex.getMessage(), ex.getMessage().startsWith(message));
+        }
     }
 
     @Test
@@ -290,7 +345,7 @@ public class ThirdPartyImporterTest {
         assertRefused(UNKNOWN, "\"s3cret");
         assertRefused(UNKNOWN, "   \n\n");
         // JSON of another program
-        assertRefused(UNKNOWN, "{\"accounts\":7,\"password\":\"s3cret\"}");
+        assertRefused(UNKNOWN, "{\"password\":\"s3cret\"}");
         assertRefused(UNKNOWN, "[{\"password\":\"s3cret\"}]");
     }
 

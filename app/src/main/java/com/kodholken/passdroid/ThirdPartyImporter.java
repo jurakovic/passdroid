@@ -1,6 +1,8 @@
 package com.kodholken.passdroid;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
@@ -53,7 +55,35 @@ final class ThirdPartyImporter {
         }
     }
 
+    // The files with the entries in exports that are ZIP files, which may
+    // have attachments too. parse() reads them.
+    private static final String [] ZIP_ENTRIES = {
+        "export.data",            // 1Password's 1PUX
+        "Proton Pass/data.json",
+        "data.json"               // Bitwarden
+    };
+    private static final String ENCRYPTED_ZIP_ENTRY = "Proton Pass/data.pgp";
+
     private ThirdPartyImporter() {
+    }
+
+    /**
+     * Read the file with the entries out of an export that is a ZIP file.
+     *
+     * @param maxSize the largest size of the unpacked file in bytes.
+     * @throws FileImporterException if there is no such file, or it is
+     *         encrypted.
+     */
+    static byte [] readZip(SeekableByteChannel file, int maxSize)
+            throws IOException, FileImporterException {
+        ZipEntryReader zip = new ZipEntryReader(file);
+        for (String name : ZIP_ENTRIES) {
+            byte [] data = zip.read(name, maxSize);
+            if (data != null) {
+                return data;
+            }
+        }
+        throw zip.contains(ENCRYPTED_ZIP_ENTRY) ? encrypted() : unknownFormat();
     }
 
     /**
@@ -91,6 +121,12 @@ final class ThirdPartyImporter {
         }
         if (root.has("items")) {
             return BitwardenJsonImporter.parse(root);
+        }
+        if (root.has("accounts")) {
+            return OnePasswordImporter.parse(root);
+        }
+        if (root.has("vaults")) {
+            return ProtonPassImporter.parse(root);
         }
         throw unknownFormat();
     }
@@ -139,6 +175,14 @@ final class ThirdPartyImporter {
     }
 
     /**
+     * @return an object in a JSON object, an empty one if there is none.
+     */
+    static JSONObject object(JSONObject object, String key) {
+        JSONObject value = object.optJSONObject(key);
+        return value != null ? value : new JSONObject();
+    }
+
+    /**
      * @return the objects in a list of a JSON object, none if there is no
      *         such list. Anything else in it is left out.
      */
@@ -149,6 +193,21 @@ final class ThirdPartyImporter {
             JSONObject element = list.optJSONObject(i);
             if (element != null) {
                 result.add(element);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * @return the texts in a list of a JSON object, none if there is no such
+     *         list. Anything else in it is left out.
+     */
+    static List<String> strings(JSONObject object, String key) {
+        List<String> result = new ArrayList<String>();
+        JSONArray list = object.optJSONArray(key);
+        for (int i = 0; list != null && i < list.length(); i++) {
+            if (list.opt(i) instanceof String) {
+                result.add((String) list.opt(i));
             }
         }
         return result;

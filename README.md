@@ -311,11 +311,13 @@ offered there.
   The message after the import lists each setting it changed, the screen
   after login first, with its new value under it and the old one in grey.
 - **Import from another password manager**: the unencrypted exports of
-  Bitwarden (JSON or CSV), 1Password, Proton Pass, LastPass, KeePassXC,
-  KeePass, Firefox, Apple Passwords and Chrome (CSV) can be imported too.
-  Their entries are **added** to those of the vault, except those it already
-  has. See [Moving from another password
+  Bitwarden (JSON or CSV), 1Password (1PUX or CSV), Proton Pass (ZIP or CSV),
+  LastPass, KeePassXC, KeePass, Firefox, Apple Passwords and Chrome (CSV) can
+  be imported too. Their entries are **added** to those of the vault, except
+  those it already has. See [Moving from another password
   manager](#moving-from-another-password-manager).
+- A file to import can have at most 10 MB. In a ZIP file of another password
+  manager, only the file with the entries counts, not the attachments.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
@@ -371,7 +373,7 @@ offered there.
 | Autofill in other apps | Yes | Yes | Yes | Yes | Yes | Yes |
 | Passkeys | No | Yes | Yes | Yes | Yes | Yes |
 | 2FA codes (TOTP) | Yes | Yes | Paid plans | Paid plans | Yes | No |
-| Import from other managers | CSV, Bitwarden's JSON | KeePass files | Yes | Yes | Yes | CSV |
+| Import from other managers | CSV; also Bitwarden's JSON, 1Password's 1PUX and Proton Pass's ZIP | KeePass files | Yes | Yes | Yes | CSV |
 | Independent security audit | No | None published | Yes | Yes | Yes | None published |
 
 Passdroid++ suits you if you want your passwords on one phone, with no
@@ -422,9 +424,9 @@ email), and if one may have leaked, don't reuse that master password. See
 
    | From | Export as |
    |---|---|
-   | Bitwarden | JSON, which has more than CSV, e.g. the date an entry was added; or CSV |
-   | 1Password | CSV |
-   | Proton Pass | CSV |
+   | Bitwarden | JSON, also in a ZIP file with the attachments; or CSV, which has less, e.g. not the date an entry was added |
+   | 1Password | 1PUX; or CSV, which has less, e.g. not the date an entry was added |
+   | Proton Pass | ZIP, not encrypted with PGP; or CSV, which has less, e.g. no custom fields |
    | LastPass | CSV |
    | KeePassXC | CSV |
    | KeePass | "KeePass CSV (1.x)" |
@@ -459,8 +461,8 @@ What isn't imported:
   login or note. Passdroid++ says how many a file has.
 - Attachments, the history of passwords, and passkeys. An account you log
   into with a passkey needs another way to log in before you delete the old
-  app. From Bitwarden's JSON, the note of such an entry says "Passkey: not
-  imported"; the CSV files don't tell.
+  app. From Bitwarden's JSON and Proton Pass's ZIP, the note of such an entry
+  says "Passkey: not imported"; the other files don't tell.
 - Encrypted exports, and the KDBX files of KeePass and KeePassXC.
 
 ## Backups
@@ -505,8 +507,8 @@ of Passdroid++.
   screen turned off.
 - Android backup is off, the keyboard and autofill are kept out of what you
   type, and passwords are hidden from accessibility services.
-- Imports read at most 10 MB and reject XML that could expand to huge
-  amounts of text.
+- Imports read at most 10 MB, counted unpacked in a ZIP file, and reject XML
+  that could expand to huge amounts of text.
 - Uses the standard crypto provider instead of Android's deprecated
   BouncyCastle one. The encryption is the same.
 - Generated passwords are 17 characters long by default instead of 10.
