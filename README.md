@@ -273,8 +273,7 @@ offered there.
 - **Show a 2FA secret as a QR code**, to move it to a separate authenticator
   app.
 - SHA-1, SHA-256 and SHA-512, 6 to 8 digits and any period are supported.
-  Counter-based codes (HOTP) and the QR codes that authenticator apps export
-  accounts with are not.
+  Counter-based codes (HOTP) are not.
 
 ### Password generator
 
@@ -322,8 +321,9 @@ offered there.
   those it already has. See [Moving from another password
   manager](#moving-from-another-password-manager).
 - **Import from an authenticator app**: the unencrypted JSON files of Aegis
-  and 2FAS. Each 2FA secret is **added to the entry** of its account, or as a
-  new entry if the vault has none. See [Moving from an authenticator
+  and 2FAS, and the QR codes Google Authenticator exports accounts with. Each
+  2FA secret is **added to the entry** of its account, or as a new entry if
+  the vault has none. See [Moving from an authenticator
   app](#moving-from-an-authenticator-app).
 - A file to import can have at most 10 MB. In a ZIP file of another password
   manager, only the file with the entries counts, not the attachments.
@@ -338,7 +338,8 @@ offered there.
   vault then opens with the backup's screen after login. The message after
   the restore lists the backup's screen after login, unless it is the
   entries, before the app's settings that changed. The export of another
-  password manager or of an authenticator app can be picked there too.
+  password manager and the file of an authenticator app can be picked there
+  too.
 
 ### Appearance
 
@@ -482,15 +483,23 @@ What isn't imported:
    |---|---|
    | Aegis | Settings → Import & Export → Export, as "Aegis (.JSON)" and with "Encrypt the vault" unticked |
    | 2FAS | A backup file, with "Export file without password" ticked |
+   | Google Authenticator | "Transfer accounts" → "Export accounts", which shows QR codes with up to ten accounts each |
 
-2. In Passdroid++, go to Settings → Import / Export → Import from file and
-   pick the file. The screen shows what an import does with the 2FA secrets
-   before it stores anything. In a new Passdroid++, you can also tap "Restore
-   from a backup" on the welcome screen, pick the file and choose a master
-   password: each account then becomes an entry.
-3. Compare some codes with those of the other app. Then **delete the file**,
-   which holds your 2FA secrets for anyone to read, wherever it is:
-   Passdroid++ offers to delete it from the phone.
+2. Import them in Passdroid++. The screen shows what an import does with the
+   2FA secrets before it stores anything:
+   - **A file**: go to Settings → Import / Export → Import from file and pick
+     it. In a new Passdroid++, you can also tap "Restore from a backup" on the
+     welcome screen, pick the file and choose a master password: each account
+     then becomes an entry.
+   - **QR codes**: go to Settings → Import / Export → Import from Google
+     Authenticator and scan each code. The screen says how many are still
+     missing. You can import without them and scan the export again later. If
+     Google Authenticator is on the same phone, take photos of the codes with
+     another device, bring them to the phone, and choose "Read from image".
+3. Compare some codes with those of the other app. Then **delete the file, or
+   the photos** of the QR codes, which hold your 2FA secrets for anyone to
+   read, wherever they are: Passdroid++ offers to delete the file from the
+   phone.
 
 What happens to the 2FA secrets:
 
@@ -505,7 +514,7 @@ What happens to the 2FA secrets:
 - A 2FA secret of the vault is never replaced: if the account's entry has
   another one, the imported secret becomes a new entry too.
 - A secret that is already in the vault, whatever its entry is called, is
-  left out, so importing a file twice changes nothing the second time.
+  left out, so importing an export twice changes nothing the second time.
 - A new entry gets the groups as tags, and a favorite of Aegis is pinned.
 
 What isn't imported:
@@ -513,11 +522,11 @@ What isn't imported:
 - Accounts Passdroid++ has no codes for: counter-based ones (HOTP), those of
   Steam and Yandex, mOTP, and codes with other algorithms than SHA-1, SHA-256
   and SHA-512 or with fewer than 6 or more than 8 digits. Passdroid++ says how
-  many a file has. Keep the other app for them.
-- Encrypted exports.
+  many an export has. Keep the other app for them.
+- Encrypted files.
 
 To keep the 2FA secrets apart from the passwords, add a [vault](#vaults) for
-them, log into it and import the file there. "Screen after login" lets it
+them, log into it and import the export there. "Screen after login" lets it
 open with the codes. What it means to keep both in one vault is in
 [INTERNALS.md](INTERNALS.md#decisions).
 
@@ -590,7 +599,7 @@ of Passdroid++.
 - Strength rating in the password generator.
 - Settings are included in exports.
 - Import of the unencrypted exports of other password managers and of the
-  authenticator apps Aegis and 2FAS.
+  authenticator apps Aegis, 2FAS and Google Authenticator.
 
 ### Bugs fixed from 2.3
 

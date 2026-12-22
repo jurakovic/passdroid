@@ -31,13 +31,16 @@ import com.google.common.util.concurrent.ListenableFuture;
 
 /**
  * Scans a QR code with the camera. The result is the text of the first QR
- * code that contains a 2FA secret, in EXTRA_TEXT.
+ * code that contains a 2FA secret, in EXTRA_TEXT, or with EXTRA_MIGRATION of
+ * the first export QR code of Google Authenticator.
  *
  * CameraX needs a LifecycleOwner. The activity implements it itself so that
  * it keeps the session handling of TimeoutActivity.
  */
 public class ScanActivity extends TimeoutActivity implements LifecycleOwner {
     public static final String EXTRA_TEXT = "text";
+    // Whether to look for an export QR code, see QrScan.isUsable()
+    public static final String EXTRA_MIGRATION = "migration";
 
     private static final int REQUEST_CAMERA_PERMISSION = 1;
 
@@ -45,6 +48,7 @@ public class ScanActivity extends TimeoutActivity implements LifecycleOwner {
     private ExecutorService analysisExecutor;
     private byte [] luminance;  // Reused for the frames, analysis thread only
     private TextView hint;
+    private boolean migration;
     private boolean done;
 
     @Override
@@ -52,6 +56,10 @@ public class ScanActivity extends TimeoutActivity implements LifecycleOwner {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.scan);
         hint = (TextView) findViewById(R.id.hint);
+        migration = getIntent().getBooleanExtra(EXTRA_MIGRATION, false);
+        if (migration) {
+            hint.setText(R.string.scan_migration_hint);
+        }
 
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE);
         analysisExecutor = Executors.newSingleThreadExecutor();
@@ -215,8 +223,8 @@ public class ScanActivity extends TimeoutActivity implements LifecycleOwner {
         }
 
         // Keep scanning, the user may be pointing at another QR code
-        if (Totp.getSecretToStore(text) == null) {
-            hint.setText(QrScan.getInvalidMessage(text));
+        if (!QrScan.isUsable(text, migration)) {
+            hint.setText(QrScan.getInvalidMessage(text, migration));
             return;
         }
 

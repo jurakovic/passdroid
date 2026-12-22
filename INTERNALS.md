@@ -142,7 +142,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
-| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration` (reads the QR codes that Google Authenticator exports accounts with; no screen uses it yet) |
+| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration`, `MigrationImportActivity` |
 | 2FA | `Totp`, `TotpMerge`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
@@ -971,7 +971,8 @@ Screens pass **only the entry id** in intents (`ShowActivity.EXTRA_ID`,
 decrypted values go through the system in intents. Two intents carry a
 secret that isn't stored yet: the generated password to
 `DisplayPasswordActivity`, and the text of a scanned QR code from
-`ScanActivity`. The password for an encrypted import is handed back to
+`ScanActivity`, which holds several secrets if it is an export QR code of
+Google Authenticator. The password for an encrypted import is handed back to
 `FileImportActivity` inside the process instead, like the generated password
 to the add and edit screens: `ImportPasswordActivity.takePassword()` returns
 it once and forgets it. The result of the autofill picker carries a secret
@@ -1823,13 +1824,27 @@ JSON parser as its cause, whose message has the whole text on Android.
 
 ### Importing from authenticator apps
 
-`ThirdPartyImporter` also reads the unencrypted JSON exports of authenticator
-apps:
+Authenticator apps export their accounts to a file, which goes through the
+screens of any other import, or as QR codes, which have a screen of their own.
+`ThirdPartyImporter` also reads the unencrypted JSON files:
 
 | Format | Recognized by | Refused as encrypted | Read |
 |---|---|---|---|
 | Aegis (`AegisImporter`), [documented](https://github.com/beemdevelopment/Aegis/blob/master/docs/vault.md) by Aegis | `header` and `db` | `db` is a text, not an object | of `db` its `entries[]`: `type`, `name`, `issuer`, `note`, `favorite`, `info` (`secret` in base32, `algo`, `digits`, `period`) and `groups`, the ids of those in `db.groups[]` (`uuid`, `name`), or in older files `group`, a name |
 | 2FAS (`TwoFasImporter`) | `services` and `schemaVersion` | `servicesEncrypted` isn't empty; `services` is an empty list then | `services[]`: `name`, `secret` in base32, `groupId` and `otp` (`account`, `issuer`, `algorithm`, `digits`, `period`, `tokenType`, which older files lack); `groups[]` (`id`, `name`) |
+
+`GoogleAuthMigration` reads the QR codes of Google Authenticator's "Export
+accounts", `otpauth-migration://offline?data=<base64>`. Other apps, such as
+Aegis, can show such codes too. A `+` in the data is one of base64, not a
+space, and its padding may be missing. The data is a protobuf message, which
+Google doesn't document; its fields, known from the importers of other apps,
+are in the comment of the class: the accounts, each with its key as bytes, its
+name, issuer, algorithm, digits and type, and the size, the index and the id
+of the batch, since an export of many accounts has several codes, of up to ten
+accounts each. The small reader in the class skips the fields it doesn't
+know, and refuses the whole code as damaged for a length past the end, a wire
+type that isn't used or an index outside the batch. The period is always 30
+seconds.
 
 `ThirdPartyEntry.forTotp()` makes the item of an account, by the rules of a
 scanned setup QR code (see [Storing a scanned
@@ -1839,29 +1854,53 @@ code:
 - **System**: the issuer, in 2FAS the name, which is what that app shows, and
   the issuer only without one. If there is neither, the account.
 - **Email and username**: the account is the email if it contains an `@`,
-  otherwise the username.
+  otherwise the username. In Google Authenticator the name may be
+  `Issuer:account`, as in the label of a setup QR code: the part before the
+  colon is dropped if it is the issuer, and is the issuer if there is none.
 - **2FA secret**: `Totp.toUri()` puts the key and its settings into an
   `otpauth://totp/` URI, of which `Totp.getSecretToStore()` keeps the key
   alone if the settings are the defaults. A setting the file doesn't have is
   the default, as in a URI. One that isn't a number makes the secret
   invalid instead, since the default would give wrong codes.
 - **Tags and pin**: each group is a tag, and a favorite of Aegis is pinned.
-- **Note**: the note of Aegis. **Date**: none, since neither format has when
-  the account was added.
+- **Note**: the note of Aegis. **Date**: none, since no format has when the
+  account was added.
 
 An account Passdroid++ has no codes for is left out and counted
 (`FileImporter.getSkipped()`), since an entry without a code could make the
 user delete the only app that shows it: the types other than `totp` in Aegis
-(`hotp`, `steam`, `motp`, `yandex`) and `TOTP` in 2FAS (`HOTP`, `STEAM`), and
-a secret `Totp` refuses, e.g. for MD5, SHA-224 or 10 digits. A file without
-any other is refused.
+(`hotp`, `steam`, `motp`, `yandex`) and `TOTP` in 2FAS (`HOTP`, `STEAM`),
+HOTP in Google Authenticator, and a secret `Totp` refuses, e.g. for MD5,
+SHA-224 or 10 digits. A file without any other is refused.
 
 The secrets mostly belong to accounts the vault has already, with their
-password, so the import screen doesn't just add the entries:
+password, so the import screens don't just add the entries:
 `PasswordModel.mergeTotp()` gives a secret to the entry of its account if it
 finds exactly one without a secret, see [Loading
 entries](#loading-entries). A new vault has none, so on the welcome screen
-every secret becomes an entry.
+every secret of a file becomes an entry.
+
+`MigrationImportActivity`, "Import from Google Authenticator", imports the QR
+codes. The welcome screen has nothing for them, since they can be scanned
+right after the setup.
+
+1. Its button reads a code with `QrScan`, with the camera or from an image,
+   see [Scanning](#scanning). The screen collects the codes of an export
+   first, in any order, by their text, so one read twice counts once.
+2. After each code it shows how many it has read, what an import would do
+   with the 2FA secrets, as the import of a file does
+   (`FileImportActivity.describeCounts()`), and how many codes of the export
+   are missing (`GoogleAuthMigration.countMissing()`). The codes of another
+   export are added to them.
+3. Import works from the first account on, so a code that can't be read
+   doesn't keep the others out: when the export is scanned again,
+   `mergeTotp()` leaves out what the vault has. It drops the codes and shows
+   the same numbers in the message, which says to delete the photos and
+   screenshots of the codes.
+
+A rotation, and the recreation after a theme change, keep the codes inside the
+process (`onRetainNonConfigurationInstance()`); they are never in the saved
+state.
 
 ### Restoring on the welcome screen
 
@@ -1873,12 +1912,13 @@ shares the file reading (`FileImporter.read()`) and the parsing.
 
 1. "Restore from a backup" picks a file with `ACTION_OPEN_DOCUMENT`, without
    the extended timeout, since nobody is logged in. It may also be the export
-   of another password manager or of an authenticator app (see [Importing
-   from other password managers](#importing-from-other-password-managers) and
-   [Importing from authenticator apps](#importing-from-authenticator-apps)),
-   which goes on as a backup in the clear without settings. A file that can't
-   be read or parsed shows the `import_description_failure` text, and the
-   screen stays as it was.
+   of another password manager or the file of an authenticator app (see
+   [Importing from other password
+   managers](#importing-from-other-password-managers) and [Importing from
+   authenticator apps](#importing-from-authenticator-apps)), which goes on as
+   a backup in the clear without settings. A file that can't be read or
+   parsed shows the `import_description_failure` text, and the screen stays
+   as it was.
 2. **Encrypted**: a dialog asks for the password the file was exported
    with, in the field of `password_dialog.xml`, with `FLAG_SECURE` on its
    window. `parseEncryptedWithPassword()` decrypts it in
@@ -1971,14 +2011,22 @@ base32 key is stored, the same text the user would type; otherwise the whole
 URI, so the parameters are kept. `QrScan` fills empty system, email (if the
 account contains `@`) or username fields from the issuer and account of the
 URI. QR codes without a 2FA secret are rejected, with a specific message for
-the export codes of authenticator apps (`otpauth-migration://`).
+the export codes of authenticator apps (`otpauth-migration://`), which points
+to their own import, see [Importing from authenticator
+apps](#importing-from-authenticator-apps).
 
 ### Scanning
 
+`QrScan` is the scan button of the add and edit screens, which takes setup QR
+codes, and of the import from Google Authenticator, which takes only export
+codes and gets their text (`MigrationListener`). `isUsable()` tells which
+codes are taken, and `getInvalidMessage()` why another one isn't.
+
 - **Camera** (`ScanActivity`): CameraX preview plus `ImageAnalysis` at about
   1280×720 with `STRATEGY_KEEP_ONLY_LATEST`. The Y (brightness) plane of each
-  frame is copied row by row (rows may be padded) and decoded with ZXing. A
-  QR code without a 2FA secret only shows a hint, and scanning goes on.
+  frame is copied row by row (rows may be padded) and decoded with ZXing. The
+  first QR code with a 2FA secret, or with `EXTRA_MIGRATION` the first export
+  code, ends the scan. Any other only shows a hint, and scanning goes on.
   CameraX needs a `LifecycleOwner`; the activity implements it itself so that
   it keeps the session handling of `TimeoutActivity`. The camera permission
   is requested when the scanner opens.
@@ -2379,9 +2427,11 @@ passphrase is out of reach.
   password, so a borrowed unlocked phone can't hand over the whole vault in
   the clear. After importing one, or the export of another password manager
   or an authenticator app, which is always unencrypted, the app offers to
-  delete it.
+  delete it. After the import of Google Authenticator's export QR codes, it
+  says to delete their photos and screenshots.
 - The errors about another password manager's or an authenticator app's
-  export never hold text of the file, since they are shown and logged.
+  export never hold text of the file or the QR code, since they are shown and
+  logged.
 - The import of an authenticator app's export also changes entries of the
   vault, which get a 2FA secret. It never replaces one, shows beforehand how
   many entries get one, and stores everything or nothing.
@@ -2508,12 +2558,13 @@ autofill service.
   - an export, a master password change, the upgrade of a legacy key and
     the import of another password manager's or an authenticator app's
     export, which compares its entries with the vault's, for the latter also
-    when the screen shows the file, decrypt all fields of every entry, into
-    copies that are dropped afterwards;
+    when the screen shows the file or a scanned QR code, decrypt all fields of
+    every entry, into copies that are dropped afterwards;
   - an import decrypts every entry of the file, and holds it while its
     screen shows what the file holds, until it is stored, which drops it,
     or the screen closes, e.g. at a logout; a rotation before that keeps it
-    inside the process;
+    inside the process. The same goes for the export QR codes of Google
+    Authenticator, which the import collects first;
   - a copy or a move to another vault decrypts all fields of the entry,
     to encrypt them with that vault's key, into a copy that drops them
     right away;
@@ -2532,7 +2583,9 @@ autofill service.
 - Screens pass entries by their id, so no decrypted values go through the
   system process in intents, except the login and password of the entry the
   user picks for autofill, which leave the app: to the system, and from
-  there to the app that asked.
+  there to the app that asked. Of the secrets that aren't stored yet, a
+  generated password and the text of a QR code scanned with the camera do,
+  with an export QR code the 2FA secrets of up to ten accounts.
 - The autofill picker decrypts the URLs of all entries in a trusted browser
   only to match them with the site, and doesn't keep them.
 - Typed secrets aren't in the saved instance state either, which the system
@@ -2998,6 +3051,24 @@ release:
     vault has the three;
   - the encrypted export of each app is refused, on both screens;
   - once with the release build.
+- Import from Google Authenticator, in Settings → Import / Export, with an
+  export of more than ten accounts from the app itself, so of several QR
+  codes, into a vault as for Aegis and 2FAS:
+  - scan the first code with the camera: the screen shows 1 code read, what
+    an import would change and how many codes are missing. The same code again
+    changes nothing, and a toast says that it was read already. Read the
+    second one from a photo. A rotation keeps all that. With the last code,
+    the line with the missing ones is gone;
+  - Import with a code missing: the message has the same numbers and says to
+    delete the images, and OK and Back both close the screen. The entries
+    have the codes Google Authenticator shows. Then scan all codes: only the
+    accounts of the missing one are new;
+  - a setup QR code is refused, in the scanner with a hint, from an image
+    with a message;
+  - with the default settings, leave the app for 10 seconds while codes are
+    collected: after the login, the screen is gone, and opened again it has
+    no codes and nothing was imported;
+  - once with the release build.
 - Export a vault without entries and import the file into another vault:
   the screen says that it contains no entries, Import stays disabled, and
   the vault keeps its entries.
@@ -3063,7 +3134,9 @@ release:
   password: the pins stay. In portrait, pin an entry whose system and
   username or email don't fit on one line: the text wraps, and the icon
   stays at the end of the row, beside the first line.
-- Scan a setup QR code with the camera and from a screenshot.
+- Scan a setup QR code with the camera and from a screenshot, on the add and
+  the edit screen. An export QR code of an authenticator app shows where to
+  import it, in the hint of the scanner and in a message for an image.
 - Show a 2FA secret as a QR code and scan it with an authenticator app:
   same codes.
 - Edit an entry, clear the system name and save: it is refused.
@@ -3629,11 +3702,13 @@ Use the debug app for test vaults only.
   XML files can't be imported, nor can attachments, the history of passwords
   and passkeys.
 - Of authenticator apps, only the unencrypted JSON files of Aegis and 2FAS
-  can be imported. Their secrets find the entries of the vault only by equal
-  names: one for `GitHub` becomes a new entry next to `github.com`.
+  and the export QR codes of Google Authenticator can be imported. Their
+  secrets find the entries of the vault only by equal names: one for `GitHub`
+  becomes a new entry next to `github.com`.
 - An import from another password manager decrypts all entries of the vault
   on the UI thread, as an export does, and one from an authenticator app
-  twice, to show what it changes and to store it.
+  each time the screen shows what it would change, e.g. after every scanned
+  QR code, and once more to store it.
 - The shortcut of a deleted vault stays on the home screen, disabled, until
   the user removes it: an app can't remove a shortcut from there.
 - Adding a vault's shortcut that is on the home screen already may add a

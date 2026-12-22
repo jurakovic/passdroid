@@ -104,6 +104,9 @@
         <activity android:label="@string/file_import_title"
                   android:name=".FileImportActivity"/>
 
+        <activity android:label="@string/migration_import_title"
+                  android:name=".MigrationImportActivity"/>
+
         <activity android:label="@string/generate_password_title"
                   android:theme="@style/PassdroidDialog"
                   android:name=".GeneratePasswordActivity"/>
