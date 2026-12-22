@@ -50,6 +50,11 @@ import android.content.ContentResolver;
 import android.net.Uri;
 import android.util.Log;
 
+/**
+ * Reads a file to import: an export of Passdroid++ or the original Passdroid,
+ * encrypted or in the clear, or an unencrypted export of another password
+ * manager, see ThirdPartyImporter.
+ */
 public class FileImporter {
     // Larger files are not read, e.g. a video picked by mistake would not
     // fit in memory. An export with thousands of entries is far smaller.
@@ -59,6 +64,8 @@ public class FileImporter {
     private PasswordEntry[] passwordEntries;
     private Map<String, String> settings;
     private Map<String, String> vaultSettings;
+    private String format;
+    private int skipped;
 
     /**
      * Importer constructor.
@@ -69,7 +76,18 @@ public class FileImporter {
         this.data = data;
     }
 
+    /**
+     * Parse a file in the clear.
+     */
     public void parse() throws FileImporterException {
+        if (!isXml()) {
+            ThirdPartyImporter.Items items = ThirdPartyImporter.parse(data);
+            format = items.format;
+            skipped = items.skipped;
+            passwordEntries = items.toPasswordEntries();
+            return;
+        }
+
         try {
             parse(createInputStream());
         } catch (IOException ex) {
@@ -77,6 +95,26 @@ public class FileImporter {
         }
     }
 
+    /**
+     * @return whether the file starts with "<" after a byte order mark and
+     *         whitespace, as the exports of Passdroid++ and Passdroid in the
+     *         clear do, and no file ThirdPartyImporter reads.
+     */
+    private boolean isXml() {
+        int i = 0;
+        if (data.length >= 3 && data[0] == (byte) 0xEF &&
+            data[1] == (byte) 0xBB && data[2] == (byte) 0xBF) {
+            i = 3;
+        }
+        while (i < data.length && Character.isWhitespace(data[i])) {
+            i++;
+        }
+        return i < data.length && data[i] == '<';
+    }
+
+    /**
+     * Parse the XML of an export of Passdroid++ or Passdroid.
+     */
     public void parse(InputStream input) throws FileImporterException {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         try {
@@ -324,8 +362,28 @@ public class FileImporter {
     }
 
     /**
+     * @return the name of the format of another password manager's export,
+     *         e.g. "Bitwarden CSV", or null for an export of Passdroid++ or
+     *         Passdroid. The entries of the former are no backup of the
+     *         vault, so they are added to it instead of replacing its
+     *         entries.
+     */
+    public String getFormat() {
+        return format;
+    }
+
+    /**
+     * @return the number of items in another password manager's export that
+     *         can't be imported, e.g. cards.
+     */
+    public int getSkipped() {
+        return skipped;
+    }
+
+    /**
      * @return the app's settings in the file by name, or null if the file
-     *         has no settings, like the exports of Passdroid 2.3 and earlier.
+     *         has no settings, like the exports of Passdroid 2.3 and earlier
+     *         and those of other password managers.
      */
     public Map<String, String> getSettings() {
         return settings;
@@ -335,7 +393,7 @@ public class FileImporter {
      * @return the settings of the vault the file was exported from, by
      *         name, see Vaults.getSettings(), or null if the file has none,
      *         like the files made before they existed and the exports of the
-     *         original Passdroid.
+     *         original Passdroid and of other password managers.
      */
     public Map<String, String> getVaultSettings() {
         return vaultSettings;

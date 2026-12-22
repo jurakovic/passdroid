@@ -21,7 +21,10 @@ package com.kodholken.passdroid;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.kodholken.passdroid.db.PasswordData;
 import com.kodholken.passdroid.db.Vaults;
@@ -98,8 +101,9 @@ public class PasswordModel {
 
     /**
      * @return copies of the entries with all fields decrypted, e.g. for an
-     *         export. The model only keeps the fields that the list shows
-     *         decrypted, see PasswordEntry.decryptListFields().
+     *         export, or to compare them with those to add. The model only
+     *         keeps the fields that the list shows decrypted, see
+     *         PasswordEntry.decryptListFields().
      */
     public PasswordEntry[] getDecryptedPasswords() {
         PasswordEntry [] entries = getPasswords();
@@ -123,6 +127,69 @@ public class PasswordModel {
      */
     public boolean setPasswords(PasswordEntry [] passwords,
                                 Map<String, String> vaultSettings) {
+        return storePasswords(passwords, true, vaultSettings);
+    }
+
+    /**
+     * Add entries to those of the vault, e.g. the ones of another password
+     * manager's export, except those the vault already has, see findNew().
+     *
+     * @return the number of entries added, or -1 if nothing was stored.
+     */
+    public int addPasswords(PasswordEntry [] passwords) {
+        PasswordEntry [] added = findNew(passwords, getDecryptedPasswords());
+        return storePasswords(added, false, null) ? added.length : -1;
+    }
+
+    /**
+     * Find the entries the vault doesn't have, so that importing a file twice
+     * adds its entries once. It has an entry if one of its own has the same
+     * system, email, username, password, URL, 2FA secret and note, no value
+     * being the same as an empty one. The pin, the tags and the date don't
+     * count, since the user may change them after an import. Neither does a
+     * damaged entry of the vault, which may differ in what didn't decrypt.
+     *
+     * @param passwords the decrypted entries to look for. Equal ones among
+     *                  them are all found.
+     * @param existing  the decrypted entries of the vault.
+     */
+    static PasswordEntry [] findNew(PasswordEntry [] passwords, PasswordEntry [] existing) {
+        Set<List<String>> known = new HashSet<List<String>>();
+        for (PasswordEntry entry : existing) {
+            if (entry.isDecrypted()) {
+                known.add(comparedValues(entry));
+            }
+        }
+
+        List<PasswordEntry> result = new ArrayList<PasswordEntry>();
+        for (PasswordEntry entry : passwords) {
+            if (!known.contains(comparedValues(entry))) {
+                result.add(entry);
+            }
+        }
+        return result.toArray(new PasswordEntry[result.size()]);
+    }
+
+    private static List<String> comparedValues(PasswordEntry entry) {
+        String [] values = {
+            entry.getDecSystem(), entry.getDecEmail(), entry.getDecUsername(),
+            entry.getDecPassword(), entry.getDecUrl(), entry.getDecTotp(),
+            entry.getDecNote()
+        };
+        for (int i = 0; i < values.length; i++) {
+            values[i] = values[i] != null ? values[i] : "";
+        }
+        return Arrays.asList(values);
+    }
+
+    /**
+     * Store entries and the vault's settings together, or nothing.
+     *
+     * @param replace whether to delete the entries of the vault first.
+     * @return false if nothing was stored.
+     */
+    private boolean storePasswords(PasswordEntry [] passwords, boolean replace,
+                                   Map<String, String> vaultSettings) {
         // The user has been logged out
         byte [] key = Session.getInstance().getKey();
         if (key == null) {
@@ -134,8 +201,10 @@ public class PasswordModel {
 
         db.beginTransaction();
         try {
-            SQLiteStatement stmt = db.compileStatement("DELETE FROM data");
-            stmt.execute();
+            if (replace) {
+                SQLiteStatement stmt = db.compileStatement("DELETE FROM data");
+                stmt.execute();
+            }
             for (PasswordEntry entry : passwords) {
                 entry.encryptAll(key);
                 if (!entry.isEncrypted()) {

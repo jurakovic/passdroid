@@ -205,9 +205,10 @@ If you export the file unencrypted make sure it is
 removed from the phone as quickly as possible since other applications will
 be able to read it.</string>
 
-<string name="import_description">This imports a file exported from Passdroid++ or Passdroid into this vault.
-Its entries replace all entries of this vault.
-Its vault settings, such as the screen after login, and its app settings, the same in every vault, are applied only if you choose to.</string>
+<string name="import_description">This imports a file into this vault.
+The entries of a file exported from Passdroid++ or Passdroid replace all entries of this vault.
+Its vault settings, such as the screen after login, and its app settings, the same in every vault, are applied only if you choose to.
+The entries of a file exported from another password manager are added to this vault.</string>
 
 <!-- The import screen's button, which imports the file it shows -->
 <string name="import_button">Import</string>
@@ -219,6 +220,16 @@ Its vault settings, such as the screen after login, and its app settings, the sa
 <plurals name="import_contents">
     <item quantity="one">%1$s contains %2$d entry.</item>
     <item quantity="other">%1$s contains %2$d entries.</item>
+</plurals>
+<!-- The export of another password manager: %1$s is the name of the file, %2$s its format, e.g. "Bitwarden CSV", %3$d the number of its entries -->
+<plurals name="import_other_contents">
+    <item quantity="one">%1$s (%2$s) contains %3$d entry. It is added to this vault, unless the vault already has it.</item>
+    <item quantity="other">%1$s (%2$s) contains %3$d entries. They are added to this vault, except those it already has.</item>
+</plurals>
+<!-- After import_other_contents or restore_notice, for the items of another password manager's export that can't be imported -->
+<plurals name="import_skipped">
+    <item quantity="one">%d other item, such as a card or an identity, can\'t be imported.</item>
+    <item quantity="other">%d other items, such as cards or identities, can\'t be imported.</item>
 </plurals>
 <!-- %1$s is the name of the file -->
 <string name="import_no_entries">%1$s contains no entries. It can\'t be imported, since it would leave this vault empty.</string>
@@ -249,6 +260,15 @@ Its vault settings, such as the screen after login, and its app settings, the sa
 <plurals name="import_done">
     <item quantity="one">%d entry imported.</item>
     <item quantity="other">%d entries imported.</item>
+</plurals>
+<!-- After the import of another password manager's export: the entries it added, and import_present for those of the file the vault had already -->
+<plurals name="import_added">
+    <item quantity="one">%d entry added.</item>
+    <item quantity="other">%d entries added.</item>
+</plurals>
+<plurals name="import_present">
+    <item quantity="one">%d entry was already in this vault.</item>
+    <item quantity="other">%d entries were already in this vault.</item>
 </plurals>
 <string name="import_settings_changed">Changed settings:</string>
 

@@ -696,6 +696,39 @@ public class FileExportImportTest {
         assertImportRejected("x");
     }
 
+    @Test
+    public void ownFilesHaveNoFormat() throws Exception {
+        // Also after a byte order mark and whitespace
+        for (String start : new String [] { "", "\uFEFF", " \r\n", "\uFEFF\n" }) {
+            String xml = start + new String(createFile("5", "Mail"), StandardCharsets.UTF_8).
+                                 replaceFirst("<\\?xml.*\\?>\n", "");
+            FileImporter importer = new FileImporter(xml.getBytes(StandardCharsets.UTF_8));
+            importer.parse();
+
+            assertNull(importer.getFormat());
+            assertEquals(0, importer.getSkipped());
+            assertEquals(1, importer.getPasswordEntries().length);
+        }
+    }
+
+    @Test
+    public void fileOfAnotherPasswordManagerIsImported() throws Exception {
+        String csv = "type,name,url,username,password,note,totp,createTime\n" +
+                     "login,Mail,https://example.com,alice,secret,note,,\n" +
+                     "creditCard,Visa,,,,,,\n";
+        FileImporter importer = new FileImporter(csv.getBytes(StandardCharsets.UTF_8));
+        assertFalse(importer.isEncrypted());
+        importer.parse();
+
+        assertEquals("Proton Pass CSV", importer.getFormat());
+        assertEquals(1, importer.getSkipped());
+        assertEntriesEqual(new PasswordEntry [] {
+            createEntry("Mail", "alice", "secret", "note", "https://example.com")
+        }, importer.getPasswordEntries());
+        assertNull(importer.getSettings());
+        assertNull(importer.getVaultSettings());
+    }
+
     private static byte [] createFile(String version, String systemName)
             throws Exception {
         String xml =

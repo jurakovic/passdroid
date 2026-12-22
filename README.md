@@ -27,7 +27,9 @@ Passdroid++ is based on Passdroid by Magnus Eriksson, whose last release was
 2.3](#changes-from-passdroid-23) for what is new, and [Moving from the
 original Passdroid](#moving-from-the-original-passdroid) if you used it. To
 choose between Passdroid++ and other password managers, see [Compared with
-other password managers](#compared-with-other-password-managers).
+other password managers](#compared-with-other-password-managers), and to
+bring your entries from one of them, [Moving from another password
+manager](#moving-from-another-password-manager).
 
 ## Highlights
 
@@ -135,9 +137,10 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   [Autofill](#autofill).
 - The master password change, exports and imports work on the vault you
   are logged into: an export holds its entries and its screen after login,
-  and an import replaces its entries and, unless you untick it, its screen
-  after login. To fill a new vault from a backup, import the backup in its
-  Settings.
+  and importing one replaces its entries and, unless you untick it, its
+  screen after login, while the entries of [another password
+  manager](#moving-from-another-password-manager) are added to its own. To
+  fill a new vault from a backup, import the backup in its Settings.
 - **Copy or move an entry** to another vault with "Copy to vault…" or
   "Move to vault…" in the menu of the entry screen, below "Pin to top":
   choose the vault and unlock it with its fingerprint, if it has
@@ -297,16 +300,21 @@ offered there.
   imported.
 - A file in a newer format, from a later version of Passdroid++, is refused
   until you update Passdroid++.
-- **Importing replaces all entries** with those in the file. The file's
-  screen after login is set only if "Also set this vault's settings" is
-  ticked, and its app settings, the same in every vault, are applied only
-  if "Also apply the app's settings" is ticked. Each box lists the
-  settings that would change, shows only when some would, and is ticked
-  at first. The vault keeps its own screen after login with the first box
-  unticked, and for a file without one. A file without entries isn't
-  imported, so an import never leaves the vault empty. The message after
-  the import lists each setting it changed, the screen after login first,
-  with its new value under it and the old one in grey.
+- **Importing an export of Passdroid++ or Passdroid replaces all entries**
+  with those in the file. The file's screen after login is set only if "Also
+  set this vault's settings" is ticked, and its app settings, the same in
+  every vault, are applied only if "Also apply the app's settings" is
+  ticked. Each box lists the settings that would change, shows only when
+  some would, and is ticked at first. The vault keeps its own screen after
+  login with the first box unticked, and for a file without one. A file
+  without entries isn't imported, so an import never leaves the vault empty.
+  The message after the import lists each setting it changed, the screen
+  after login first, with its new value under it and the old one in grey.
+- **Import from another password manager**: the unencrypted CSV exports of
+  Bitwarden, 1Password, Proton Pass, LastPass, KeePassXC, KeePass, Firefox,
+  Apple Passwords and Chrome can be imported too. Their entries are **added**
+  to those of the vault, except those it already has. See [Moving from
+  another password manager](#moving-from-another-password-manager).
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
@@ -317,7 +325,8 @@ offered there.
   welcome screen's fields. A file in the clear always takes a new one. The
   vault then opens with the backup's screen after login. The message after
   the restore lists the backup's screen after login, unless it is the
-  entries, before the app's settings that changed.
+  entries, before the app's settings that changed. The export of another
+  password manager can be picked there too.
 
 ### Appearance
 
@@ -361,7 +370,7 @@ offered there.
 | Autofill in other apps | Yes | Yes | Yes | Yes | Yes | Yes |
 | Passkeys | No | Yes | Yes | Yes | Yes | Yes |
 | 2FA codes (TOTP) | Yes | Yes | Paid plans | Paid plans | Yes | No |
-| Import from other managers | Only from the original Passdroid | KeePass files | Yes | Yes | Yes | CSV |
+| Import from other managers | CSV | KeePass files | Yes | Yes | Yes | CSV |
 | Independent security audit | No | None published | Yes | Yes | Yes | None published |
 
 Passdroid++ suits you if you want your passwords on one phone, with no
@@ -404,6 +413,53 @@ passwords extremely fast. Delete old copies wherever they are (cloud storage,
 email), and if one may have leaked, don't reuse that master password. See
 [INTERNALS.md](INTERNALS.md#legacy-formats).
 
+## Moving from another password manager
+
+1. In the other app, export your passwords **without encryption**, as CSV.
+   Passdroid++ tells by the file's content which app it is from:
+
+   | From | Export as |
+   |---|---|
+   | Bitwarden | CSV |
+   | 1Password | CSV |
+   | Proton Pass | CSV |
+   | LastPass | CSV |
+   | KeePassXC | CSV |
+   | KeePass | "KeePass CSV (1.x)" |
+   | Firefox | CSV |
+   | Apple Passwords | CSV |
+   | Chrome and other browsers based on Chromium, Google Password Manager | CSV |
+
+2. In a new Passdroid++, tap "Restore from a backup" on the welcome screen,
+   pick the file and choose a master password. If Passdroid++ is set up
+   already, go to Settings → Import / Export → Import from file: the entries
+   are added to those of the vault, except those it already has, so
+   importing a file twice adds nothing the second time.
+3. Check that all entries are there. Then **delete the file**, which holds
+   your passwords for anyone to read, wherever it is: Passdroid++ offers to
+   delete it from the phone.
+
+What the entries get:
+
+- The name, username, password, 2FA secret, URL and note, the email from
+  Proton Pass, and the date an account was added, where the file has it.
+- Tags stay tags. A folder, group or collection becomes a tag with its path,
+  e.g. `Work/Servers`, and so does the vault if a file has the entries of
+  several. An archived entry is tagged `Archived`.
+- Favorites and pinned entries are pinned.
+- Everything else goes into the note, below its text: custom fields, more
+  URLs, the links of Android apps, and 2FA secrets Passdroid++ has no codes
+  for, such as Steam's.
+
+What isn't imported:
+
+- Cards, identities, email aliases, SSH keys and other items that are no
+  login or note. Passdroid++ says how many a file has.
+- Attachments, the history of passwords, and passkeys. An account you log
+  into with a passkey needs another way to log in before you delete the old
+  app.
+- Encrypted exports, and the KDBX files of KeePass and KeePassXC.
+
 ## Backups
 
 Android backup is off, so make an encrypted export now and then and keep it
@@ -435,11 +491,12 @@ of Passdroid++.
   entries; 2.3 only did that for a logout from the menu. Passwords and 2FA
   secrets are only decrypted while they are shown, copied or edited, a
   password also when you fill it into another app, 2FA secrets also for
-  their codes, and all of them for an export or a change of the encryption
-  key, e.g. to a new master password, which decrypt copies of all entries
-  and drop them afterwards, and an entry's for a copy or a move to another
-  vault. The statistics decrypt them only into memory
-  that is wiped right away.
+  their codes, an entry's for a copy or a move to another vault, and all of
+  them for an export, for an import from another password manager, which
+  leaves out the entries the vault already has, and for a change of the
+  encryption key, e.g. to a new master password: these decrypt copies of
+  all entries and drop them afterwards. The statistics decrypt them only
+  into memory that is wiped right away.
 - Copied passwords are removed from the clipboard after 45 seconds and are
   hidden in the clipboard preview. 2.3 only cleared the clipboard when the
   screen turned off.
@@ -471,6 +528,7 @@ of Passdroid++.
   off.
 - Strength rating in the password generator.
 - Settings are included in exports.
+- Import of the CSV files other password managers export.
 
 ### Bugs fixed from 2.3
 

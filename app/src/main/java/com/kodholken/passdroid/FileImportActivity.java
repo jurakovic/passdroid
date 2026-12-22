@@ -47,10 +47,15 @@ import android.widget.TextView;
  * the picked file first, decrypting an encrypted one with the session key or
  * with the password the user enters, and shows what it holds: the number of
  * entries and, in a check box each, the vault's and the app's settings in it
- * that would change. Import stores its entries, and sets the vault's
- * settings and applies the app's settings in it only if the user ticks
- * them. A file without entries can't be imported, so an import never
- * empties a vault.
+ * that would change. Import replaces the vault's entries with those of the
+ * file, and sets the vault's settings and applies the app's settings in it
+ * only if the user ticks them. A file without entries can't be imported, so
+ * an import never empties a vault.
+ *
+ * The export of another password manager is no backup of the vault: the
+ * screen shows its format and how many of its items can't be imported, and
+ * Import adds its entries to those of the vault, except the ones the vault
+ * has already.
  */
 public class FileImportActivity extends SherlockTimeoutActivity {
 	private LinearLayout importLayout;
@@ -273,9 +278,8 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     }
 
     /**
-     * Import the file the screen shows, with the vault's and the app's
-     * settings in it if the user ticked them, and report what changed. For a
-     * file in the clear, offer to delete it.
+     * Import the file the screen shows and report what changed. For a file
+     * in the clear, offer to delete it.
      */
     private void importChosen() {
         if (fileImporter == null) {
@@ -283,13 +287,9 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             return;
         }
 
-        // A hidden box means that none of its settings would change
-        boolean applyVaultSettings = vaultSettingsBox.getVisibility() == View.VISIBLE &&
-                                     vaultSettingsBox.isChecked();
-        boolean applyAppSettings = appSettingsBox.getVisibility() == View.VISIBLE &&
-                                   appSettingsBox.isChecked();
-        CharSequence settings = storeImport(applyVaultSettings, applyAppSettings);
-        if (settings == null) {
+        CharSequence message = fileImporter.getFormat() != null ? addEntries() :
+                                                                  replaceEntries();
+        if (message == null) {
             showDialog(getString(R.string.failure), getString(R.string.import_failed));
             return;
         }
@@ -297,25 +297,68 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         // The stored entries leave memory, and a rotation reads the file
         // again. Import is turned off, since Back closes the message below
         // and leaves the screen open.
-        int count = fileImporter.getPasswordEntries().length;
         fileImporter = null;
         vaultSettingsBox.setVisibility(View.GONE);
         appSettingsBox.setVisibility(View.GONE);
         importButton.setEnabled(false);
 
-        // Joined with TextUtils.concat(), which keeps the styles of the
-        // settings, unlike joining strings
-        CharSequence message = TextUtils.concat(
-                getResources().getQuantityString(R.plurals.import_done, count, count),
-                settings);
         if (cleartext) {
+            // Below a list of settings, otherwise on the line of the message.
+            // Joined with TextUtils.concat(), which keeps the styles of the
+            // settings, unlike joining strings.
+            boolean lines = TextUtils.indexOf(message, '\n') >= 0;
             deleteFileDialog(getString(R.string.success),
-                             TextUtils.concat(message, settings.length() == 0 ? " " : "\n\n",
+                             TextUtils.concat(message, lines ? "\n\n" : " ",
                                               "Do you want to delete the imported file " +
                                               "from the device?"));
         } else {
             showDialog(getString(R.string.success), message);
         }
+    }
+
+    /**
+     * Add the entries of another password manager's export to those of the
+     * vault, except the ones it has already, see PasswordModel.addPasswords().
+     *
+     * @return the message about the import, or null if nothing was stored.
+     */
+    private CharSequence addEntries() {
+        PasswordEntry [] entries = fileImporter.getPasswordEntries();
+        int added = PasswordModel.getInstance(this).addPasswords(entries);
+        if (added < 0) {
+            return null;
+        }
+
+        String message = getResources().getQuantityString(R.plurals.import_added, added, added);
+        int present = entries.length - added;
+        if (present > 0) {
+            message += " " + getResources().getQuantityString(R.plurals.import_present,
+                                                              present, present);
+        }
+        return message;
+    }
+
+    /**
+     * Replace the entries of the vault with those of the file, with the
+     * vault's and the app's settings in it if the user ticked them.
+     *
+     * @return the message about the import, or null if nothing was stored.
+     */
+    private CharSequence replaceEntries() {
+        // A hidden box means that none of its settings would change
+        boolean applyVaultSettings = vaultSettingsBox.getVisibility() == View.VISIBLE &&
+                                     vaultSettingsBox.isChecked();
+        boolean applyAppSettings = appSettingsBox.getVisibility() == View.VISIBLE &&
+                                   appSettingsBox.isChecked();
+        CharSequence settings = storeImport(applyVaultSettings, applyAppSettings);
+        if (settings == null) {
+            return null;
+        }
+
+        int count = fileImporter.getPasswordEntries().length;
+        return TextUtils.concat(
+                getResources().getQuantityString(R.plurals.import_done, count, count),
+                settings);
     }
 
     /**
@@ -499,12 +542,13 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
     /**
      * Show what the parsed or decrypted file holds: the number of its
-     * entries and, when its vault settings or its app settings would change
-     * any of the current ones, a check box for each that lists those
-     * changes, ticked unless the user unticked it before a rotation. The
-     * changes are read again on every call, so a rotation shows them without
-     * saved state. A file without entries can't be imported, since it would
-     * leave the vault empty.
+     * entries, for another password manager's export also its format and the
+     * number of items that can't be imported, and, when its vault settings or
+     * its app settings would change any of the current ones, a check box for
+     * each that lists those changes, ticked unless the user unticked it
+     * before a rotation. The changes are read again on every call, so a
+     * rotation shows them without saved state. A file without entries can't
+     * be imported, since it would leave the vault empty.
      */
     private void showContent(String filename) {
         int count = fileImporter.getPasswordEntries().length;
@@ -520,8 +564,20 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             return;
         }
 
-        importDesc2.setText(getResources().getQuantityString(R.plurals.import_contents,
-                                                             count, filename, count));
+        if (fileImporter.getFormat() == null) {
+            importDesc2.setText(getResources().getQuantityString(R.plurals.import_contents,
+                                                                 count, filename, count));
+        } else {
+            String contents = getResources().getQuantityString(
+                    R.plurals.import_other_contents, count, filename,
+                    fileImporter.getFormat(), count);
+            int skipped = fileImporter.getSkipped();
+            if (skipped > 0) {
+                contents += " " + getResources().getQuantityString(R.plurals.import_skipped,
+                                                                   skipped, skipped);
+            }
+            importDesc2.setText(contents);
+        }
         importDesc2.setTextColor(COLOR_OK);
 
         // The heading and the styled changes are joined with
