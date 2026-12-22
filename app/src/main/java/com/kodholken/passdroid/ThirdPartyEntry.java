@@ -41,6 +41,7 @@ final class ThirdPartyEntry {
     private String vault;
     private boolean pinned;
     private boolean archived;
+    private boolean passkey;
     private final List<String> secrets = new ArrayList<String>();
     private final List<String> urls = new ArrayList<String>();
     private final List<String> tags = new ArrayList<String>();
@@ -81,6 +82,15 @@ final class ThirdPartyEntry {
 
     void setArchived(boolean archived) {
         this.archived = archived;
+    }
+
+    /**
+     * @param passkey whether the item has a passkey, which can't be imported.
+     *                The note says so, before the user deletes the item in
+     *                the other app.
+     */
+    void setPasskey(boolean passkey) {
+        this.passkey = passkey;
     }
 
     /**
@@ -173,6 +183,10 @@ final class ThirdPartyEntry {
             } else {
                 noteLines.add("2FA: " + secret);
             }
+        }
+
+        if (passkey) {
+            noteLines.add("Passkey: not imported");
         }
 
         // The name on one line, as the editors have it

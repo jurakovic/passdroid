@@ -310,11 +310,12 @@ offered there.
   without entries isn't imported, so an import never leaves the vault empty.
   The message after the import lists each setting it changed, the screen
   after login first, with its new value under it and the old one in grey.
-- **Import from another password manager**: the unencrypted CSV exports of
-  Bitwarden, 1Password, Proton Pass, LastPass, KeePassXC, KeePass, Firefox,
-  Apple Passwords and Chrome can be imported too. Their entries are **added**
-  to those of the vault, except those it already has. See [Moving from
-  another password manager](#moving-from-another-password-manager).
+- **Import from another password manager**: the unencrypted exports of
+  Bitwarden (JSON or CSV), 1Password, Proton Pass, LastPass, KeePassXC,
+  KeePass, Firefox, Apple Passwords and Chrome (CSV) can be imported too.
+  Their entries are **added** to those of the vault, except those it already
+  has. See [Moving from another password
+  manager](#moving-from-another-password-manager).
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
@@ -370,7 +371,7 @@ offered there.
 | Autofill in other apps | Yes | Yes | Yes | Yes | Yes | Yes |
 | Passkeys | No | Yes | Yes | Yes | Yes | Yes |
 | 2FA codes (TOTP) | Yes | Yes | Paid plans | Paid plans | Yes | No |
-| Import from other managers | CSV | KeePass files | Yes | Yes | Yes | CSV |
+| Import from other managers | CSV, Bitwarden's JSON | KeePass files | Yes | Yes | Yes | CSV |
 | Independent security audit | No | None published | Yes | Yes | Yes | None published |
 
 Passdroid++ suits you if you want your passwords on one phone, with no
@@ -415,12 +416,13 @@ email), and if one may have leaked, don't reuse that master password. See
 
 ## Moving from another password manager
 
-1. In the other app, export your passwords **without encryption**, as CSV.
-   Passdroid++ tells by the file's content which app it is from:
+1. In the other app, export your passwords **without encryption**, in one of
+   these formats. Passdroid++ tells by the file's content which app it is
+   from:
 
    | From | Export as |
    |---|---|
-   | Bitwarden | CSV |
+   | Bitwarden | JSON, which has more than CSV, e.g. the date an entry was added; or CSV |
    | 1Password | CSV |
    | Proton Pass | CSV |
    | LastPass | CSV |
@@ -457,7 +459,8 @@ What isn't imported:
   login or note. Passdroid++ says how many a file has.
 - Attachments, the history of passwords, and passkeys. An account you log
   into with a passkey needs another way to log in before you delete the old
-  app.
+  app. From Bitwarden's JSON, the note of such an entry says "Passkey: not
+  imported"; the CSV files don't tell.
 - Encrypted exports, and the KDBX files of KeePass and KeePassXC.
 
 ## Backups
@@ -528,7 +531,7 @@ of Passdroid++.
   off.
 - Strength rating in the password generator.
 - Settings are included in exports.
-- Import of the CSV files other password managers export.
+- Import of the unencrypted exports of other password managers.
 
 ### Bugs fixed from 2.3
 

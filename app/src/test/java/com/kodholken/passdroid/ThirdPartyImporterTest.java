@@ -192,6 +192,18 @@ public class ThirdPartyImporterTest {
     }
 
     @Test
+    public void noteSaysThatAPasskeyIsNotImported() {
+        ThirdPartyEntry entry = new ThirdPartyEntry();
+        entry.setName("Mail");
+        entry.setPasskey(true);
+        entry.addUrl("https://example.com");
+        entry.addUrl("https://example.org");
+        assertEquals(lines("system: Mail", "url: https://example.com",
+                           "note: URL: https://example.org", "Passkey: not imported"),
+                     fieldsOf(entry));
+    }
+
+    @Test
     public void foldersAndTagsBecomeTags() {
         ThirdPartyEntry entry = new ThirdPartyEntry();
         entry.setName("Mail");
@@ -259,6 +271,17 @@ public class ThirdPartyImporterTest {
     }
 
     @Test
+    public void jsonListsGiveTheirObjects() throws Exception {
+        JSONObject object = new JSONObject(
+                "{\"list\":[{\"a\":1},null,\"text\",{\"a\":2}],\"null\":null,\"text\":\"[]\"}");
+        assertEquals(2, ThirdPartyImporter.objects(object, "list").size());
+        assertEquals(2, ThirdPartyImporter.objects(object, "list").get(1).getInt("a"));
+        assertEquals(0, ThirdPartyImporter.objects(object, "null").size());
+        assertEquals(0, ThirdPartyImporter.objects(object, "text").size());
+        assertEquals(0, ThirdPartyImporter.objects(object, "missing").size());
+    }
+
+    @Test
     public void unknownFilesAreRefused() {
         assertRefused(UNKNOWN, "site,login,secret\nexample.com,alice,s3cret\n");
         // A file without a header, and texts that aren't CSV
@@ -266,6 +289,16 @@ public class ThirdPartyImporterTest {
         assertRefused(UNKNOWN, "\"s3cret\" is the password");
         assertRefused(UNKNOWN, "\"s3cret");
         assertRefused(UNKNOWN, "   \n\n");
+        // JSON of another program
+        assertRefused(UNKNOWN, "{\"accounts\":7,\"password\":\"s3cret\"}");
+        assertRefused(UNKNOWN, "[{\"password\":\"s3cret\"}]");
+    }
+
+    @Test
+    public void damagedJsonIsRefused() {
+        String message = "The file is damaged, it is not valid JSON";
+        assertRefused(message, "{\"items\":[{\"name\":\"s3cret\"");
+        assertRefused(message, "\uFEFF\n{s3cret");
     }
 
     @Test
@@ -287,12 +320,17 @@ public class ThirdPartyImporterTest {
     public void encryptedFilesAreRefused() {
         assertRefused("The file is encrypted",
                       "\n-----BEGIN PGP MESSAGE-----\n\ns3cret\n-----END PGP MESSAGE-----\n");
+        assertRefused("The file is encrypted", "{\"encrypted\":true,\"items\":[]}");
+        // With a password of its own
+        assertRefused("The file is encrypted", "{\"encrypted\":true," +
+                      "\"passwordProtected\":true,\"data\":\"2.s3cret\"}");
     }
 
     @Test
     public void filesWithoutEntriesAreRefused() {
         String message = "The file has no logins or notes to import";
         assertRefused(message, "name,url,username,password\n");
+        assertRefused(message, "{\"encrypted\":false,\"items\":[]}");
         // Only a card
         assertRefused(message, "type,name,url,username,password,note,totp,createTime\n" +
                                "creditCard,Visa,,,,s3cret,,1700000000\n");

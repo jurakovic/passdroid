@@ -9,6 +9,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -62,15 +64,40 @@ final class ThirdPartyImporter {
     static Items parse(byte [] data) throws FileImporterException {
         String text = decode(data);
         if (text.trim().startsWith("-----BEGIN PGP")) {
-            throw new FileImporterException("The file is encrypted, export it " +
-                                            "without encryption");
+            throw encrypted();
         }
 
-        Items items = CsvImporter.parse(text);
+        Items items = text.trim().startsWith("{") ? parseJson(text) :
+                                                    CsvImporter.parse(text);
         if (items.entries.isEmpty()) {
             throw new FileImporterException("The file has no logins or notes to import");
         }
         return items;
+    }
+
+    /** Parse a JSON file, whose format shows in the keys of its object. */
+    private static Items parseJson(String text) throws FileImporterException {
+        JSONObject root;
+        try {
+            root = new JSONObject(text);
+        } catch (JSONException ex) {
+            // Without the exception, whose message holds the whole text on
+            // Android
+            throw new FileImporterException("The file is damaged, it is not valid JSON");
+        }
+
+        if (root.optBoolean("encrypted")) {
+            throw encrypted();
+        }
+        if (root.has("items")) {
+            return BitwardenJsonImporter.parse(root);
+        }
+        throw unknownFormat();
+    }
+
+    private static FileImporterException encrypted() {
+        return new FileImporterException("The file is encrypted, export it " +
+                                         "without encryption");
     }
 
     static FileImporterException unknownFormat() {
@@ -109,5 +136,21 @@ final class ThirdPartyImporter {
         Object value = object.opt(key);
         return value instanceof String || value instanceof Number ||
                value instanceof Boolean ? value.toString() : "";
+    }
+
+    /**
+     * @return the objects in a list of a JSON object, none if there is no
+     *         such list. Anything else in it is left out.
+     */
+    static List<JSONObject> objects(JSONObject object, String key) {
+        List<JSONObject> result = new ArrayList<JSONObject>();
+        JSONArray list = object.optJSONArray(key);
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject element = list.optJSONObject(i);
+            if (element != null) {
+                result.add(element);
+            }
+        }
+        return result;
     }
 }

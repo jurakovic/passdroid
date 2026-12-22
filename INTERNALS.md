@@ -142,7 +142,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
-| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser` |
+| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter` |
 | 2FA | `Totp`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
@@ -1664,7 +1664,8 @@ and turns their items into decrypted entries. It tells the format by the
 content, never by the file name. The file is decoded as strict UTF-8: one in
 another encoding, or that isn't text, is refused, since it would import
 damaged passwords. A file that starts with `-----BEGIN PGP` is refused as
-encrypted, and the rest is CSV, read by `CsvParser`.
+encrypted, one that starts with `{` is JSON, and the rest is CSV, read by
+`CsvParser`.
 
 `CsvImporter` knows a format by its header: the first one in the table whose
 columns in "Recognized by" the header has, in any order, without regard to
@@ -1688,6 +1689,13 @@ The managers change their formats without notice. A column a format doesn't
 know goes into the note, so an added one loses nothing, while a renamed one
 of those it is recognized by makes the format unknown. To support another
 CSV format, add its columns to `CsvImporter.PRESETS`.
+
+A JSON file is told apart by the keys of its object, and refused as encrypted
+if its `encrypted` is `true`. Other keys are refused as unknown.
+
+| Format | Recognized by | Read |
+|---|---|---|
+| Bitwarden JSON (`BitwardenJsonImporter`) | `items` | `folders[]`, or `collections[]` in an organization's export (`id`, `name`); of each item its `type`, `name`, `notes`, `favorite`, `folderId`, `collectionIds`, `fields[]` (`name`, `value`), `creationDate` (ISO 8601, UTC), `archivedDate`, `deletedDate` and `login` (`uris[].uri`, `username`, `password`, `totp`, `fido2Credentials`, the passkeys) |
 
 `ThirdPartyEntry` collects the values of an item and makes the entry of them,
 by the same rules for every format:
@@ -1715,20 +1723,25 @@ by the same rules for every format:
   becomes a space, since it would split the tag.
 - **Pin**: a favorite is pinned.
 - **Note**: the item's note, and below it a line `<label>: <value>` for every
-  value without a field of its own.
+  value without a field of its own. An item with a passkey gets the line
+  `Passkey: not imported`, where the format has passkeys, so that the user
+  knows before deleting the item in the other app.
 
-Items that are mainly a login or a text are imported: in files with a `type`
-column `login`, `note`, `wifi` and `custom`. The others, such as cards,
-identities, email aliases and SSH keys, are counted
-(`FileImporter.getSkipped()`), and the import screen and the welcome screen
-say how many there are. LastPass has its cards and addresses as notes, and
-they are imported as such. A file with nothing to import is refused.
+Items that are mainly a login or a text are imported: in CSV files with a
+`type` column `login`, `note`, `wifi` and `custom`, in Bitwarden's JSON the
+types 1 (login) and 2 (secure note). The others, such as cards, identities,
+email aliases and SSH keys, are counted (`FileImporter.getSkipped()`), and
+the import screen and the welcome screen say how many there are. LastPass has
+its cards and addresses as notes, and they are imported as such. Items in the
+trash (`deletedDate`) are left out without counting. A file with nothing to
+import is refused.
 
 A damaged file is refused as a whole, with the line in the error, since a
 guess could import a wrong password: a record with more values than the
 header has columns, which LastPass writes for some values, a quoted value
 that never ends, or one that goes on after its closing quote. Empty values
-too many at the end, and missing ones, are fine.
+too many at the end, and missing ones, are fine. JSON that isn't valid is
+refused without the line.
 
 The files hold every password in the clear, and the screens show the errors
 and log them. So no error holds text of the file, nor an exception of the
@@ -2647,8 +2660,9 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | Class | Covers |
 |---|---|
 | `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format; an export told apart from another password manager's, also after a byte order mark and whitespace, and the format and the skipped items of the latter |
-| `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, Android links, the first valid 2FA secret, the note with the other values, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls; a byte order mark; unknown headers and texts, other encodings, encrypted files and files with nothing to import refused, without text of the file or a cause in the error |
+| `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, Android links, the first valid 2FA secret, the note with the other values, a passkey, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls and lists; a byte order mark; unknown headers, JSON objects and texts, damaged JSON, other encodings, encrypted files and files with nothing to import refused, without text of the file or a cause in the error |
 | `CsvImporterTest` | The CSV format of each password manager, also its older headers, with its own rules, e.g. Proton's types, LastPass's secure notes and KeePass's backslashes; columns in any order and case, unknown and repeated ones in the note; missing and empty values at the end; records with too many values and damaged quotes refused |
+| `BitwardenJsonImporterTest` | Bitwarden's JSON export: logins and notes with every field, folders, an organization's collections, nulls, other types counted, the trash left out |
 | `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
@@ -2803,11 +2817,12 @@ release:
   value and the message names only the four. The export in the clear does
   the same, then offers to delete the file, also after an import with a
   box unticked.
-- Import from another password manager, with a made-up CSV file of each
-  format in [Importing from other password
+- Import from another password manager, with a made-up file of each format in
+  [Importing from other password
   managers](#importing-from-other-password-managers), exported from the app
   itself where you have it, with a tag or a folder, a favorite and a 2FA
-  secret where the format has them, and for Proton Pass also a card:
+  secret where the format has them, and for Bitwarden's JSON and for Proton
+  Pass also a card:
   - into a vault with entries: the screen names the file, the format and the
     number of entries, says that they are added except those the vault has,
     and how many items can't be imported. It shows no box. A rotation keeps
@@ -2822,9 +2837,10 @@ release:
     items that can't be imported. With a new master password the list opens
     with the entries, says how many were restored and asks whether to delete
     the file;
-  - a CSV file with another header, an image and an empty text file are
-    refused, on both screens, and the error of the former names the
-    supported password managers;
+  - a CSV file with another header, an image, an empty text file and
+    Bitwarden's encrypted JSON are refused, on both screens. The error of
+    the first names the supported password managers, and that of a JSON file
+    cut off in the middle, also in `adb logcat`, has none of its text;
   - once with the release build, which R8 shrinks.
 - Export a vault without entries and import the file into another vault:
   the screen says that it contains no entries, Import stays disabled, and
@@ -3444,8 +3460,9 @@ Use the debug app for test vaults only.
 - The 2FA codes screen redraws the bar 20 times a second.
 - Two loops read a whole stream, `FileImporter.readAll()` and
   `FileImporter.read()`; only the second has the size limit.
-- A very deeply nested import file can crash the app (`StackOverflowError`
-  is not caught). Only a file the user picks; nothing is lost.
+- A very deeply nested import file, XML or JSON, can crash the app
+  (`StackOverflowError` is not caught). Only a file the user picks; nothing
+  is lost.
 - A carriage return in a value comes back as a line feed after export and
   import, since XML normalizes line ends. Fixing it needs an escape in the
   export format.
