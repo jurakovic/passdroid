@@ -49,6 +49,19 @@ public class ForeignCryptoTest {
                      argon2(d, v10, 3, 256, 4));
     }
 
+    /** The vectors of RFC 7914 are 64 bytes long, of which 32 are the start. */
+    @Test
+    public void scryptMatchesRfc7914() {
+        assertEquals("77d6576238657b203b19ca42c18a0497f16b4844e3074ae8dfdffa3fede21442",
+                     Hex.toHexString(ForeignCrypto.scrypt(bytes(""), bytes(""), 16, 1, 1)));
+        assertEquals("fdbabe1c9d3472007856e7190d01e9fe7c6ad7cbc8237830e77376634b373162",
+                     Hex.toHexString(ForeignCrypto.scrypt(bytes("password"), bytes("NaCl"),
+                                                          1024, 8, 16)));
+        assertEquals("7023bdcb3afd7348461c06cd81fd38ebfda8fbba904f8e3ea9b543f6545da1f2",
+                     Hex.toHexString(ForeignCrypto.scrypt(bytes("pleaseletmein"),
+                                                          bytes("SodiumChloride"), 16384, 8, 1)));
+    }
+
     /** The first block of the test cases 1 to 3 of RFC 5869. */
     @Test
     public void hkdfExpandMatchesRfc5869() throws Exception {
@@ -119,6 +132,30 @@ public class ForeignCryptoTest {
         ForeignCrypto.checkArgon2(work / 1024, 1024, 1);
         assertArgon2Refused(TOO_LONG, work / 1024 + 1, 1024, 1);
         assertArgon2Refused(TOO_LONG, Long.MAX_VALUE, 1024, 1);
+    }
+
+    @Test
+    public void scryptHasLimits() throws Exception {
+        // The defaults of Aegis
+        ForeignCrypto.checkScrypt(32768, 8, 1);
+
+        ForeignCrypto.checkScrypt(2, 1, 1);
+        ForeignCrypto.checkScrypt(2, 1, 16);
+        int [] [] unsupported = {
+            { 0, 8, 1 }, { 1, 8, 1 }, { -1, 8, 1 }, { Integer.MIN_VALUE, 8, 1 },
+            { 32767, 8, 1 }, { 1024, 0, 1 }, { 1024, -1, 1 }, { 1024, 8, 0 }, { 1024, 8, 17 }
+        };
+        for (int [] settings : unsupported) {
+            assertRefused(UNSUPPORTED, () -> ForeignCrypto.checkScrypt(
+                    settings[0], settings[1], settings[2]));
+        }
+
+        // 1 MiB for each r
+        int r = (int) (ForeignCrypto.maxMemory() / 1024);
+        ForeignCrypto.checkScrypt(8192, r, 1);
+        assertRefused(TOO_MUCH_MEMORY, () -> ForeignCrypto.checkScrypt(8192, r + 1, 1));
+        assertRefused(TOO_MUCH_MEMORY,
+                      () -> ForeignCrypto.checkScrypt(1 << 30, Integer.MAX_VALUE, 1));
     }
 
     @Test

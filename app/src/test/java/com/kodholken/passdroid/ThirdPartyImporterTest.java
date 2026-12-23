@@ -466,10 +466,10 @@ public class ThirdPartyImporterTest {
         // comes before parse()
         assertRefused("The file is encrypted", "{\"encrypted\":true," +
                       "\"passwordProtected\":true,\"data\":\"2.s3cret\"}");
-        // Aegis and 2FAS
         assertRefused("The file is encrypted", "{\"version\":1," +
                       "\"header\":{\"slots\":[{\"key\":\"s3cret\"}],\"params\":{}}," +
                       "\"db\":\"s3cret\"}");
+        // 2FAS, whose encrypted file isn't read
         assertRefused("The file is encrypted", "{\"services\":[],\"schemaVersion\":4," +
                       "\"servicesEncrypted\":\"s3cret:salt:iv\"}");
     }
@@ -485,7 +485,9 @@ public class ThirdPartyImporterTest {
             // Refused by parse()
             "{\"encrypted\":true", "{\"items\":[]}",
             "{\"encrypted\":false,\"passwordProtected\":true,\"items\":[]}",
-            "{\"services\":[],\"schemaVersion\":4,\"servicesEncrypted\":\"s3cret:salt:iv\"}"
+            "{\"services\":[],\"schemaVersion\":4,\"servicesEncrypted\":\"s3cret:salt:iv\"}",
+            "{\"header\":{},\"db\":{\"entries\":[]}}", "{\"header\":{},\"db\":null}",
+            "{\"db\":\"s3cret\"}"
         };
         for (String text : others) {
             assertNull(text, findEncrypted(text));

@@ -11,14 +11,18 @@ import java.util.Map;
 import org.json.JSONObject;
 
 /**
- * Reads the unencrypted export of Aegis, see
- * https://github.com/beemdevelopment/Aegis/blob/master/docs/vault.md.
+ * Reads the export of Aegis, see
+ * https://github.com/beemdevelopment/Aegis/blob/master/docs/vault.md. An
+ * encrypted one is decrypted by AegisEncryptedExport first.
  */
 final class AegisImporter {
     private AegisImporter() {
     }
 
-    /** @param db the content of the vault, the object in "db" of the file. */
+    /**
+     * @param db the content of the vault, the object in "db" of a file in the
+     *           clear.
+     */
     static ThirdPartyImporter.Items parse(JSONObject db) {
         Map<String, String> groups = new HashMap<String, String>();
         for (JSONObject group : objects(db, "groups")) {

@@ -123,6 +123,9 @@ final class ThirdPartyImporter {
             return null;
         }
 
+        if (isAegis(root) && root.opt("db") instanceof String) {
+            return new AegisEncryptedExport(root);
+        }
         if (root.optBoolean("encrypted")) {
             if (!root.optBoolean("passwordProtected")) {
                 throw new FileImporterException("The file is encrypted for one Bitwarden " +
@@ -144,8 +147,12 @@ final class ThirdPartyImporter {
             throw encrypted();
         }
 
-        Items items = text.trim().startsWith("{") ? parseJson(text) :
-                                                    CsvImporter.parse(text);
+        return checkNotEmpty(text.trim().startsWith("{") ? parseJson(text) :
+                                                           CsvImporter.parse(text));
+    }
+
+    /** @throws FileImporterException if a file has nothing to import. */
+    static Items checkNotEmpty(Items items) throws FileImporterException {
         if (items.entries.isEmpty()) {
             throw new FileImporterException(items.authenticator ?
                     "The file has no 2FA secrets to import" :
@@ -169,7 +176,7 @@ final class ThirdPartyImporter {
         if (root.has("vaults")) {
             return ProtonPassImporter.parse(root);
         }
-        if (root.has("header") && root.has("db")) {
+        if (isAegis(root)) {
             // Encrypted, the content is a text
             if (root.opt("db") instanceof String) {
                 throw encrypted();
@@ -186,7 +193,12 @@ final class ThirdPartyImporter {
         throw unknownFormat();
     }
 
-    private static JSONObject parseObject(String text) throws FileImporterException {
+    private static boolean isAegis(JSONObject root) {
+        return root.has("header") && root.has("db");
+    }
+
+    /** @return the object a JSON file consists of. */
+    static JSONObject parseObject(String text) throws FileImporterException {
         try {
             return new JSONObject(text);
         } catch (JSONException ex) {
@@ -217,7 +229,7 @@ final class ThirdPartyImporter {
      *         encoding, and a file that isn't text, is refused: read as
      *         UTF-8 anyway, it would import damaged passwords.
      */
-    private static String decode(byte [] data) throws FileImporterException {
+    static String decode(byte [] data) throws FileImporterException {
         String text;
         try {
             text = StandardCharsets.UTF_8.newDecoder()

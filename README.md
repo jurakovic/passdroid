@@ -321,11 +321,11 @@ offered there.
   "Enter password" asks for the password of the file. Their entries are
   **added** to those of the vault, except those it already has. See [Moving
   from another password manager](#moving-from-another-password-manager).
-- **Import from an authenticator app**: the unencrypted JSON files of Aegis
-  and 2FAS, and the QR codes Google Authenticator exports accounts with. Each
-  2FA secret is **added to the entry** of its account, or as a new entry if
-  the vault has none. See [Moving from an authenticator
-  app](#moving-from-an-authenticator-app).
+- **Import from an authenticator app**: the JSON files of Aegis, encrypted or
+  not, the unencrypted ones of 2FAS, and the QR codes Google Authenticator
+  exports accounts with. Each 2FA secret is **added to the entry** of its
+  account, or as a new entry if the vault has none. See [Moving from an
+  authenticator app](#moving-from-an-authenticator-app).
 - A file to import can have at most 10 MB. In a ZIP file of another password
   manager, only the file with the entries counts, not the attachments.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
@@ -486,29 +486,30 @@ What isn't imported:
 
 ## Moving from an authenticator app
 
-1. In the other app, export your accounts **without encryption**:
+1. In the other app, export your accounts:
 
    | From | Export |
    |---|---|
-   | Aegis | Settings → Import & Export → Export, as "Aegis (.JSON)" and with "Encrypt the vault" unticked |
+   | Aegis | Settings → Import & Export → Export, as "Aegis (.JSON)" and with "Encrypt the vault" ticked. The password of the file is that of Aegis, or the separate one you set there for backups and exports |
    | 2FAS | A backup file, with "Export file without password" ticked |
    | Google Authenticator | "Transfer accounts" → "Export accounts", which shows QR codes with up to ten accounts each |
 
 2. Import them in Passdroid++. The screen shows what an import does with the
    2FA secrets before it stores anything:
    - **A file**: go to Settings → Import / Export → Import from file and pick
-     it. In a new Passdroid++, you can also tap "Restore from a backup" on the
-     welcome screen, pick the file and choose a master password: each account
-     then becomes an entry.
+     it. For the encrypted one of Aegis, "Enter password" asks for its
+     password. In a new Passdroid++, you can also tap "Restore from a backup"
+     on the welcome screen, pick the file and choose a master password: each
+     account then becomes an entry.
    - **QR codes**: go to Settings → Import / Export → Import from Google
      Authenticator and scan each code. The screen says how many are still
      missing. You can import without them and scan the export again later. If
      Google Authenticator is on the same phone, take photos of the codes with
      another device, bring them to the phone, and choose "Read from image".
 3. Compare some codes with those of the other app. Then **delete the file, or
-   the photos** of the QR codes, which hold your 2FA secrets for anyone to
-   read, wherever they are: Passdroid++ offers to delete the file from the
-   phone.
+   the photos** of the QR codes, wherever they are. Unless the file is
+   encrypted, they hold your 2FA secrets for anyone to read: Passdroid++
+   offers to delete an unencrypted file from the phone.
 
 What happens to the 2FA secrets:
 
@@ -532,7 +533,8 @@ What isn't imported:
   Steam and Yandex, mOTP, and codes with other algorithms than SHA-1, SHA-256
   and SHA-512 or with fewer than 6 or more than 8 digits. Passdroid++ says how
   many an export has. Keep the other app for them.
-- Encrypted files.
+- Encrypted files of 2FAS, and one of Aegis that would take too much memory to
+  open on a phone, which only happens if its settings were changed by hand.
 
 To keep the 2FA secrets apart from the passwords, add a [vault](#vaults) for
 them, log into it and import the export there. "Screen after login" lets it
@@ -609,8 +611,8 @@ of Passdroid++.
 - Strength rating in the password generator.
 - Settings are included in exports.
 - Import of the unencrypted exports of other password managers and of the
-  authenticator apps Aegis, 2FAS and Google Authenticator, and of Bitwarden's
-  password protected one.
+  authenticator apps Aegis, 2FAS and Google Authenticator, and of the encrypted
+  ones of Bitwarden, with a password, and Aegis.
 
 ### Bugs fixed from 2.3
 

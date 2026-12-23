@@ -8,6 +8,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
+import org.bouncycastle.crypto.generators.SCrypt;
 import org.bouncycastle.crypto.params.Argon2Parameters;
 
 /**
@@ -27,6 +28,7 @@ final class ForeignCrypto {
     // work of Bitwarden's defaults
     static final long MAX_ARGON2_WORK = 16L * 1024 * 1024;
     static final int MAX_ARGON2_LANES = 64;
+    static final int MAX_SCRYPT_PARALLELIZATION = 16;
 
     private ForeignCrypto() {
     }
@@ -71,6 +73,17 @@ final class ForeignCrypto {
         }
     }
 
+    /** The parameters are those of RFC 7914. */
+    static void checkScrypt(int n, int r, int p) throws FileImporterException {
+        if (n < 2 || Integer.bitCount(n) != 1 || r < 1 || p < 1 ||
+            p > MAX_SCRYPT_PARALLELIZATION) {
+            throw unsupportedSettings();
+        }
+        // It works on 128 * n * r bytes, p times. So the limit of the memory
+        // is one of the time too.
+        checkMemory((long) n * r / 8);
+    }
+
     static void checkPbkdf2(long iterations) throws FileImporterException {
         if (iterations < 1) {
             throw unsupportedSettings();
@@ -100,6 +113,11 @@ final class ForeignCrypto {
         byte [] key = new byte[KEY_LENGTH];
         generator.generateBytes(password, key);
         return key;
+    }
+
+    /** Derive a 256 bit key with settings that passed checkScrypt(). */
+    static byte [] scrypt(byte [] password, byte [] salt, int n, int r, int p) {
+        return SCrypt.generate(password, salt, n, r, p, KEY_LENGTH);
     }
 
     /**
