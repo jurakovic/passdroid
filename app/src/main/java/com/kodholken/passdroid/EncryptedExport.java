@@ -22,6 +22,15 @@ abstract class EncryptedExport {
     }
 
     /**
+     * @return whether the file may need something else than the password, a
+     *         key file or a hardware key, which can't be used here. The file
+     *         doesn't tell, and without it any password is wrong.
+     */
+    boolean mayNeedKeyFile() {
+        return false;
+    }
+
+    /**
      * Decrypt the file and read its content. Any exception but a
      * FileImporterException means that the file is damaged.
      *

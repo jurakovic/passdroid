@@ -48,8 +48,8 @@ releasing.
 - `minSdk` 24 (Android 7.0), `compileSdk` and `targetSdk` 37 (Android 17).
 - Dependencies: ZXing core (QR decoding and encoding), CameraX (camera preview
   and frames), androidx.core (receivers that are not exported on every Android
-  version), BouncyCastle (Argon2, scrypt and OpenPGP, only to read other apps'
-  encrypted exports, see [Encrypted exports of other
+  version), BouncyCastle (Argon2, scrypt, OpenPGP, ChaCha20 and Twofish, only
+  to read other apps' encrypted exports, see [Encrypted exports of other
   apps](#encrypted-exports-of-other-apps)). Tests: JUnit 4 and org.json, and
   the provider of BouncyCastle.
 - Java package and namespace `com.kodholken.passdroid`, the package of the
@@ -155,7 +155,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
-| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration`, `MigrationImportActivity`; other apps' encrypted exports: `EncryptedExport`, `BitwardenEncryptedExport`, `AegisEncryptedExport`, `ProtonEncryptedExport`, `ForeignCrypto` |
+| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration`, `MigrationImportActivity`; other apps' encrypted exports: `EncryptedExport`, `BitwardenEncryptedExport`, `AegisEncryptedExport`, `ProtonEncryptedExport`, `KdbxDatabase`, `KdbxXmlImporter`, `ForeignCrypto` |
 | 2FA | `Totp`, `TotpMerge`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
@@ -1625,33 +1625,35 @@ message then counts the entries that were exported incomplete.
 
 `FileImportActivity`:
 
-1. picks a file with `ACTION_OPEN_DOCUMENT` and reads it into memory, at
-   most 10 MB (`FileImporter.read()`). Of a ZIP file, which only other
-   password managers export, it reads just the file with the entries, see
-   [Importing from other password
-   managers](#importing-from-other-password-managers);
+1. picks a file with `ACTION_OPEN_DOCUMENT` and reads it into memory, at most
+   10 MB (`FileImporter.read()`). Of a ZIP file, which only other password
+   managers export, it reads just the file with the entries, see [Importing
+   from other password managers](#importing-from-other-password-managers). A
+   KeePass database counts whole, with its attachments;
 2. detects an encrypted file (`FileImporter.isEncrypted()`) by the first
    bytes (`sq2`, `sqt`), or as another app's, whose format
    `getEncryptedFormat()` then names, see [Encrypted exports of other
    apps](#encrypted-exports-of-other-apps);
-3. **encrypted**: decrypts it with the current session key as soon as it
-   is read (`prepareImport()`). If that key is wrong, the screen says that
-   the file is encrypted with another master password, and its button,
-   "Enter password", opens `ImportPasswordActivity`, which asks for the
-   password. `FileImportActivity` takes it with `takePassword()` on every
-   result of that screen, also when the session has ended meanwhile, and
+3. **encrypted**: decrypts it with the current session key as soon as it is
+   read (`prepareImport()`). If that key is wrong, the screen says that the
+   file is encrypted with another master password, and its button, "Enter
+   password", opens `ImportPasswordActivity`, which asks for the password.
+   `FileImportActivity` takes it with `takePassword()` on every result of that
+   screen, also when the session has ended meanwhile, and
    `parseEncryptedWithPassword()` derives the key: PBKDF2 with the salt and
    iterations from the header for `sq2`, the legacy HMAC for `sqt`.
    `FileImporterException.isWrongKey()` tells whether another password could
-   help. An `sq2` file that decrypts is authenticated, so a later error,
-   such as a newer format, is an error of the file and is shown as such.
-   `sqt` is not authenticated, so all its errors count as a wrong key.
-   Another app's file has a password of its own, so the session key isn't
-   tried: the screen names the format and says that the file is encrypted with
-   a password, and `ImportPasswordActivity`, which gets the format in
-   `EXTRA_FORMAT`, asks for that of the file instead of an earlier master
-   password. Once decrypted, it goes on as the same file in the clear, but
-   the app doesn't offer to delete it;
+   help. An `sq2` file that decrypts is authenticated, so a later error, such
+   as a newer format, is an error of the file and is shown as such. `sqt` is
+   not authenticated, so all its errors count as a wrong key. Another app's
+   file has a password of its own, so the session key isn't tried: the screen
+   names the format and says that the file is encrypted with a password, and
+   `ImportPasswordActivity`, which gets the format in `EXTRA_FORMAT`, asks for
+   that of the file instead of an earlier master password. A wrong password
+   for a KeePass database also shows the note that one with a key file or a
+   hardware key can't be imported (`FileImporter.mayNeedKeyFile()`). Once
+   decrypted, it goes on as the same file in the clear, but the app doesn't
+   offer to delete it;
 4. **cleartext**: parsed directly (`FileImporter.parse()`). A file that
    starts with `<`, after a byte order mark and whitespace, is the XML of
    Passdroid++ or Passdroid; any other may be the export of another password
@@ -1945,6 +1947,7 @@ same errors, the same entries. Each format has a class of its own:
 | Bitwarden JSON (`BitwardenEncryptedExport`), the export type "Password protected" | JSON with `encrypted` and `passwordProtected` | `kdfType` 0: PBKDF2-HMAC-SHA256 with `kdfIterations`; 1: Argon2id, version 1.3, with `kdfIterations`, `kdfMemory` in MiB and `kdfParallelism` | `data`, the JSON export in the clear |
 | Aegis (`AegisEncryptedExport`) | JSON with `header`, and a text as `db` | scrypt with `n`, `r`, `p` and `salt` of a slot | `db`, what is an object in the clear |
 | Proton Pass JSON (`ProtonEncryptedExport`) | a text that starts with `-----BEGIN PGP MESSAGE-----`, `Proton Pass/data.pgp` in a ZIP file or alone | the S2K of the first packet for a password | the JSON of `data.json` |
+| KeePass KDBX (`KdbxDatabase`), version 4, also of KeePassXC and other apps | the bytes `03 D9 A2 9A 67 FB 4B B5` | Argon2d, Argon2id or AES-KDF | XML (`KdbxXmlImporter`) |
 
 - **A wrong password** (`EncryptedExport.wrongPassword()`) is told apart from
   a damaged file by what each format has to check the password with, before
@@ -1964,14 +1967,16 @@ same errors, the same entries. Each format has a class of its own:
   - scrypt has the same limit for its memory, `128 * n * r` bytes, 32 MiB in
     Aegis, and may have a `p` of up to 16.
   - PBKDF2 may have `MasterKey.MAX_ITERATIONS`, as in Passdroid++'s own files.
+  - AES-KDF may have 1,000,000,000 rounds, about 30 seconds on a computer.
   - What a file unpacks to may have 10 MB, as a file in the clear, counted
     while it is unpacked (`EncryptedExport.read()`).
-- **The cryptography** is `ForeignCrypto`. Argon2 and scrypt are
-  BouncyCastle's, through its lightweight API: its provider isn't registered,
-  so nothing else in the app uses it, see [Decisions](#decisions). AES, HMAC,
-  SHA-2 and PBKDF2 (`MasterKey.deriveKey()`) are the platform's, AES-GCM
-  through `Crypto`. Base64 and hex of these files are decoded with
-  BouncyCastle, since `Base64` is slow for megabytes.
+- **The cryptography** is `ForeignCrypto`. Argon2, scrypt, ChaCha20, which
+  Android has only from version 9 on, and Twofish are BouncyCastle's, through
+  its lightweight API: its provider isn't registered, so nothing else in the
+  app uses it, see [Decisions](#decisions). AES, HMAC, SHA-2 and PBKDF2
+  (`MasterKey.deriveKey()`) are the platform's, AES-GCM through `Crypto`.
+  Base64 and hex of these files are decoded with BouncyCastle, since `Base64`
+  is slow for megabytes.
 
 **Bitwarden** describes the [types of its encrypted
 exports](https://bitwarden.com/help/encrypted-export/), but not the format,
@@ -2019,6 +2024,55 @@ reads, here too with its lightweight classes (`org.bouncycastle.openpgp.bc`):
   and `verify()` called before any of it is parsed. Data without integrity
   protection is refused.
 
+**KDBX** is [described](https://keepass.info/help/kb/kdbx.html) by KeePass.
+All its numbers are little endian:
+
+- The signature and the version are followed by the header: fields with an id
+  (1 byte), a length (4 bytes) and a value, among them the cipher, the seed,
+  the IV and the settings of the key derivation. Its SHA-256 comes next, whose
+  mismatch means a damaged file, then its HMAC-SHA256, whose mismatch means a
+  wrong password. A key file or a hardware key would be a part of the key,
+  and the file doesn't tell that it needs one, so any password is wrong then.
+- The key derivation starts from the SHA-256 of the SHA-256 of the password.
+  The key of the content is SHA-256(seed ‖ key), and each HMAC has one of its
+  own: SHA-512(index of the block ‖ SHA-512(seed ‖ key ‖ 1)), the header with
+  the index 2⁶⁴−1.
+- AES-KDF encrypts the key with AES millions of times. `aesKdf()` does that as
+  AES-CBC over zeros, which chains in the same way and lets one call of the
+  platform's cipher do thousands of rounds. KeePass and KeePassXC write the id
+  it had in KDBX 3 in KDBX 4 files too, so both ids are read.
+- The content comes in blocks, each checked with its HMAC before it is used,
+  encrypted with AES-256-CBC, ChaCha20 or Twofish, and mostly compressed with
+  gzip. In front of the XML is another header, with the key of the ChaCha20
+  stream that encrypts the protected values once more, and the attachments,
+  which are skipped while unpacking, up to 512 MB, so they don't count for the
+  10 MB of the XML.
+- One key stream runs through the protected values, those with
+  `Protected="True"`, in the order of the document, so all of them are
+  decrypted, also in the parts that aren't imported.
+- KDBX 2 and 3 and the files of KeePass 1 are refused, with the advice to save
+  the database as KDBX 4 or to export it as CSV.
+
+`KdbxXmlImporter` makes the entries of the XML, by the rules above. It is
+parsed like the one of Passdroid++'s exports, without a document type
+declaration:
+
+- An entry's `Title`, `UserName`, `Password`, `URL` and `Notes` go to their
+  fields, `Tags` are separated by commas or semicolons, and `KP2A_URL…` are
+  more URLs. The path of its group, without the outermost one, is its folder.
+  The date is `Times/CreationTime`, in seconds since 0001-01-01.
+- The 2FA secret is `otp`, the URI of KeePassXC, or `key=<base32>&step=…&size=…`
+  of the KeeOtp plugin, which must not pass for a base32 key; or KeePass's
+  `TimeOtp-Secret`, `-Secret-Hex`, `-Secret-Base32` or `-Secret-Base64` with
+  `TimeOtp-Length`, `-Period` and `-Algorithm`; or `TOTP Seed` and
+  `TOTP Settings` of earlier versions of KeePassXC. One that `Totp` refuses
+  goes into the note.
+- Texts whose name starts with `KPEX_PASSKEY` or `KPXC_PASSKEY` are the
+  passkey. One of them is its private key, so they are dropped, and the note
+  gets `Passkey: not imported`. All other texts go into the note.
+- The history of an entry and the recycle bin (`Meta/RecycleBinUUID`) are left
+  out. References to other entries, `{REF:…}`, stay as they are.
+
 To add a format, extend `EncryptedExport`, let `findEncrypted()` return it,
 and check its settings in the constructor.
 
@@ -2038,12 +2092,13 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    authenticator apps](#importing-from-authenticator-apps)), which goes on as
    a backup without settings. A file that can't be read or parsed shows the
    `import_description_failure` text, and the screen stays as it was.
-2. **Encrypted**: a dialog asks for the password the file was exported
-   with, in the field of `password_dialog.xml`, with `FLAG_SECURE` on its
-   window. For another app's file it names the format and asks for the
-   password of the file. `parseEncryptedWithPassword()` decrypts it in
-   `Utils.runWithProgress()`. A wrong password (`isWrongKey()`) asks again,
-   another error shows the read error.
+2. **Encrypted**: a dialog asks for the password the file was exported with,
+   in the field of `password_dialog.xml`, with `FLAG_SECURE` on its window.
+   For another app's file it names the format and asks for the password of the
+   file, after a wrong one also with the note about key files, as the import.
+   `parseEncryptedWithPassword()` decrypts it in `Utils.runWithProgress()`. A
+   wrong password (`isWrongKey()`) asks again, another error shows the read
+   error.
 3. **The app's settings**: once the file is parsed or decrypted, if its app
    settings would change any of the current ones
    (`SettingsBackup.findChanges()`), a dialog that can't be cancelled lists
@@ -2883,11 +2938,12 @@ Trade-offs that were made on purpose:
   and changing the key derivation rewrites the whole vault. With the 15
   character minimum, PBKDF2 is adequate. Also part of the "vault format v2".
 - **BouncyCastle only for reading other apps' files**, which need Argon2,
-  scrypt and OpenPGP. Without it, moving to Passdroid++ would mean writing all
-  passwords to a file in the clear first. What Passdroid++ stores and exports
-  uses the platform's algorithms alone, so a flaw in the library can't weaken
-  it. A native Argon2 library would be faster and not bound by the Java heap,
-  but brings binaries for each processor and can't run in the unit tests.
+  scrypt, OpenPGP, ChaCha20 and Twofish. Without it, moving to Passdroid++
+  would mean writing all passwords to a file in the clear first. What
+  Passdroid++ stores and exports uses the platform's algorithms alone, so a
+  flaw in the library can't weaken it. A native Argon2 library would be faster
+  and not bound by the Java heap, but brings binaries for each processor and
+  can't run in the unit tests.
 - **The autofill service never holds the key**, and answers each request
   with one suggestion without values. The common way, the matching entries
   as datasets, would put their names and passwords into the system process
@@ -2982,7 +3038,9 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `BitwardenEncryptedExportTest` | Bitwarden's password protected export: files with PBKDF2 and Argon2id, the salt as text, any password, a wrong one, damage at every byte and files cut off anywhere, settings at their limits and unknown ones, content that can't be imported |
 | `AegisEncryptedExportTest` | Aegis's encrypted export: a file of Aegis, any of several passwords, a slot for a fingerprint skipped, a wrong password, damage at every byte and files cut off anywhere, settings at their limits, no slot for a password and too many, no 2FA secret to import |
 | `ProtonEncryptedExportTest` | Proton Pass's export encrypted with PGP: files of the library Proton uses, with the S2K of today and with Argon2, the message in a ZIP file, 3000 wrong passwords, compressed content, damage at every byte and files cut off anywhere, content over the limit, data without integrity protection and an Argon2 memory over the limit refused |
-| `ForeignCryptoTest` | Argon2 against hashes of the reference implementation, scrypt against RFC 7914, HKDF-Expand against RFC 5869, each limit just inside and just outside |
+| `KdbxDatabaseTest` | KeePass databases of KeePass, KeePassXC and another program, with every cipher and key derivation, attachments, a history and a recycle bin; a wrong password, and the note on key files; other versions refused; damage at every byte and files cut off anywhere; content that isn't valid, attachments and content over their limits; settings at their limits, unknown and missing ones |
+| `KdbxXmlImporterTest` | The XML in a KeePass database: every field, groups as folders, the recycle bin and the history left out, protected values in one stream, the 2FA secret in every notation, with settings, and unusable ones in the note, no private key of a passkey left, times, a document type declaration refused |
+| `ForeignCryptoTest` | Argon2 against hashes of the reference implementation, scrypt against RFC 7914, HKDF-Expand against RFC 5869, ChaCha20 against RFC 8439, AES-KDF against the repeated encryption, each limit just inside and just outside |
 | `ZipEntryReaderTest` | Stored and deflated entries, also after attachments over the limit, a stored one with its size after the data; no such entry; files that are cut off, damaged, encrypted, of ZIP64 or no ZIP file refused; an entry over the limit refused, also if the header has a smaller size |
 | `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
@@ -3174,9 +3232,10 @@ release:
     with a read error;
   - once with the release build, which R8 shrinks.
 - Import another app's encrypted export: Bitwarden's JSON with the export type
-  "Password protected" and Proton Pass's export encrypted with PGP, as the ZIP
-  file it is, from your own account or from the test files (see
-  [Tests](#tests)):
+  "Password protected", Proton Pass's export encrypted with PGP, as the ZIP
+  file it is, and a KeePass database of KeePass or KeePassXC, with a tag, a
+  group, a 2FA secret and an attachment, from your own account or from the
+  test files (see [Tests](#tests)):
   - the import screen names the file and the format and says that it is
     encrypted with a password, right away, without trying the master password.
     "Enter password" asks for the password of this file. A wrong password
@@ -3190,6 +3249,12 @@ release:
   - a file with an Argon2 memory of 1024 MiB, e.g. a test file with
     `kdfMemory` changed, is refused on both screens without asking for a
     password, and the error says to lower the memory;
+  - a KeePass database with 64 MiB of memory and about 20 iterations of
+    Argon2, as KeePassXC mostly sets them, opens on an old phone too, with the
+    progress dialog showing meanwhile;
+  - after a wrong password for a KeePass database, both screens also say that
+    one with a key file can't be imported. One in the KDBX 3 format is refused
+    without asking for a password, with the advice to save it as KDBX 4;
   - Passdroid++'s own encrypted exports, with the current and an earlier
     master password, import as before;
   - once with the release build.
@@ -3863,13 +3928,13 @@ Use the debug app for test vaults only.
   there is no merge. Only the entries of other password managers are added,
   and the 2FA secrets of authenticator apps merged.
 - Of other password managers' exports, encrypted ones other than Bitwarden's
-  password protected JSON and Proton Pass's, and KeePass's KDBX and XML files
-  can't be imported, nor can attachments, the history of passwords and
-  passkeys.
+  password protected JSON and Proton Pass's, KeePass databases before KDBX 4
+  or with a key file, and KeePass's XML files can't be imported, nor can
+  attachments, the history of passwords and passkeys.
 - The key derivation of another app's encrypted export runs in Java, so it
-  takes several times as long as in the other app, except PBKDF2, which is the
-  platform's from Android 8.0 on. If the screen turns off meanwhile, the
-  logout drops the result, and nothing is imported.
+  takes several times as long as in the other app, except AES-KDF, which is
+  the platform's, and PBKDF2, which is from Android 8.0 on. If the screen
+  turns off meanwhile, the logout drops the result, and nothing is imported.
 - A JSON file in the clear is parsed twice, once to see whether it is
   encrypted, both times on the UI thread.
 - Of authenticator apps, only the JSON files of Aegis, the unencrypted ones of

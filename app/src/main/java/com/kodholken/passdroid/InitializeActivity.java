@@ -590,6 +590,9 @@ public class InitializeActivity extends Activity {
         } else {
             message = getString(wrong ? R.string.restore_file_password_wrong :
                                         R.string.restore_file_password_message, format);
+            if (wrong && importer.mayNeedKeyFile()) {
+                message += "\n\n" + getString(R.string.import_key_file);
+            }
             field.setHint(R.string.password);
         }
 

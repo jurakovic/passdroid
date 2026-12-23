@@ -1,11 +1,17 @@
 package com.kodholken.passdroid;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Random;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.bouncycastle.crypto.params.Argon2Parameters;
 import org.bouncycastle.util.encoders.Hex;
@@ -85,6 +91,40 @@ public class ForeignCryptoTest {
                 new byte[0])));
     }
 
+    /** The encryption of RFC 8439, section 2.4.2, which starts at block 1. */
+    @Test
+    public void chaCha20MatchesRfc8439() {
+        byte [] key = new byte[32];
+        for (int i = 0; i < key.length; i++) {
+            key[i] = (byte) i;
+        }
+        byte [] text = new byte[64 + 16];
+        System.arraycopy(bytes("Ladies and Gentl"), 0, text, 64, 16);
+        byte [] encrypted = ForeignCrypto.process(ForeignCrypto.chaCha20(
+                key, Hex.decode("000000000000004a00000000")), text);
+        assertEquals("6e2e359a2568f98041ba0728dd0d6981",
+                     Hex.toHexString(encrypted, 64, 16));
+    }
+
+    @Test
+    public void aesKdfMatchesTheRepeatedEncryption() throws Exception {
+        Random random = new Random(1);
+        byte [] key = new byte[32];
+        byte [] seed = new byte[32];
+        random.nextBytes(key);
+        random.nextBytes(seed);
+        for (int rounds : new int [] { 1, 2, 4095, 4096, 4097, 10000 }) {
+            Cipher cipher = Cipher.getInstance("AES/ECB/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(seed, "AES"));
+            byte [] expected = key.clone();
+            for (int i = 0; i < rounds; i++) {
+                expected = cipher.doFinal(expected);
+            }
+            assertArrayEquals(MessageDigest.getInstance("SHA-256").digest(expected),
+                              ForeignCrypto.aesKdf(key, seed, rounds));
+        }
+    }
+
     private interface Check {
         void run() throws FileImporterException;
     }
@@ -156,6 +196,15 @@ public class ForeignCryptoTest {
         assertRefused(TOO_MUCH_MEMORY, () -> ForeignCrypto.checkScrypt(8192, r + 1, 1));
         assertRefused(TOO_MUCH_MEMORY,
                       () -> ForeignCrypto.checkScrypt(1 << 30, Integer.MAX_VALUE, 1));
+    }
+
+    @Test
+    public void aesKdfHasLimits() throws Exception {
+        ForeignCrypto.checkAesKdf(1);
+        ForeignCrypto.checkAesKdf(1000000000);
+        assertRefused(UNSUPPORTED, () -> ForeignCrypto.checkAesKdf(0));
+        assertRefused(UNSUPPORTED, () -> ForeignCrypto.checkAesKdf(-1));
+        assertRefused(TOO_LONG, () -> ForeignCrypto.checkAesKdf(1000000001));
     }
 
     @Test

@@ -276,7 +276,11 @@ public class FileImportActivity extends SherlockTimeoutActivity {
                 } else if (error[0] != null && !error[0].isWrongKey()) {
                     showReadError(error[0]);
                 } else {
-                    showDialog(getString(R.string.failure), "Failed to decrypt the file. Please make sure you entered the correct password.");
+                    String message = "Failed to decrypt the file. Please make sure you entered the correct password.";
+                    if (fileImporter.mayNeedKeyFile()) {
+                        message += "\n\n" + getString(R.string.import_key_file);
+                    }
+                    showDialog(getString(R.string.failure), message);
                 }
             }
         });

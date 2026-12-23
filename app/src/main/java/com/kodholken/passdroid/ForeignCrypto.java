@@ -1,15 +1,26 @@
 package com.kodholken.passdroid;
 
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.util.Arrays;
 
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.bouncycastle.crypto.InvalidCipherTextException;
+import org.bouncycastle.crypto.StreamCipher;
+import org.bouncycastle.crypto.engines.ChaCha7539Engine;
+import org.bouncycastle.crypto.engines.TwofishEngine;
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.generators.SCrypt;
+import org.bouncycastle.crypto.modes.CBCBlockCipher;
+import org.bouncycastle.crypto.paddings.PKCS7Padding;
+import org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher;
 import org.bouncycastle.crypto.params.Argon2Parameters;
+import org.bouncycastle.crypto.params.KeyParameter;
+import org.bouncycastle.crypto.params.ParametersWithIV;
 
 /**
  * The cryptography of other apps' encrypted exports, see EncryptedExport.
@@ -29,6 +40,9 @@ final class ForeignCrypto {
     static final long MAX_ARGON2_WORK = 16L * 1024 * 1024;
     static final int MAX_ARGON2_LANES = 64;
     static final int MAX_SCRYPT_PARALLELIZATION = 16;
+    // About 30 seconds on a computer, and several times as long on a phone
+    static final int MAX_AES_KDF_ROUNDS = 1000000000;
+    private static final int AES_BLOCK = 16;
 
     private ForeignCrypto() {
     }
@@ -93,6 +107,15 @@ final class ForeignCrypto {
         }
     }
 
+    static void checkAesKdf(long rounds) throws FileImporterException {
+        if (rounds < 1) {
+            throw unsupportedSettings();
+        }
+        if (rounds > MAX_AES_KDF_ROUNDS) {
+            throw takesTooLong();
+        }
+    }
+
     /**
      * Derive a 256 bit key with settings that passed checkArgon2().
      *
@@ -121,6 +144,36 @@ final class ForeignCrypto {
     }
 
     /**
+     * The key derivation of KeePass's older databases: each half of the key is
+     * encrypted with AES again and again, and both are hashed.
+     *
+     * AES in CBC mode over zeros gives the same: it encrypts the IV, the half
+     * of the key, and then each block it has encrypted, XORed with a zero one.
+     * So one call of the platform's cipher does thousands of rounds.
+     *
+     * @param key  32 bytes.
+     * @param seed the AES key.
+     */
+    static byte [] aesKdf(byte [] key, byte [] seed, int rounds)
+            throws GeneralSecurityException {
+        byte [] zeros = new byte[4096 * AES_BLOCK];
+        byte [] encrypted = new byte[zeros.length];
+        byte [] result = new byte[key.length];
+        for (int offset = 0; offset < key.length; offset += AES_BLOCK) {
+            Cipher cipher = Cipher.getInstance("AES/CBC/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(seed, "AES"),
+                        new IvParameterSpec(key, offset, AES_BLOCK));
+            int length = 0;
+            for (int left = rounds; left > 0; left -= length / AES_BLOCK) {
+                length = (int) Math.min((long) left * AES_BLOCK, zeros.length);
+                cipher.update(zeros, 0, length, encrypted, 0);
+            }
+            System.arraycopy(encrypted, length - AES_BLOCK, result, offset, AES_BLOCK);
+        }
+        return MessageDigest.getInstance("SHA-256").digest(result);
+    }
+
+    /**
      * The expand step of HKDF with SHA-256, see RFC 5869, for a key of 256
      * bits, which is its first block.
      */
@@ -145,5 +198,34 @@ final class ForeignCrypto {
         cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"),
                     new IvParameterSpec(iv));
         return cipher.doFinal(encrypted);
+    }
+
+    /** Decrypt Twofish in CBC mode with PKCS #7 padding. */
+    static byte [] decryptTwofishCbc(byte [] key, byte [] iv, byte [] encrypted)
+            throws InvalidCipherTextException {
+        PaddedBufferedBlockCipher cipher = new PaddedBufferedBlockCipher(
+                CBCBlockCipher.newInstance(new TwofishEngine()), new PKCS7Padding());
+        cipher.init(false, new ParametersWithIV(new KeyParameter(key), iv));
+        byte [] output = new byte[cipher.getOutputSize(encrypted.length)];
+        int length = cipher.processBytes(encrypted, 0, encrypted.length, output, 0);
+        length += cipher.doFinal(output, length);
+        return Arrays.copyOf(output, length);
+    }
+
+    /**
+     * @param nonce 12 bytes, as in RFC 8439.
+     * @return the cipher, which encrypts and decrypts alike, at the start of
+     *         its key stream.
+     */
+    static StreamCipher chaCha20(byte [] key, byte [] nonce) {
+        StreamCipher cipher = new ChaCha7539Engine();
+        cipher.init(false, new ParametersWithIV(new KeyParameter(key), nonce));
+        return cipher;
+    }
+
+    static byte [] process(StreamCipher cipher, byte [] data) {
+        byte [] output = new byte[data.length];
+        cipher.processBytes(data, 0, data.length, output, 0);
+        return output;
     }
 }

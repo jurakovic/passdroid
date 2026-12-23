@@ -110,6 +110,10 @@ final class ThirdPartyImporter {
      *         password opens it here.
      */
     static EncryptedExport findEncrypted(byte [] data) throws FileImporterException {
+        if (KdbxDatabase.isKeePass(data)) {
+            return new KdbxDatabase(data);
+        }
+
         String text;
         JSONObject root = null;
         try {
@@ -233,7 +237,7 @@ final class ThirdPartyImporter {
         return new FileImporterException("Unknown format. Passdroid++ imports its " +
                 "own exports and those of Bitwarden, 1Password, Proton Pass, " +
                 "LastPass, KeePassXC, KeePass, Firefox, Apple Passwords, Chrome, " +
-                "Aegis and 2FAS");
+                "Aegis and 2FAS, and KeePass databases (KDBX 4)");
     }
 
     /**

@@ -317,10 +317,11 @@ offered there.
 - **Import from another password manager**: the unencrypted exports of
   Bitwarden (JSON or CSV), 1Password (1PUX or CSV), Proton Pass (ZIP or CSV),
   LastPass, KeePassXC, KeePass, Firefox, Apple Passwords and Chrome (CSV) can
-  be imported too, and Bitwarden's password protected JSON and Proton Pass's
-  export encrypted with PGP, for which "Enter password" asks for the password
-  of the file. Their entries are **added** to those of the vault, except those
-  it already has. See [Moving from another password
+  be imported too. So can Bitwarden's password protected JSON, Proton Pass's
+  export encrypted with PGP and the databases of KeePass and KeePassXC (KDBX
+  4), for which "Enter password" asks for the password of the file. Their
+  entries are **added** to those of the vault, except those it already has.
+  See [Moving from another password
   manager](#moving-from-another-password-manager).
 - **Import from an authenticator app**: the JSON files of Aegis, encrypted or
   not, the unencrypted ones of 2FAS, and the QR codes Google Authenticator
@@ -328,7 +329,8 @@ offered there.
   account, or as a new entry if the vault has none. See [Moving from an
   authenticator app](#moving-from-an-authenticator-app).
 - A file to import can have at most 10 MB. In a ZIP file of another password
-  manager, only the file with the entries counts, not the attachments.
+  manager, only the file with the entries counts, not the attachments; a
+  KeePass database counts with its attachments.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
@@ -385,7 +387,7 @@ offered there.
 | Autofill in other apps | Yes | Yes | Yes | Yes | Yes | Yes |
 | Passkeys | No | Yes | Yes | Yes | Yes | Yes |
 | 2FA codes (TOTP) | Yes | Yes | Paid plans | Paid plans | Yes | No |
-| Import from other managers | CSV; also Bitwarden's JSON and Proton Pass's ZIP, unencrypted or encrypted with a password, and 1Password's 1PUX | KeePass files | Yes | Yes | Yes | CSV |
+| Import from other managers | CSV; also Bitwarden's JSON and Proton Pass's ZIP, unencrypted or encrypted with a password, 1Password's 1PUX and KeePass databases (KDBX 4) | KeePass files | Yes | Yes | Yes | CSV |
 | Independent security audit | No | None published | Yes | Yes | Yes | None published |
 
 Passdroid++ suits you if you want your passwords on one phone, with no
@@ -441,8 +443,8 @@ email), and if one may have leaked, don't reuse that master password. See
    | 1Password | 1PUX; or CSV, which has less, e.g. not the date an entry was added |
    | Proton Pass | Encrypted with PGP, for which you set a passphrase, the password of the file; or unencrypted: ZIP, or CSV, which has less, e.g. no custom fields |
    | LastPass | CSV |
-   | KeePassXC | CSV |
-   | KeePass | "KeePass CSV (1.x)" |
+   | KeePassXC | The database itself, the `.kdbx` file, in the format KDBX 4, which you choose in the database settings under Security; or unencrypted: CSV |
+   | KeePass | The database itself, the `.kdbx` file, in the format KDBX 4, which KeePass uses once Argon2 is the key derivation function in the database settings; or unencrypted: "KeePass CSV (1.x)" |
    | Firefox | CSV |
    | Apple Passwords | CSV |
    | Chrome and other browsers based on Chromium, Google Password Manager | CSV |
@@ -473,17 +475,19 @@ What isn't imported:
 
 - Cards, identities, email aliases, SSH keys and other items that are no
   login or note. Passdroid++ says how many a file has.
-- Attachments, the history of passwords, and passkeys. An account you log
-  into with a passkey needs another way to log in before you delete the old
-  app. From Bitwarden's JSON and Proton Pass's ZIP, the note of such an entry
-  says "Passkey: not imported"; the other files don't tell.
+- Attachments, the history of passwords, and passkeys. An account you log into
+  with a passkey needs another way to log in before you delete the old app.
+  From Bitwarden's JSON, Proton Pass's ZIP and KeePass databases, the note of
+  such an entry says "Passkey: not imported"; the other files don't tell.
 - Other encrypted exports, such as Bitwarden's with the export type "Account
-  restricted", which only your Bitwarden account can open, and the KDBX files
-  of KeePass and KeePassXC.
+  restricted", which only your Bitwarden account can open.
+- KeePass databases in an earlier format, KDBX 3 or that of KeePass 1, and
+  those that need a key file or a hardware key besides the password.
 - An encrypted file that would take too much memory or time to open on a
   phone. Passdroid++ says so before it asks for the password. Lower the
   settings of the encryption in the other app, in Bitwarden under "Encryption
-  key settings", and export again.
+  key settings", in KeePass and KeePassXC in the database settings, and export
+  again.
 
 ## Moving from an authenticator app
 
@@ -612,8 +616,9 @@ of Passdroid++.
 - Strength rating in the password generator.
 - Settings are included in exports.
 - Import of the unencrypted exports of other password managers and of the
-  authenticator apps Aegis, 2FAS and Google Authenticator, and of the encrypted
-  ones of Bitwarden, with a password, Proton Pass and Aegis.
+  authenticator apps Aegis, 2FAS and Google Authenticator, of the encrypted
+  ones of Bitwarden, with a password, Proton Pass and Aegis, and of KeePass
+  databases.
 
 ### Bugs fixed from 2.3
 

@@ -328,6 +328,14 @@ public class FileImporter {
     }
 
     /**
+     * @return whether another app's encrypted file may need more than a
+     *         password, see EncryptedExport.mayNeedKeyFile().
+     */
+    public boolean mayNeedKeyFile() {
+        return encryptedExport != null && encryptedExport.mayNeedKeyFile();
+    }
+
+    /**
      * Tries to extract the exported file version without any XML parsing. This
      * is needed since the (invalid) exported files are sometimes not accepted
      * by the SAX parser.
