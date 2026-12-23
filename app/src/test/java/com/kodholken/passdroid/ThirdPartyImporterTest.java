@@ -54,7 +54,10 @@ public class ThirdPartyImporterTest {
 
     /** @return the entries of a file, each as fields() gives it. */
     static String [] entries(String text) throws Exception {
-        PasswordEntry [] entries = parse(text).toPasswordEntries();
+        return entries(parse(text).toPasswordEntries());
+    }
+
+    static String [] entries(PasswordEntry [] entries) {
         String [] result = new String[entries.length];
         for (int i = 0; i < entries.length; i++) {
             result[i] = fields(entries[i]);
@@ -459,7 +462,8 @@ public class ThirdPartyImporterTest {
         assertRefused("The file is encrypted",
                       "\n-----BEGIN PGP MESSAGE-----\n\ns3cret\n-----END PGP MESSAGE-----\n");
         assertRefused("The file is encrypted", "{\"encrypted\":true,\"items\":[]}");
-        // With a password of its own
+        // With a password of its own, inside another file: findEncrypted()
+        // comes before parse()
         assertRefused("The file is encrypted", "{\"encrypted\":true," +
                       "\"passwordProtected\":true,\"data\":\"2.s3cret\"}");
         // Aegis and 2FAS
@@ -468,6 +472,54 @@ public class ThirdPartyImporterTest {
                       "\"db\":\"s3cret\"}");
         assertRefused("The file is encrypted", "{\"services\":[],\"schemaVersion\":4," +
                       "\"servicesEncrypted\":\"s3cret:salt:iv\"}");
+    }
+
+    private static EncryptedExport findEncrypted(String text) throws Exception {
+        return ThirdPartyImporter.findEncrypted(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void onlyFilesWithAPasswordAreEncryptedExports() throws Exception {
+        String [] others = {
+            "name,url,username,password\nMail,,alice,s3cret\n", "", "  \n", "s3cret",
+            // Refused by parse()
+            "{\"encrypted\":true", "{\"items\":[]}",
+            "{\"encrypted\":false,\"passwordProtected\":true,\"items\":[]}",
+            "{\"services\":[],\"schemaVersion\":4,\"servicesEncrypted\":\"s3cret:salt:iv\"}"
+        };
+        for (String text : others) {
+            assertNull(text, findEncrypted(text));
+        }
+        assertNull(ThirdPartyImporter.findEncrypted(
+                "{\"encrypted\":true}".getBytes(StandardCharsets.UTF_16)));
+        assertNull(ThirdPartyImporter.findEncrypted(new byte [] { (byte) 0x89, 'P', 'N', 'G' }));
+    }
+
+    @Test
+    public void bitwardenExportForOneAccountIsRefused() throws Exception {
+        for (String more : new String [] { "", ",\"passwordProtected\":false" }) {
+            try {
+                findEncrypted("{\"encrypted\":true" + more + ",\"items\":[]}");
+                fail("The file was accepted");
+            } catch (FileImporterException ex) {
+                assertTrue(ex.getMessage(), ex.getMessage().startsWith(
+                        "The file is encrypted for one Bitwarden account"));
+                assertFalse(ex.isWrongKey());
+            }
+        }
+    }
+
+    @Test
+    public void jsonNumbersAreWholeNumbers() throws Exception {
+        JSONObject object = new JSONObject("{\"a\":7,\"b\":\"8\",\"c\":1.5,\"d\":null," +
+                "\"e\":2147483648,\"f\":\"many\",\"g\":-3,\"h\":2147483647}");
+        assertEquals(7, ThirdPartyImporter.number(object, "a"));
+        assertEquals(8, ThirdPartyImporter.number(object, "b"));
+        assertEquals(-3, ThirdPartyImporter.number(object, "g"));
+        assertEquals(Integer.MAX_VALUE, ThirdPartyImporter.number(object, "h"));
+        for (String key : new String [] { "c", "d", "e", "f", "missing" }) {
+            assertEquals(-1, ThirdPartyImporter.number(object, key));
+        }
     }
 
     @Test

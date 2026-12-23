@@ -317,9 +317,10 @@ offered there.
 - **Import from another password manager**: the unencrypted exports of
   Bitwarden (JSON or CSV), 1Password (1PUX or CSV), Proton Pass (ZIP or CSV),
   LastPass, KeePassXC, KeePass, Firefox, Apple Passwords and Chrome (CSV) can
-  be imported too. Their entries are **added** to those of the vault, except
-  those it already has. See [Moving from another password
-  manager](#moving-from-another-password-manager).
+  be imported too, and Bitwarden's password protected JSON, for which
+  "Enter password" asks for the password of the file. Their entries are
+  **added** to those of the vault, except those it already has. See [Moving
+  from another password manager](#moving-from-another-password-manager).
 - **Import from an authenticator app**: the unencrypted JSON files of Aegis
   and 2FAS, and the QR codes Google Authenticator exports accounts with. Each
   2FA secret is **added to the entry** of its account, or as a new entry if
@@ -330,16 +331,16 @@ offered there.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
-  enter the master password it was made with. If the backup's app settings
-  differ from the current ones, Passdroid++ then asks whether to apply
-  them; the entries and the screen after login are always restored. Keep
-  the backup's password as your master password or choose a new one in the
-  welcome screen's fields. A file in the clear always takes a new one. The
-  vault then opens with the backup's screen after login. The message after
-  the restore lists the backup's screen after login, unless it is the
-  entries, before the app's settings that changed. The export of another
-  password manager and the file of an authenticator app can be picked there
-  too.
+  enter the master password it was made with, or for another app's file the
+  password of the file. If the backup's app settings differ from the current
+  ones, Passdroid++ then asks whether to apply them; the entries and the
+  screen after login are always restored. Keep the backup's password as your
+  master password or choose a new one in the welcome screen's fields. A file
+  in the clear, and one of another app, always takes a new one. The vault then
+  opens with the backup's screen after login. The message after the restore
+  lists the backup's screen after login, unless it is the entries, before the
+  app's settings that changed. The export of another password manager and the
+  file of an authenticator app can be picked there too.
 
 ### Appearance
 
@@ -383,7 +384,7 @@ offered there.
 | Autofill in other apps | Yes | Yes | Yes | Yes | Yes | Yes |
 | Passkeys | No | Yes | Yes | Yes | Yes | Yes |
 | 2FA codes (TOTP) | Yes | Yes | Paid plans | Paid plans | Yes | No |
-| Import from other managers | CSV; also Bitwarden's JSON, 1Password's 1PUX and Proton Pass's ZIP | KeePass files | Yes | Yes | Yes | CSV |
+| Import from other managers | CSV; also Bitwarden's JSON, unencrypted or password protected, 1Password's 1PUX and Proton Pass's ZIP | KeePass files | Yes | Yes | Yes | CSV |
 | Independent security audit | No | None published | Yes | Yes | Yes | None published |
 
 Passdroid++ suits you if you want your passwords on one phone, with no
@@ -428,13 +429,14 @@ email), and if one may have leaked, don't reuse that master password. See
 
 ## Moving from another password manager
 
-1. In the other app, export your passwords **without encryption**, in one of
-   these formats. Passdroid++ tells by the file's content which app it is
-   from:
+1. In the other app, export your passwords in one of these formats. Choose one
+   that is encrypted with a password where the app has it, so that your
+   passwords are never in a file anyone can read; the others are **without
+   encryption**. Passdroid++ tells by the file's content which app it is from:
 
    | From | Export as |
    |---|---|
-   | Bitwarden | JSON, also in a ZIP file with the attachments; or CSV, which has less, e.g. not the date an entry was added |
+   | Bitwarden | ".json (Encrypted)" with the export type "Password protected"; or unencrypted: JSON, also in a ZIP file with the attachments, or CSV, which has less, e.g. not the date an entry was added |
    | 1Password | 1PUX; or CSV, which has less, e.g. not the date an entry was added |
    | Proton Pass | ZIP, not encrypted with PGP; or CSV, which has less, e.g. no custom fields |
    | LastPass | CSV |
@@ -445,13 +447,14 @@ email), and if one may have leaked, don't reuse that master password. See
    | Chrome and other browsers based on Chromium, Google Password Manager | CSV |
 
 2. In a new Passdroid++, tap "Restore from a backup" on the welcome screen,
-   pick the file and choose a master password. If Passdroid++ is set up
-   already, go to Settings → Import / Export → Import from file: the entries
-   are added to those of the vault, except those it already has, so
-   importing a file twice adds nothing the second time.
-3. Check that all entries are there. Then **delete the file**, which holds
-   your passwords for anyone to read, wherever it is: Passdroid++ offers to
-   delete it from the phone.
+   pick the file, enter its password if it is encrypted, and choose a master
+   password. If Passdroid++ is set up already, go to Settings → Import /
+   Export → Import from file: the entries are added to those of the vault,
+   except those it already has, so importing a file twice adds nothing the
+   second time.
+3. Check that all entries are there. Then **delete the file**. One without
+   encryption holds your passwords for anyone to read, wherever it is:
+   Passdroid++ offers to delete it from the phone.
 
 What the entries get:
 
@@ -473,7 +476,13 @@ What isn't imported:
   into with a passkey needs another way to log in before you delete the old
   app. From Bitwarden's JSON and Proton Pass's ZIP, the note of such an entry
   says "Passkey: not imported"; the other files don't tell.
-- Encrypted exports, and the KDBX files of KeePass and KeePassXC.
+- Other encrypted exports, such as Bitwarden's with the export type "Account
+  restricted", which only your Bitwarden account can open, and the KDBX files
+  of KeePass and KeePassXC.
+- An encrypted file that would take too much memory or time to open on a
+  phone. Passdroid++ says so before it asks for the password. Lower the
+  settings of the encryption in the other app, in Bitwarden under "Encryption
+  key settings", and export again.
 
 ## Moving from an authenticator app
 
@@ -573,7 +582,8 @@ of Passdroid++.
 - Android backup is off, the keyboard and autofill are kept out of what you
   type, and passwords are hidden from accessibility services.
 - Imports read at most 10 MB, counted unpacked in a ZIP file, and reject XML
-  that could expand to huge amounts of text.
+  that could expand to huge amounts of text, and other apps' encrypted files
+  that would take too much memory or time to open.
 - Uses the standard crypto provider instead of Android's deprecated
   BouncyCastle one. The encryption is the same.
 - Generated passwords are 17 characters long by default instead of 10.
@@ -599,7 +609,8 @@ of Passdroid++.
 - Strength rating in the password generator.
 - Settings are included in exports.
 - Import of the unencrypted exports of other password managers and of the
-  authenticator apps Aegis, 2FAS and Google Authenticator.
+  authenticator apps Aegis, 2FAS and Google Authenticator, and of Bitwarden's
+  password protected one.
 
 ### Bugs fixed from 2.3
 
@@ -643,4 +654,5 @@ Eriksson, and the contributors of Passdroid.
 
 It includes the Roboto Mono font (SIL Open Font License 1.1, see
 `app/src/main/assets/fonts/RobotoMono-OFL.txt`) and uses ZXing and CameraX
-(Apache License 2.0). The application icon is by VisualPharm.
+(Apache License 2.0) and BouncyCastle (MIT License). The application icon is
+by VisualPharm.

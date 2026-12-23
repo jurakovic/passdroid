@@ -72,12 +72,19 @@ android {
             applicationIdSuffix = '.debug'
         }
         release {
-            // Removes the unused code of the libraries, mostly CameraX and
-            // the Kotlin runtime it uses. This makes the APK about 4 MB
-            // smaller. Debug builds are not shrunk.
+            // Removes the unused code of the libraries, mostly CameraX, the
+            // Kotlin runtime it uses and BouncyCastle. This makes the APK
+            // about 6 MB smaller. Debug builds are not shrunk.
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.txt'
+        }
+    }
+
+    packaging {
+        resources {
+            // Message texts of BouncyCastle's classes that aren't used
+            excludes += 'org/bouncycastle/**'
         }
     }
 
@@ -98,16 +105,18 @@ dependencies {
     implementation "androidx.camera:camera-lifecycle:$cameraxVersion"
     implementation "androidx.camera:camera-view:$cameraxVersion"
 
+    // Decrypts other apps' exports with what the platform lacks, e.g. Argon2,
+    // see ForeignCrypto. The tests also check with its provider that the app's
+    // own encryption reads and writes the same data as the platform's
+    // BouncyCastle provider ("BC"), which earlier versions used.
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.86'
+
     // ContextCompat.registerReceiver(), which keeps runtime receivers
     // unexported before Android 13 too, see Utils.registerNotExportedReceiver.
     // CameraX alone brings an older version.
     implementation 'androidx.core:core:1.9.0'
 
     testImplementation 'junit:junit:4.13.2'
-    // Earlier versions encrypted with the platform's Bouncy Castle provider
-    // ("BC"). The tests check that the default provider the app uses now
-    // reads and writes the same data.
-    testImplementation 'org.bouncycastle:bcprov-jdk18on:1.86'
     // The import of other apps' exports reads JSON with the platform's
     // org.json, which is only a stub in local unit tests
     testImplementation 'org.json:json:20261213'

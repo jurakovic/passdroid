@@ -24,8 +24,18 @@ import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.Window;
 import android.widget.EditText;
+import android.widget.TextView;
 
+/**
+ * Asks for the password of a file to import that the session key doesn't
+ * open: an earlier or another vault's master password, or the password of
+ * another app's encrypted export.
+ */
 public class ImportPasswordActivity extends TimeoutActivity {
+    // The format of another app's file, see FileImporter.getEncryptedFormat().
+    // Without it, the file needs a master password.
+    public static final String EXTRA_FORMAT = "format";
+
     // Kept across a rotation by RetainedText instead of the saved state
     private static final int [] SECRET_FIELDS = { R.id.password };
 
@@ -40,7 +50,13 @@ public class ImportPasswordActivity extends TimeoutActivity {
         super.onCreate(savedInstanceState);
 
         this.setContentView(R.layout.import_password);
-        
+
+        String format = getIntent().getStringExtra(EXTRA_FORMAT);
+        if (format != null) {
+            ((TextView) findViewById(R.id.import_password_text)).setText(
+                    getString(R.string.import_file_password_desc, format));
+        }
+
         password = (EditText) findViewById(R.id.password);
         FontSetting.applyToPasswordField(password);
         RetainedText.restore(this, getLastNonConfigurationInstance(),

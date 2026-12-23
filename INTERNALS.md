@@ -48,7 +48,10 @@ releasing.
 - `minSdk` 24 (Android 7.0), `compileSdk` and `targetSdk` 37 (Android 17).
 - Dependencies: ZXing core (QR decoding and encoding), CameraX (camera
   preview and frames), androidx.core (receivers that are not exported on
-  every Android version). Tests: JUnit 4, BouncyCastle and org.json.
+  every Android version), BouncyCastle (Argon2, only to read other apps'
+  encrypted exports, see [Encrypted exports of other
+  apps](#encrypted-exports-of-other-apps)). Tests: JUnit 4 and org.json, and
+  the provider of BouncyCastle.
 - Java package and namespace `com.kodholken.passdroid`, the package of the
   original Passdroid. The application id is `com.jurakovic.passdroid`: the
   original id is signed by its author, so an app with it can't be installed
@@ -101,8 +104,13 @@ Point `ANDROID_HOME` or `sdk.dir` in `local.properties` to the SDK.
 - **Release builds are shrunk with R8** (`minifyEnabled`,
   `shrinkResources`) but not obfuscated (`-dontobfuscate` in
   `proguard-rules.txt`), so stack traces stay readable. Without shrinking,
-  CameraX and the Kotlin runtime it brings would make the APK about 4 MB
-  larger.
+  CameraX, the Kotlin runtime it brings and BouncyCastle, of which the app
+  uses a small part, would make the APK about 6 MB larger. R8 needs no rules
+  for BouncyCastle, since the app calls its classes directly and not through
+  its provider, which finds them by name.
+- `packaging` in `app/build.gradle` leaves out BouncyCastle's message texts
+  (`org/bouncycastle/**`), which only unused classes of it read, and which R8
+  doesn't remove. Its license, `META-INF/LICENSE.md`, stays in the APK.
 - `unitTests.returnDefaultValues = true`, since `FileImporter` logs through
   `android.util.Log`, which is a stub in local unit tests. `org.json`, which
   the import of other apps' exports reads JSON with, is one too: the tests
@@ -142,7 +150,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
-| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration`, `MigrationImportActivity` |
+| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration`, `MigrationImportActivity`; other apps' encrypted exports: `EncryptedExport`, `BitwardenEncryptedExport`, `ForeignCrypto` |
 | 2FA | `Totp`, `TotpMerge`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
@@ -1617,7 +1625,10 @@ message then counts the entries that were exported incomplete.
    password managers export, it reads just the file with the entries, see
    [Importing from other password
    managers](#importing-from-other-password-managers);
-2. detects an encrypted file by the first bytes (`sq2`, `sqt`);
+2. detects an encrypted file (`FileImporter.isEncrypted()`) by the first
+   bytes (`sq2`, `sqt`), or as another app's, whose format
+   `getEncryptedFormat()` then names, see [Encrypted exports of other
+   apps](#encrypted-exports-of-other-apps);
 3. **encrypted**: decrypts it with the current session key as soon as it
    is read (`prepareImport()`). If that key is wrong, the screen says that
    the file is encrypted with another master password, and its button,
@@ -1629,7 +1640,13 @@ message then counts the entries that were exported incomplete.
    `FileImporterException.isWrongKey()` tells whether another password could
    help. An `sq2` file that decrypts is authenticated, so a later error,
    such as a newer format, is an error of the file and is shown as such.
-   `sqt` is not authenticated, so all its errors count as a wrong key;
+   `sqt` is not authenticated, so all its errors count as a wrong key.
+   Another app's file has a password of its own, so the session key isn't
+   tried: the screen names the format and says that the file is encrypted with
+   a password, and `ImportPasswordActivity`, which gets the format in
+   `EXTRA_FORMAT`, asks for that of the file instead of an earlier master
+   password. Once decrypted, it goes on as the same file in the clear, but
+   the app doesn't offer to delete it;
 4. **cleartext**: parsed directly (`FileImporter.parse()`). A file that
    starts with `<`, after a byte order mark and whitespace, is the XML of
    Passdroid++ or Passdroid; any other may be the export of another password
@@ -1695,14 +1712,16 @@ Values inside the elements may contain the same text.
 
 ### Importing from other password managers
 
-`ThirdPartyImporter` reads the unencrypted exports of other password managers
-and turns their items into decrypted entries. It tells the format by the
-content, never by the file name. The file is decoded as strict UTF-8: one in
-another encoding, or that isn't text, is refused, since it would import
-damaged passwords. A file that starts with `-----BEGIN PGP` is refused as
-encrypted, one that starts with `{` is JSON, and the rest is CSV, read by
-`CsvParser`. The JSON files of authenticator apps go the same way, see
-[Importing from authenticator apps](#importing-from-authenticator-apps).
+`ThirdPartyImporter` reads the exports of other password managers and turns
+their items into decrypted entries. This is about those in the clear, and the
+decrypted content of the others, see [Encrypted exports of other
+apps](#encrypted-exports-of-other-apps). It tells the format by the content,
+never by the file name. The file is decoded as strict UTF-8: one in another
+encoding, or that isn't text, is refused, since it would import damaged
+passwords. A file that starts with `-----BEGIN PGP` is refused as encrypted,
+one that starts with `{` is JSON, and the rest is CSV, read by `CsvParser`.
+The JSON files of authenticator apps go the same way, see [Importing from
+authenticator apps](#importing-from-authenticator-apps).
 
 `CsvImporter` knows a format by its header: the first one in the table whose
 columns in "Recognized by" the header has, in any order, without regard to
@@ -1727,8 +1746,9 @@ know goes into the note, so an added one loses nothing, while a renamed one
 of those it is recognized by makes the format unknown. To support another
 CSV format, add its columns to `CsvImporter.PRESETS`.
 
-A JSON file is told apart by the keys of its object, and refused as encrypted
-if its `encrypted` is `true`. Other keys than those here and those of the
+A JSON file is told apart by the keys of its object. One whose `encrypted` is
+`true` is Bitwarden's encrypted export, and refused as encrypted only here,
+inside another encrypted file. Other keys than those here and those of the
 authenticator apps are refused as unknown.
 
 | Format | In a ZIP file | Recognized by | Read |
@@ -1820,7 +1840,8 @@ refused without the line.
 
 The files hold every password in the clear, and the screens show the errors
 and log them. So no error holds text of the file, nor an exception of the
-JSON parser as its cause, whose message has the whole text on Android.
+JSON parser as its cause, whose message has the whole text on Android. The
+same goes for the errors about an encrypted file.
 
 ### Importing from authenticator apps
 
@@ -1902,6 +1923,62 @@ A rotation, and the recreation after a theme change, keep the codes inside the
 process (`onRetainNonConfigurationInstance()`); they are never in the saved
 state.
 
+### Encrypted exports of other apps
+
+An encrypted export of another app is a locked version of a file the import
+reads in the clear. `ThirdPartyImporter.findEncrypted()` recognizes it by its
+content and returns an `EncryptedExport`, which `FileImporter` keeps. Its
+constructor reads what the file has in the clear, and `decrypt()` opens it
+with the password of the file and hands the content to the importer of the
+format. From then on the file is like one in the clear: the same screens, the
+same errors, the same entries. Each format has a class of its own:
+
+| Format | Recognized by | Key from the password | Content |
+|---|---|---|---|
+| Bitwarden JSON (`BitwardenEncryptedExport`), the export type "Password protected" | JSON with `encrypted` and `passwordProtected` | `kdfType` 0: PBKDF2-HMAC-SHA256 with `kdfIterations`; 1: Argon2id, version 1.3, with `kdfIterations`, `kdfMemory` in MiB and `kdfParallelism` | `data`, the JSON export in the clear |
+
+- **A wrong password** (`EncryptedExport.wrongPassword()`) is told apart from
+  a damaged file by what each format has to check the password with, before
+  its content is touched. Any other exception while the file is opened means
+  that it is damaged, and becomes a `FileImporterException` without a cause
+  (`decrypt()`), and so does an `OutOfMemoryError`: a `RuntimeException` would
+  end as a wrong password in `Utils.runWithProgress()`, and its message may
+  hold text of the file.
+- **Limits.** The file has the settings of its key derivation in the clear, so
+  a crafted one could take all memory or run for hours. The constructor
+  refuses such a file (`ForeignCrypto`), so its user is told before entering a
+  password, and to lower the setting in the other app:
+  - Argon2 may take half of the heap Android gives the app
+    (`Runtime.maxMemory()`), 128 MiB on a common phone, and needs at least
+    8 KiB for each of its 1 to 64 lanes. Bitwarden has 32 or 64 MiB unless the
+    user changes it. Its iterations times its memory may be 16 GiB.
+  - PBKDF2 may have `MasterKey.MAX_ITERATIONS`, as in Passdroid++'s own files.
+- **The cryptography** is `ForeignCrypto`. Argon2 is BouncyCastle's, through
+  its lightweight API: its provider isn't registered, so nothing else in the
+  app uses it, see [Decisions](#decisions). AES, HMAC, SHA-2 and PBKDF2
+  (`MasterKey.deriveKey()`) are the platform's. Base64 of these files is
+  decoded with BouncyCastle, since `Base64` is slow for megabytes.
+
+**Bitwarden** describes the [types of its encrypted
+exports](https://bitwarden.com/help/encrypted-export/), but not the format,
+which is from its source:
+
+- The salt of the key derivation is the text of `salt` in UTF-8, not what
+  that base64 stands for; for Argon2id it is its SHA-256.
+- HKDF-Expand with SHA-256 makes two keys of 32 bytes from the derived key,
+  with the info `enc` and `mac`.
+- An encrypted value is `2.<iv>|<ciphertext>|<mac>`, each part in base64:
+  AES-256-CBC with the first key, and HMAC-SHA256 over the IV and the
+  ciphertext with the second.
+- `encKeyValidation_DO_NOT_EDIT` is a random text encrypted this way: if its
+  MAC doesn't match, the password is wrong. `data` is the content.
+- The export type "Account restricted" has `encrypted` without
+  `passwordProtected` and is encrypted with the key of the account, so it is
+  refused, with the advice to choose the other type.
+
+To add a format, extend `EncryptedExport`, let `findEncrypted()` return it,
+and check its settings in the constructor.
+
 ### Restoring on the welcome screen
 
 `InitializeActivity` restores a backup before any master password exists,
@@ -1916,32 +1993,34 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    [Importing from other password
    managers](#importing-from-other-password-managers) and [Importing from
    authenticator apps](#importing-from-authenticator-apps)), which goes on as
-   a backup in the clear without settings. A file that can't be read or
-   parsed shows the `import_description_failure` text, and the screen stays
-   as it was.
+   a backup without settings. A file that can't be read or parsed shows the
+   `import_description_failure` text, and the screen stays as it was.
 2. **Encrypted**: a dialog asks for the password the file was exported
    with, in the field of `password_dialog.xml`, with `FLAG_SECURE` on its
-   window. `parseEncryptedWithPassword()` decrypts it in
+   window. For another app's file it names the format and asks for the
+   password of the file. `parseEncryptedWithPassword()` decrypts it in
    `Utils.runWithProgress()`. A wrong password (`isWrongKey()`) asks again,
    another error shows the read error.
-3. **The app's settings**: once the file is parsed or decrypted, if its
-   app settings would change any of the current ones
-   (`SettingsBackup.findChanges()`), a dialog that can't be cancelled
-   lists those changes and asks whether to apply them, with "Apply" and
-   "Keep current" (`askRestoreSettings()`). There is no question when
-   nothing would change. Then, for an encrypted file, the screen asks
-   whether to keep its password as the master password ("Use the backup's
-   password?"), and recommends a new one if it is shorter than
-   `MasterKey.MIN_PASSWORD_LENGTH`. Keeping it creates a fresh key record
-   with `MasterKey.create()`, as a setup does: a new salt and the current
-   iteration count, also for a legacy `sqt` export, at the cost of a
-   second key derivation.
-4. **Cleartext**, or "Choose a new one": the backup is **pending**. The
-   notice above the fields names the file, the number of entries and, for
-   another password manager's or an authenticator app's export, that of the
-   items that can't be imported, the button reads "Cancel restore", and
-   Continue sets up the master password from the fields as in a setup, with
-   the same checks.
+3. **The app's settings**: once the file is parsed or decrypted, if its app
+   settings would change any of the current ones
+   (`SettingsBackup.findChanges()`), a dialog that can't be cancelled lists
+   those changes and asks whether to apply them, with "Apply" and "Keep
+   current" (`askRestoreSettings()`). There is no question when nothing would
+   change. Then, for an encrypted export of Passdroid++ or Passdroid, the
+   screen asks whether to keep its password as the master password ("Use the
+   backup's password?"), and recommends a new one if it is shorter than
+   `MasterKey.MIN_PASSWORD_LENGTH`. Keeping it creates a fresh key record with
+   `MasterKey.create()`, as a setup does: a new salt and the current iteration
+   count, also for a legacy `sqt` export, at the cost of a second key
+   derivation. The password of another app's file isn't offered: it is that of
+   the other app or was made for the file, and one that is used elsewhere is a
+   bad master password.
+4. **Cleartext**, another app's file, or "Choose a new one": the backup is
+   **pending**. The notice above the fields names the file, the number of
+   entries and, for another password manager's or an authenticator app's
+   export, that of the items that can't be imported, the button reads "Cancel
+   restore", and Continue sets up the master password from the fields as in a
+   setup, with the same checks.
 5. **Finishing**, either way: the `key` record is stored and the user
    logged in as in a setup, then `PasswordModel.setPasswords()` stores the
    entries with the vault's settings of the file, without the import's
@@ -2425,10 +2504,10 @@ passphrase is out of reach.
   is not imported.
 - Unencrypted exports are possible, with a warning. They ask for the master
   password, so a borrowed unlocked phone can't hand over the whole vault in
-  the clear. After importing one, or the export of another password manager
-  or an authenticator app, which is always unencrypted, the app offers to
-  delete it. After the import of Google Authenticator's export QR codes, it
-  says to delete their photos and screenshots.
+  the clear. After importing one, or an unencrypted export of another password
+  manager or an authenticator app, the app offers to delete it. After the
+  import of Google Authenticator's export QR codes, it says to delete their
+  photos and screenshots.
 - The errors about another password manager's or an authenticator app's
   export never hold text of the file or the QR code, since they are shown and
   logged.
@@ -2468,6 +2547,10 @@ passphrase is out of reach.
   root element is checked, so values can contain the same text, and the file
   is always read as UTF-8, so the declaration can't be hidden in another
   encoding.
+- Another app's encrypted export is refused, before its password is asked for,
+  if its key derivation would take more memory than half of the app's heap or
+  very long, whatever its header asks for. Its content is parsed only after it
+  is authenticated, so an altered file isn't imported.
 - A very deeply nested file can still crash the app. It can only be a file
   the user picks, and nothing is lost.
 
@@ -2595,7 +2678,8 @@ autofill service.
 - The login screen empties its field as soon as it has read the password,
   and when it is left, so the master password doesn't stay in the field
   below the password list for the whole session. The password for an
-  encrypted import is handed over inside the process too.
+  encrypted import, which may be that of another app, is handed over inside
+  the process too, and isn't kept once the file is decrypted.
 - The last generated password is forgotten once it has been used.
 - Unsaved changes of the add and edit screens are stored at a logout as a
   draft encrypted with the vault key, like an entry, until the next login;
@@ -2752,9 +2836,15 @@ Trade-offs that were made on purpose:
   the app's storage, and backup is off. Part of the "vault format v2" in
   [Open items](#open-items).
 - **PBKDF2 instead of Argon2id.** Argon2id is memory-hard and today's first
-  choice, but needs a library and an amount of memory that fits old phones.
-  With the 15 character minimum, PBKDF2 is adequate. Also part of the
-  "vault format v2".
+  choice, but every login would need an amount of memory that fits old phones,
+  and changing the key derivation rewrites the whole vault. With the 15
+  character minimum, PBKDF2 is adequate. Also part of the "vault format v2".
+- **BouncyCastle only for reading other apps' files**, which need Argon2.
+  Without it, moving to Passdroid++ would mean writing all passwords to a file
+  in the clear first. What Passdroid++ stores and exports uses the platform's
+  algorithms alone, so a flaw in the library can't weaken it. A native Argon2
+  library would be faster and not bound by the Java heap, but brings binaries
+  for each processor and can't run in the unit tests.
 - **The autofill service never holds the key**, and answers each request
   with one suggestion without values. The common way, the matching entries
   as datasets, would put their names and passwords into the system process
@@ -2836,8 +2926,8 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 
 | Class | Covers |
 |---|---|
-| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format; an export told apart from another password manager's, also after a byte order mark and whitespace, and the format and the skipped items of the latter; an authenticator app's export |
-| `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, or the first web address if none has one, not a login in a URL as the system, Android links, the first valid 2FA secret, the note with the other values, a passkey, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls and lists; the entry of an authenticator app's account (`forTotp()`); the file with the entries in a ZIP file; a byte order mark; unknown headers, JSON objects and texts, damaged JSON, other encodings, encrypted files, ZIP files without an export and files with nothing to import, or without a 2FA secret, refused, without text of the file or a cause in the error |
+| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format; an export told apart from another password manager's, also after a byte order mark and whitespace, and the format and the skipped items of the latter; an authenticator app's export; another app's encrypted export, which has its format before it is opened (`getEncryptedFormat()`) and takes another password after a wrong one, told apart from other files |
+| `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, or the first web address if none has one, not a login in a URL as the system, Android links, the first valid 2FA secret, the note with the other values, a passkey, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls, lists and numbers; the entry of an authenticator app's account (`forTotp()`); the file with the entries in a ZIP file; a byte order mark; unknown headers, JSON objects and texts, damaged JSON, other encodings, encrypted files inside others, ZIP files without an export and files with nothing to import, or without a 2FA secret, refused, without text of the file or a cause in the error; the files `findEncrypted()` doesn't take for encrypted, and Bitwarden's export for one account refused |
 | `CsvImporterTest` | The CSV format of each password manager, also its older headers, with its own rules, e.g. Proton's types, LastPass's secure notes and KeePass's backslashes; columns in any order and case, unknown and repeated ones in the note; missing and empty values at the end; records with too many values and damaged quotes refused |
 | `BitwardenJsonImporterTest` | Bitwarden's JSON export: logins and notes with every field, folders, an organization's collections, nulls, other types counted, the trash left out |
 | `OnePasswordImporterTest` | 1Password's 1PUX data: a login with every field, the username, password and URL of the other categories, passwords without a place of their own, every type of value as text, other categories counted, the vaults as tags, nulls |
@@ -2845,6 +2935,9 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `AegisImporterTest` | Aegis's JSON export: every field, the default settings stored as the key alone and others as a URI, groups with commas and the one of older files, no issuer, nulls, other types, settings without codes and damaged ones counted |
 | `TwoFasImporterTest` | 2FAS's backup file: every field, older files without a type, a service without a name, nulls, other types, settings without codes and damaged ones counted |
 | `GoogleAuthMigrationTest` | The export QR codes of Google Authenticator, built field by field, and an example from elsewhere: ten accounts, the issuer in front of the account, the settings of the codes, accounts without codes counted, the missing codes of one and of several exports (`countMissing()`), unknown fields skipped, a `+` and missing padding in the base64 data; other texts and damaged data refused |
+| `EncryptedExportTest` | What other apps' encrypted exports have in common: any exception but a `FileImporterException`, and too little memory, is an error of the file, not a wrong password, without a cause |
+| `BitwardenEncryptedExportTest` | Bitwarden's password protected export: files with PBKDF2 and Argon2id, the salt as text, any password, a wrong one, damage at every byte and files cut off anywhere, settings at their limits and unknown ones, content that can't be imported |
+| `ForeignCryptoTest` | Argon2 against hashes of the reference implementation, HKDF-Expand against RFC 5869, each limit just inside and just outside |
 | `ZipEntryReaderTest` | Stored and deflated entries, also after attachments over the limit, a stored one with its size after the data; no such entry; files that are cut off, damaged, encrypted, of ZIP64 or no ZIP file refused; an entry over the limit refused, also if the header has a smaller size |
 | `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
@@ -2872,16 +2965,19 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one; the start view of a stored value, the entries for any but `codes`; the vault's settings an import takes (`validSettings()`): the start view with an allowed value, never another attribute of the vault, none without settings; the vault's settings an import would change (`changes()`): only an allowed value that differs, never another attribute, none without settings |
 | `VaultShortcutsTest` | What a tap on a vault's shortcut does (`actionFor()`): the vault gone, logged into it, logged into another one, logged out with it current or not; the id of each vault's shortcut |
 
-BouncyCastle (`bcprov-jdk18on`) and org.json (`org.json:json`) are only test
-dependencies: the former to check that the default provider reads and writes
-what the BouncyCastle provider wrote, the latter in place of the platform's
-`org.json`, which is a stub in the tests. The two differ in details, e.g.
-`optString()` returns the text `null` for a JSON null on Android, so JSON
-values are read with `ThirdPartyImporter.string()`. There are no instrumented
+org.json (`org.json:json`) is only a test dependency, in place of the
+platform's `org.json`, which is a stub in the tests. The two differ in
+details, e.g. `optString()` returns the text `null` for a JSON null on
+Android, so JSON values are read with `ThirdPartyImporter.string()`. Of
+BouncyCastle, only the tests use the provider, to check that the default
+provider reads and writes what the BouncyCastle provider wrote. The encrypted
+exports the tests read, made by the other apps themselves where there are
+some, are in `app/src/test/resources/com/kodholken/passdroid/`; `SOURCES.md`
+there says where each is from, and its password. There are no instrumented
 tests; screens, the code that reads and writes the SQLite database (e.g. the
-migrations and the fill of the empty pins and tags), the Keystore, the
-camera, the clipboard, and the autofill service and its screens are only
-tested by hand, see [Manual tests](#manual-tests).
+migrations and the fill of the empty pins and tags), the Keystore, the camera,
+the clipboard, and the autofill service and its screens are only tested by
+hand, see [Manual tests](#manual-tests).
 
 Lint runs in CI (`lintDebug`) and must have no errors.
 
@@ -3022,15 +3118,35 @@ release:
     with the entries, says how many were restored and asks whether to delete
     the file;
   - a CSV file with another header, an image, an empty text file and
-    Bitwarden's encrypted JSON are refused, on both screens. The error of
-    the first names the supported apps, and that of a JSON file
-    cut off in the middle, also in `adb logcat`, has none of its text;
+    Bitwarden's encrypted JSON with the export type "Account restricted" are
+    refused, on both screens. The error of the first names the supported apps,
+    and that of a JSON file cut off in the middle, also in `adb logcat`, has
+    none of its text;
   - a `.1pux` file and Bitwarden's ZIP export, each with more than 10 MB of
     attachments, can be imported, on both screens, and so can Proton Pass's
     ZIP export. Its export encrypted with PGP, a ZIP file of something else
     and one cut off in the middle are refused. One picked from a cloud
     storage app is imported too, or refused with a read error;
   - once with the release build, which R8 shrinks.
+- Import another app's encrypted export: Bitwarden's JSON with the export type
+  "Password protected", with your own account's settings or from the test
+  files (see [Tests](#tests)):
+  - the import screen names the file and the format and says that it is
+    encrypted with a password, right away, without trying the master password.
+    "Enter password" asks for the password of this file. A wrong password
+    shows the failure. The right one shows what the file in the clear would,
+    also after a rotation without asking again, and Import adds the entries,
+    without an offer to delete the file;
+  - on the welcome screen of a fresh install, "Restore from a backup" asks for
+    the password of the file and names the format; a wrong one asks again.
+    There is no question whether to keep the password: the notice shows, and
+    the vault opens with a new master password only;
+  - a file with an Argon2 memory of 1024 MiB, e.g. a test file with
+    `kdfMemory` changed, is refused on both screens without asking for a
+    password, and the error says to lower the memory;
+  - Passdroid++'s own encrypted exports, with the current and an earlier
+    master password, import as before;
+  - once with the release build.
 - Import from Aegis and 2FAS, exported from the apps themselves where you
   have them, into a vault with the entries GitHub/alice, with a password,
   tags, a pin and no 2FA secret, and GitHub/bob with a 2FA secret. The file
@@ -3698,9 +3814,15 @@ Use the debug app for test vaults only.
 - Importing an export of Passdroid++ or Passdroid replaces all entries;
   there is no merge. Only the entries of other password managers are added,
   and the 2FA secrets of authenticator apps merged.
-- Of other password managers' exports, encrypted ones and KeePass's KDBX and
-  XML files can't be imported, nor can attachments, the history of passwords
-  and passkeys.
+- Of other password managers' exports, encrypted ones other than Bitwarden's
+  password protected JSON, and KeePass's KDBX and XML files can't be imported,
+  nor can attachments, the history of passwords and passkeys.
+- The key derivation of another app's encrypted export runs in Java, so it
+  takes several times as long as in the other app, except PBKDF2, which is the
+  platform's from Android 8.0 on. If the screen turns off meanwhile, the
+  logout drops the result, and nothing is imported.
+- A JSON file in the clear is parsed twice, once to see whether it is
+  encrypted, both times on the UI thread.
 - Of authenticator apps, only the unencrypted JSON files of Aegis and 2FAS
   and the export QR codes of Google Authenticator can be imported. Their
   secrets find the entries of the vault only by equal names: one for `GitHub`

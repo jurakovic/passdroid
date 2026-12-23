@@ -749,6 +749,48 @@ public class FileExportImportTest {
         assertNull(importer.getVaultSettings());
     }
 
+    @Test
+    public void encryptedFileOfAnotherAppHasAFormatBeforeItIsOpened() throws Exception {
+        FileImporter importer = new FileImporter(
+                EncryptedExportTest.resource("bitwarden_encrypted_export.json"));
+        assertTrue(importer.isEncrypted());
+        assertEquals("Bitwarden JSON", importer.getEncryptedFormat());
+        assertNull(importer.getFormat());
+        assertNull(importer.getPasswordEntries());
+
+        try {
+            importer.parseEncryptedWithPassword("b");
+            fail("Wrong password accepted");
+        } catch (FileImporterException ex) {
+            assertTrue(ex.isWrongKey());
+        }
+
+        // The same importer takes another password
+        importer.parseEncryptedWithPassword("a");
+        assertEquals("Bitwarden JSON", importer.getFormat());
+        assertEquals(1, importer.getPasswordEntries().length);
+        assertNull(importer.getSettings());
+        assertNull(importer.getVaultSettings());
+        // Still, so that the screens don't offer to delete it
+        assertTrue(importer.isEncrypted());
+    }
+
+    @Test
+    public void otherFilesHaveNoEncryptedFormat() throws Exception {
+        FileImporter own = new FileImporter(exportEncrypted(
+                MasterKey.create("master password", ITERATIONS), createEntries()));
+        assertTrue(own.isEncrypted());
+        assertNull(own.getEncryptedFormat());
+
+        for (String text : new String [] {
+                 "name,url,username,password\nMail,,alice,secret\n",
+                 "{\"encrypted\":false,\"items\":[]}", "{\"encrypted\":true", "<passdroid/>" }) {
+            FileImporter importer = new FileImporter(text.getBytes(StandardCharsets.UTF_8));
+            assertFalse(text, importer.isEncrypted());
+            assertNull(text, importer.getEncryptedFormat());
+        }
+    }
+
     private static byte [] createFile(String version, String systemName)
             throws Exception {
         String xml =

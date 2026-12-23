@@ -16,8 +16,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Reads the unencrypted exports of other password managers and of
- * authenticator apps, whose format it tells by their content.
+ * Reads the exports of other password managers and of authenticator apps,
+ * whose format it tells by their content: parse() those in the clear, and
+ * findEncrypted() finds those encrypted with a password, whose content comes
+ * back to parse() once it is decrypted, see EncryptedExport.
  *
  * The files hold passwords or 2FA secrets in the clear, and the screens show
  * and log the errors. So an error never holds text of the file, nor a cause
@@ -101,7 +103,38 @@ final class ThirdPartyImporter {
     }
 
     /**
+     * Look whether a file is encrypted with a password of its own.
+     *
      * @param data the contents of the file.
+     * @return null for any other file, which parse() reads or refuses.
+     * @throws FileImporterException if the file is encrypted in a way no
+     *         password opens it here.
+     */
+    static EncryptedExport findEncrypted(byte [] data) throws FileImporterException {
+        JSONObject root;
+        try {
+            String text = decode(data).trim();
+            if (!text.startsWith("{")) {
+                return null;
+            }
+            root = parseObject(text);
+        } catch (FileImporterException ex) {
+            // No text or damaged JSON, which parse() refuses
+            return null;
+        }
+
+        if (root.optBoolean("encrypted")) {
+            if (!root.optBoolean("passwordProtected")) {
+                throw new FileImporterException("The file is encrypted for one Bitwarden " +
+                        "account. Export it as \"Password protected\" instead");
+            }
+            return new BitwardenEncryptedExport(root);
+        }
+        return null;
+    }
+
+    /**
+     * @param data the contents of the file, or those decrypted.
      * @throws FileImporterException if the format isn't known, the file is
      *         encrypted or damaged, or it has nothing to import.
      */
@@ -123,15 +156,7 @@ final class ThirdPartyImporter {
 
     /** Parse a JSON file, whose format shows in the keys of its object. */
     private static Items parseJson(String text) throws FileImporterException {
-        JSONObject root;
-        try {
-            root = new JSONObject(text);
-        } catch (JSONException ex) {
-            // Without the exception, whose message holds the whole text on
-            // Android
-            throw new FileImporterException("The file is damaged, it is not valid JSON");
-        }
-
+        JSONObject root = parseObject(text);
         if (root.optBoolean("encrypted")) {
             throw encrypted();
         }
@@ -161,6 +186,20 @@ final class ThirdPartyImporter {
         throw unknownFormat();
     }
 
+    private static JSONObject parseObject(String text) throws FileImporterException {
+        try {
+            return new JSONObject(text);
+        } catch (JSONException ex) {
+            // Without the exception, whose message holds the whole text on
+            // Android
+            throw new FileImporterException("The file is damaged, it is not valid JSON");
+        }
+    }
+
+    /**
+     * For a file that findEncrypted() doesn't know, such as the one of 2FAS,
+     * and one that is encrypted inside another.
+     */
     private static FileImporterException encrypted() {
         return new FileImporterException("The file is encrypted, export it " +
                                          "without encryption");
@@ -203,6 +242,15 @@ final class ThirdPartyImporter {
         Object value = object.opt(key);
         return value instanceof String || value instanceof Number ||
                value instanceof Boolean ? value.toString() : "";
+    }
+
+    /** @return a whole number of a JSON object, -1 if there is none. */
+    static int number(JSONObject object, String key) {
+        try {
+            return Integer.parseInt(string(object, key));
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
     }
 
     /**

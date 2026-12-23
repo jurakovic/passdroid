@@ -47,12 +47,12 @@ import android.widget.TextView;
 /**
  * Imports a file into the vault the user is logged into. The screen reads
  * the picked file first, decrypting an encrypted one with the session key or
- * with the password the user enters, and shows what it holds: the number of
- * entries and, in a check box each, the vault's and the app's settings in it
- * that would change. Import replaces the vault's entries with those of the
- * file, and sets the vault's settings and applies the app's settings in it
- * only if the user ticks them. A file without entries can't be imported, so
- * an import never empties a vault.
+ * with the password the user enters, which another app's export always needs,
+ * and shows what it holds: the number of entries and, in a check box each, the
+ * vault's and the app's settings in it that would change. Import replaces the
+ * vault's entries with those of the file, and sets the vault's settings and
+ * applies the app's settings in it only if the user ticks them. A file without
+ * entries can't be imported, so an import never empties a vault.
  *
  * The export of another password manager is no backup of the vault: the
  * screen shows its format and how many of its items can't be imported, and
@@ -521,8 +521,9 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     /**
      * Read the picked file and show what it holds. A file in the clear is
      * parsed, and an encrypted one decrypted with the session key; one
-     * encrypted with another master password waits for that password, see
-     * showPasswordNeeded(). Nothing is stored before the user taps Import.
+     * encrypted with another master password, or another app's export with a
+     * password of its own, waits for that password, see showPasswordNeeded().
+     * Nothing is stored before the user taps Import.
      */
     private void prepareImport() {
         String filename = Utils.getDisplayName(this, importUri);
@@ -535,7 +536,8 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             try {
                 cleartext = !fileImporter.isEncrypted();
             } catch (FileImporterException ex) {
-                // Only a file shorter than a signature, which can't be parsed
+                // Only for a file that is too short, or one that no password
+                // opens here, and neither has entries
                 cleartext = false;
             }
             showContent(filename);
@@ -547,6 +549,9 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             cleartext = !fileImporter.isEncrypted();
             if (cleartext) {
                 fileImporter.parse();
+            } else if (fileImporter.getEncryptedFormat() != null) {
+                showPasswordNeeded(filename);
+                return;
             } else {
                 // The key of the current master password, which most exports
                 // of this vault were made with
@@ -572,11 +577,15 @@ public class FileImportActivity extends SherlockTimeoutActivity {
     }
 
     /**
-     * Show that the file is encrypted with another master password, with a
-     * button that asks for it, see importWithPassword().
+     * Show that the file is encrypted with another master password, or for
+     * another app's file its format and that it is encrypted with a password.
+     * The button asks for the password, see importWithPassword().
      */
     private void showPasswordNeeded(String filename) {
-        importDesc2.setText(getString(R.string.import_other_password, filename));
+        final String format = fileImporter.getEncryptedFormat();
+        importDesc2.setText(format == null ?
+                getString(R.string.import_other_password, filename) :
+                getString(R.string.import_file_password, filename, format));
         importDesc2.setTextColor(COLOR_OK);
         vaultSettingsBox.setVisibility(View.GONE);
         appSettingsBox.setVisibility(View.GONE);
@@ -586,6 +595,7 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             @Override
             public void onClick(View v) {
                 Intent i = new Intent(FileImportActivity.this, ImportPasswordActivity.class);
+                i.putExtra(ImportPasswordActivity.EXTRA_FORMAT, format);
                 startActivityForResult(i, IMPORT_PASSWORD_RESULT_ID);
             }
         });
