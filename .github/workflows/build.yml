@@ -21,11 +21,12 @@ on:
   push:
     branches: ['**']
     # The inputs of the build: only a change to one of them starts a run.
-    # Add a new one here, e.g. a gradle.properties or another module.
+    # Add a new one here, e.g. another module.
     paths: &build-inputs
       - 'app/**'
       - 'gradle/**'
       - '*.gradle'
+      - 'gradle.properties'
       - 'gradlew'
       - 'publish.sh'
       - '.github/workflows/build.yml'

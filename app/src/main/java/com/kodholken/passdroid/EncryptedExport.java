@@ -1,5 +1,9 @@
 package com.kodholken.passdroid;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+
 /**
  * An export of another app that is encrypted with a password of its own. The
  * constructor of each format reads what the file has in the clear and refuses
@@ -45,6 +49,23 @@ abstract class EncryptedExport {
             // on, a RuntimeException would end as a wrong password.
             throw damaged();
         }
+    }
+
+    /**
+     * Read what a file unpacks to, at most as much as a file may have in the
+     * clear.
+     */
+    static byte [] read(InputStream input) throws IOException, FileImporterException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte [] buffer = new byte[8192];
+        int nread;
+        while ((nread = input.read(buffer)) != -1) {
+            if (output.size() + nread > FileImporter.MAX_FILE_SIZE) {
+                throw new FileImporterException("The file is too large");
+            }
+            output.write(buffer, 0, nread);
+        }
+        return output.toByteArray();
     }
 
     static FileImporterException wrongPassword() {

@@ -160,11 +160,6 @@ public class ZipEntryReaderTest {
         assertRefused(TOO_LARGE, file, "files/attachment");
         assertRefused(TOO_LARGE, file, "files/photo");
         assertNull(read(file, "stored"));
-        try (FileChannel channel = open(file)) {
-            ZipEntryReader reader = new ZipEntryReader(channel);
-            assertTrue(reader.contains("ä/stored"));
-            assertFalse(reader.contains("stored"));
-        }
     }
 
     @Test

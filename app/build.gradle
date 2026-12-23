@@ -74,7 +74,7 @@ android {
         release {
             // Removes the unused code of the libraries, mostly CameraX, the
             // Kotlin runtime it uses and BouncyCastle. This makes the APK
-            // about 6 MB smaller. Debug builds are not shrunk.
+            // about 7 MB smaller. Debug builds are not shrunk.
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.txt'
@@ -85,6 +85,9 @@ android {
         resources {
             // Message texts of BouncyCastle's classes that aren't used
             excludes += 'org/bouncycastle/**'
+            // In each of its jars: OSGi's, and its license, which is the same
+            excludes += 'META-INF/versions/*/OSGI-INF/MANIFEST.MF'
+            pickFirsts += 'META-INF/LICENSE.md'
         }
     }
 
@@ -106,10 +109,13 @@ dependencies {
     implementation "androidx.camera:camera-view:$cameraxVersion"
 
     // Decrypts other apps' exports with what the platform lacks, e.g. Argon2,
-    // see ForeignCrypto. The tests also check with its provider that the app's
+    // see ForeignCrypto, and Proton Pass's, which is an OpenPGP message, see
+    // ProtonEncryptedExport. The tests also check with its provider that the app's
     // own encryption reads and writes the same data as the platform's
     // BouncyCastle provider ("BC"), which earlier versions used.
-    implementation 'org.bouncycastle:bcprov-jdk18on:1.86'
+    def bouncyCastleVersion = '1.86'
+    implementation "org.bouncycastle:bcprov-jdk18on:$bouncyCastleVersion"
+    implementation "org.bouncycastle:bcpg-jdk18on:$bouncyCastleVersion"
 
     // ContextCompat.registerReceiver(), which keeps runtime receivers
     // unexported before Android 13 too, see Utils.registerNotExportedReceiver.

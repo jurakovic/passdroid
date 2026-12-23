@@ -402,6 +402,8 @@ public class ThirdPartyImporterTest {
                 readZip("export.attributes", "files/a___data.json", "export.data"), "UTF-8"));
         assertEquals("content of Proton Pass/data.json", new String(
                 readZip("Proton Pass/data.json", "Proton Pass/files/a.pdf"), "UTF-8"));
+        assertEquals("content of Proton Pass/data.pgp", new String(
+                readZip("Proton Pass/files/a.pdf", "Proton Pass/data.pgp"), "UTF-8"));
         assertEquals("content of data.json", new String(
                 readZip("attachments/1/a.pdf", "data.json"), "UTF-8"));
     }
@@ -410,7 +412,6 @@ public class ThirdPartyImporterTest {
     public void otherZipFilesAreRefused() throws Exception {
         assertZipRefused(UNKNOWN, "holiday.jpg", "files/data.json");
         assertZipRefused(UNKNOWN);
-        assertZipRefused("The file is encrypted", "Proton Pass/data.pgp");
     }
 
     private void assertZipRefused(String message, String ... names) throws Exception {
@@ -461,6 +462,8 @@ public class ThirdPartyImporterTest {
     public void encryptedFilesAreRefused() {
         assertRefused("The file is encrypted",
                       "\n-----BEGIN PGP MESSAGE-----\n\ns3cret\n-----END PGP MESSAGE-----\n");
+        // A key, or data without a message around it
+        assertRefused("The file is encrypted", "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\ns3cret\n");
         assertRefused("The file is encrypted", "{\"encrypted\":true,\"items\":[]}");
         // With a password of its own, inside another file: findEncrypted()
         // comes before parse()
@@ -487,7 +490,9 @@ public class ThirdPartyImporterTest {
             "{\"encrypted\":false,\"passwordProtected\":true,\"items\":[]}",
             "{\"services\":[],\"schemaVersion\":4,\"servicesEncrypted\":\"s3cret:salt:iv\"}",
             "{\"header\":{},\"db\":{\"entries\":[]}}", "{\"header\":{},\"db\":null}",
-            "{\"db\":\"s3cret\"}"
+            "{\"db\":\"s3cret\"}", "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\ns3cret\n",
+            // The content of Proton Pass's encrypted export
+            "{\"encrypted\":true,\"vaults\":{}}"
         };
         for (String text : others) {
             assertNull(text, findEncrypted(text));

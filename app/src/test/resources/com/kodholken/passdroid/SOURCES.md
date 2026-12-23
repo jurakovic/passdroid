@@ -18,3 +18,19 @@ From [Aegis](https://github.com/beemdevelopment/Aegis) (GPL-3.0),
 | File | Password | What it is |
 |---|---|---|
 | `aegis_encrypted.json` | `test` | Aegis's encrypted export |
+
+From [Proton Pass](https://github.com/ProtonMail/WebClients) (GPL-3.0),
+`packages/pass/lib/import/providers/protonpass/mocks/pgp-export.zip` at commit
+`5a3351530e61bd90be28f9da744ed2ebea77c5d8`:
+
+| File | Password | What it is |
+|---|---|---|
+| `proton_pass_unknown_password.zip` | not published | Proton Pass's export encrypted with PGP |
+
+Made for these tests with `@protontech/openpgp` 6.3.1, the library Proton Pass
+encrypts its exports with, and its settings (`encryptPassExport()`):
+
+| File | Password | What it is |
+|---|---|---|
+| `proton_pass_export.pgp` | `žaba p4ss` | The file in the ZIP file, with the key derivation Proton Pass uses today |
+| `proton_pass_argon2_export.pgp` | `žaba p4ss` | The same with Argon2, which the library offers too |

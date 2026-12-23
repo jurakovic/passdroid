@@ -76,9 +76,9 @@ final class ThirdPartyImporter {
     private static final String [] ZIP_ENTRIES = {
         "export.data",            // 1Password's 1PUX
         "Proton Pass/data.json",
+        "Proton Pass/data.pgp",   // Encrypted
         "data.json"               // Bitwarden
     };
-    private static final String ENCRYPTED_ZIP_ENTRY = "Proton Pass/data.pgp";
 
     private ThirdPartyImporter() {
     }
@@ -87,8 +87,7 @@ final class ThirdPartyImporter {
      * Read the file with the entries out of an export that is a ZIP file.
      *
      * @param maxSize the largest size of the unpacked file in bytes.
-     * @throws FileImporterException if there is no such file, or it is
-     *         encrypted.
+     * @throws FileImporterException if there is no such file.
      */
     static byte [] readZip(SeekableByteChannel file, int maxSize)
             throws IOException, FileImporterException {
@@ -99,7 +98,7 @@ final class ThirdPartyImporter {
                 return data;
             }
         }
-        throw zip.contains(ENCRYPTED_ZIP_ENTRY) ? encrypted() : unknownFormat();
+        throw unknownFormat();
     }
 
     /**
@@ -111,22 +110,29 @@ final class ThirdPartyImporter {
      *         password opens it here.
      */
     static EncryptedExport findEncrypted(byte [] data) throws FileImporterException {
-        JSONObject root;
+        String text;
+        JSONObject root = null;
         try {
-            String text = decode(data).trim();
-            if (!text.startsWith("{")) {
-                return null;
+            text = decode(data).trim();
+            if (text.startsWith("{")) {
+                root = parseObject(text);
             }
-            root = parseObject(text);
         } catch (FileImporterException ex) {
             // No text or damaged JSON, which parse() refuses
+            return null;
+        }
+
+        if (text.startsWith(ProtonEncryptedExport.START)) {
+            return new ProtonEncryptedExport(data);
+        }
+        if (root == null) {
             return null;
         }
 
         if (isAegis(root) && root.opt("db") instanceof String) {
             return new AegisEncryptedExport(root);
         }
-        if (root.optBoolean("encrypted")) {
+        if (isBitwardenEncrypted(root)) {
             if (!root.optBoolean("passwordProtected")) {
                 throw new FileImporterException("The file is encrypted for one Bitwarden " +
                         "account. Export it as \"Password protected\" instead");
@@ -164,7 +170,7 @@ final class ThirdPartyImporter {
     /** Parse a JSON file, whose format shows in the keys of its object. */
     private static Items parseJson(String text) throws FileImporterException {
         JSONObject root = parseObject(text);
-        if (root.optBoolean("encrypted")) {
+        if (isBitwardenEncrypted(root)) {
             throw encrypted();
         }
         if (root.has("items")) {
@@ -191,6 +197,12 @@ final class ThirdPartyImporter {
             return TwoFasImporter.parse(root);
         }
         throw unknownFormat();
+    }
+
+    private static boolean isBitwardenEncrypted(JSONObject root) {
+        // The content of Proton Pass's encrypted export may say so too, but
+        // has its vaults in the clear
+        return root.optBoolean("encrypted") && !root.has("vaults");
     }
 
     private static boolean isAegis(JSONObject root) {

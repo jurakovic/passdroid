@@ -317,10 +317,11 @@ offered there.
 - **Import from another password manager**: the unencrypted exports of
   Bitwarden (JSON or CSV), 1Password (1PUX or CSV), Proton Pass (ZIP or CSV),
   LastPass, KeePassXC, KeePass, Firefox, Apple Passwords and Chrome (CSV) can
-  be imported too, and Bitwarden's password protected JSON, for which
-  "Enter password" asks for the password of the file. Their entries are
-  **added** to those of the vault, except those it already has. See [Moving
-  from another password manager](#moving-from-another-password-manager).
+  be imported too, and Bitwarden's password protected JSON and Proton Pass's
+  export encrypted with PGP, for which "Enter password" asks for the password
+  of the file. Their entries are **added** to those of the vault, except those
+  it already has. See [Moving from another password
+  manager](#moving-from-another-password-manager).
 - **Import from an authenticator app**: the JSON files of Aegis, encrypted or
   not, the unencrypted ones of 2FAS, and the QR codes Google Authenticator
   exports accounts with. Each 2FA secret is **added to the entry** of its
@@ -384,7 +385,7 @@ offered there.
 | Autofill in other apps | Yes | Yes | Yes | Yes | Yes | Yes |
 | Passkeys | No | Yes | Yes | Yes | Yes | Yes |
 | 2FA codes (TOTP) | Yes | Yes | Paid plans | Paid plans | Yes | No |
-| Import from other managers | CSV; also Bitwarden's JSON, unencrypted or password protected, 1Password's 1PUX and Proton Pass's ZIP | KeePass files | Yes | Yes | Yes | CSV |
+| Import from other managers | CSV; also Bitwarden's JSON and Proton Pass's ZIP, unencrypted or encrypted with a password, and 1Password's 1PUX | KeePass files | Yes | Yes | Yes | CSV |
 | Independent security audit | No | None published | Yes | Yes | Yes | None published |
 
 Passdroid++ suits you if you want your passwords on one phone, with no
@@ -438,7 +439,7 @@ email), and if one may have leaked, don't reuse that master password. See
    |---|---|
    | Bitwarden | ".json (Encrypted)" with the export type "Password protected"; or unencrypted: JSON, also in a ZIP file with the attachments, or CSV, which has less, e.g. not the date an entry was added |
    | 1Password | 1PUX; or CSV, which has less, e.g. not the date an entry was added |
-   | Proton Pass | ZIP, not encrypted with PGP; or CSV, which has less, e.g. no custom fields |
+   | Proton Pass | Encrypted with PGP, for which you set a passphrase, the password of the file; or unencrypted: ZIP, or CSV, which has less, e.g. no custom fields |
    | LastPass | CSV |
    | KeePassXC | CSV |
    | KeePass | "KeePass CSV (1.x)" |
@@ -612,7 +613,7 @@ of Passdroid++.
 - Settings are included in exports.
 - Import of the unencrypted exports of other password managers and of the
   authenticator apps Aegis, 2FAS and Google Authenticator, and of the encrypted
-  ones of Bitwarden, with a password, and Aegis.
+  ones of Bitwarden, with a password, Proton Pass and Aegis.
 
 ### Bugs fixed from 2.3
 

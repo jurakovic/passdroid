@@ -48,7 +48,7 @@ releasing.
 - `minSdk` 24 (Android 7.0), `compileSdk` and `targetSdk` 37 (Android 17).
 - Dependencies: ZXing core (QR decoding and encoding), CameraX (camera preview
   and frames), androidx.core (receivers that are not exported on every Android
-  version), BouncyCastle (Argon2 and scrypt, only to read other apps'
+  version), BouncyCastle (Argon2, scrypt and OpenPGP, only to read other apps'
   encrypted exports, see [Encrypted exports of other
   apps](#encrypted-exports-of-other-apps)). Tests: JUnit 4 and org.json, and
   the provider of BouncyCastle.
@@ -85,6 +85,8 @@ Point `ANDROID_HOME` or `sdk.dir` in `local.properties` to the SDK.
 ```
 
 - Gradle 9.8.2 (wrapper) and the Android Gradle plugin 9.4.1.
+  `gradle.properties` gives the build 2 GB of memory: the 512 MB Gradle takes
+  on its own aren't enough for BouncyCastle's classes.
 - **The version is supplied at build time**, with `-PversionCode=42
   -PversionName=3.1.0`, or with the environment variables
   `ORG_GRADLE_PROJECT_versionCode` and `ORG_GRADLE_PROJECT_versionName`.
@@ -105,36 +107,39 @@ Point `ANDROID_HOME` or `sdk.dir` in `local.properties` to the SDK.
   `shrinkResources`) but not obfuscated (`-dontobfuscate` in
   `proguard-rules.txt`), so stack traces stay readable. Without shrinking,
   CameraX, the Kotlin runtime it brings and BouncyCastle, of which the app
-  uses a small part, would make the APK about 6 MB larger. R8 needs no rules
+  uses a small part, would make the APK about 7 MB larger. R8 needs no rules
   for BouncyCastle, since the app calls its classes directly and not through
   its provider, which finds them by name.
-- `packaging` in `app/build.gradle` leaves out BouncyCastle's message texts
-  (`org/bouncycastle/**`), which only unused classes of it read, and which R8
-  doesn't remove. Its license, `META-INF/LICENSE.md`, stays in the APK.
+- BouncyCastle comes in three jars, `bcprov`, and for OpenPGP `bcpg` with
+  `bcutil`. `packaging` in `app/build.gradle` leaves out their message texts
+  (`org/bouncycastle/**`), which only unused classes read, and which R8
+  doesn't remove, and the OSGi manifests, which are in all three and would
+  fail the build. So would their license, `META-INF/LICENSE.md`, which is the
+  same in each: one of them stays in the APK (`pickFirsts`).
 - `unitTests.returnDefaultValues = true`, since `FileImporter` logs through
   `android.util.Log`, which is a stub in local unit tests. `org.json`, which
   the import of other apps' exports reads JSON with, is one too: the tests
   have the `org.json` library in its place.
 
 The "Build" workflow, `.github/workflows/build.yml`, runs on every push and
-pull request that changes the app, the Gradle build or wrapper,
-`publish.sh` or the workflow itself (`paths` in the file), not on changes to
-the docs or screenshots alone; "Run workflow" on the Actions tab runs it on
-any branch. It installs platform `android-37.0` and build tools 36.0.0,
-runs `testDebugUnitTest lintDebug assembleDebug assembleRelease`, and
+pull request that changes the app, the Gradle build, its properties or
+wrapper, `publish.sh` or the workflow itself (`paths` in the file), not on
+changes to the docs or screenshots alone; "Run workflow" on the Actions tab
+runs it on any branch. It installs platform `android-37.0` and build tools
+36.0.0, runs `testDebugUnitTest lintDebug assembleDebug assembleRelease`, and
 uploads the debug APK, not zipped, as `Passdroid_v<version>_debug.apk`. The
-version is `<next release>-build.<run number>`, e.g. 3.1.0-build.42: the
-next release is computed from the tags as in [Releasing](#releasing)
-(`publish.sh version -p false`), so the checkout fetches them. The version
-code is the run number, so each CI build updates the one before. Keep the
-file name `build.yml`: renaming it starts the run numbers at 1 again. The
-release build is there to check that R8 keeps what the app needs. The debug
-APK is signed with the keystore in the secret `DEBUG_KEYSTORE_BASE64`, so
-the debug APKs of different runs install over each other, see
-[Debug signing key](#debug-signing-key). Without the secret, e.g. in pull
-requests from forks, it is signed with a key generated for the run, and a
-notice in the run says so. Releases are made with the "Publish" workflow,
-see [Releasing](#releasing).
+version is `<next release>-build.<run number>`, e.g. 3.1.0-build.42: the next
+release is computed from the tags as in [Releasing](#releasing) (`publish.sh
+version -p false`), so the checkout fetches them. The version code is the run
+number, so each CI build updates the one before. Keep the file name
+`build.yml`: renaming it starts the run numbers at 1 again. The release build
+is there to check that R8 keeps what the app needs. The debug APK is signed
+with the keystore in the secret `DEBUG_KEYSTORE_BASE64`, so the debug APKs of
+different runs install over each other, see [Debug signing
+key](#debug-signing-key). Without the secret, e.g. in pull requests from
+forks, it is signed with a key generated for the run, and a notice in the run
+says so. Releases are made with the "Publish" workflow, see
+[Releasing](#releasing).
 
 ## Source layout
 
@@ -150,7 +155,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
-| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration`, `MigrationImportActivity`; other apps' encrypted exports: `EncryptedExport`, `BitwardenEncryptedExport`, `AegisEncryptedExport`, `ForeignCrypto` |
+| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader`; authenticator apps' exports: `AegisImporter`, `TwoFasImporter`, `GoogleAuthMigration`, `MigrationImportActivity`; other apps' encrypted exports: `EncryptedExport`, `BitwardenEncryptedExport`, `AegisEncryptedExport`, `ProtonEncryptedExport`, `ForeignCrypto` |
 | 2FA | `Totp`, `TotpMerge`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
@@ -1718,10 +1723,10 @@ decrypted content of the others, see [Encrypted exports of other
 apps](#encrypted-exports-of-other-apps). It tells the format by the content,
 never by the file name. The file is decoded as strict UTF-8: one in another
 encoding, or that isn't text, is refused, since it would import damaged
-passwords. A file that starts with `-----BEGIN PGP` is refused as encrypted,
-one that starts with `{` is JSON, and the rest is CSV, read by `CsvParser`.
-The JSON files of authenticator apps go the same way, see [Importing from
-authenticator apps](#importing-from-authenticator-apps).
+passwords. A file that starts with `-----BEGIN PGP` and isn't an encrypted
+export is refused, one that starts with `{` is JSON, and the rest is CSV, read
+by `CsvParser`. The JSON files of authenticator apps go the same way, see
+[Importing from authenticator apps](#importing-from-authenticator-apps).
 
 `CsvImporter` knows a format by its header: the first one in the table whose
 columns in "Recognized by" the header has, in any order, without regard to
@@ -1747,15 +1752,16 @@ of those it is recognized by makes the format unknown. To support another
 CSV format, add its columns to `CsvImporter.PRESETS`.
 
 A JSON file is told apart by the keys of its object. One whose `encrypted` is
-`true` is Bitwarden's encrypted export, and refused as encrypted only here,
-inside another encrypted file. Other keys than those here and those of the
-authenticator apps are refused as unknown.
+`true` is Bitwarden's encrypted export unless it has `vaults`, as the content
+of Proton Pass's may, and refused as encrypted only here, inside another
+encrypted file. Other keys than those here and those of the authenticator apps
+are refused as unknown.
 
 | Format | In a ZIP file | Recognized by | Read |
 |---|---|---|---|
 | Bitwarden JSON (`BitwardenJsonImporter`) | `data.json`, in the export with attachments | `items` | `folders[]`, or `collections[]` in an organization's export (`id`, `name`); of each item its `type`, `name`, `notes`, `favorite`, `folderId`, `collectionIds`, `fields[]` (`name`, `value`), `creationDate` (ISO 8601, UTC), `archivedDate`, `deletedDate` and `login` (`uris[].uri`, `username`, `password`, `totp`, `fido2Credentials`, the passkeys) |
 | 1Password 1PUX (`OnePasswordImporter`), [documented](https://support.1password.com/1pux-format/) by 1Password | `export.data` | `accounts` | `accounts[].vaults[]` (`attrs.name`, `items[]`); of each item its `categoryUuid`, `state`, `favIndex` (above 0 for a favorite), `createdAt` (Unix seconds), `overview` (`title`, `url`, `urls[].url`, `tags[]`) and `details` (`loginFields[]`, `password`, `notesPlain`, `sections[].fields[]`) |
-| Proton Pass JSON (`ProtonPassImporter`) | `Proton Pass/data.json` | `vaults` | the vaults by their ids (`name`, `folders[]` with `folderId`, `parentFolderId` and `name`, `items[]`); of each item its `state`, `pinned`, `folderId`, `createTime` (Unix seconds) and `data`: `type`, `metadata` (`name`, `note`), `extraFields[]` and `content` (`itemEmail`, `itemUsername`, or `username` in older files, `password`, `totpUri`, `urls[]`, `autofillUrls[].url`, `passkeys[]`; `ssid` and `security` of a Wi-Fi; `sections[].sectionFields[]`) |
+| Proton Pass JSON (`ProtonPassImporter`) | `Proton Pass/data.json`, or encrypted `Proton Pass/data.pgp` | `vaults` | the vaults by their ids (`name`, `folders[]` with `folderId`, `parentFolderId` and `name`, `items[]`); of each item its `state`, `pinned`, `folderId`, `createTime` (Unix seconds) and `data`: `type`, `metadata` (`name`, `note`), `extraFields[]` and `content` (`itemEmail`, `itemUsername`, or `username` in older files, `password`, `totpUri`, `urls[]`, `autofillUrls[].url`, `passkeys[]`; `ssid` and `security` of a Wi-Fi; `sections[].sectionFields[]`) |
 
 In 1PUX the username and the password are the login fields with that
 `designation`, the password of a password item is `details.password`, and
@@ -1767,18 +1773,17 @@ types become text: a date (`date`, `monthYear`) as `yyyy-MM-dd` or `yyyy-MM`,
 an address on one line, a file as its name. Check boxes of login forms are
 left out.
 
-`ZipEntryReader` reads the one file with the entries out of a ZIP file, so
-its attachments are neither unpacked nor count for the 10 MB, which apply to
-the unpacked file. It finds the file through the central directory at the end
-of the ZIP file, and checks its checksum. `FileImporter.read()` opens the
-document for it with `ContentResolver.openFileDescriptor()`, since it reads
-at any position, so a provider that only offers a stream, e.g. of a file that
-is not on the phone, fails with a read error. `ZipInputStream` wouldn't do:
-it refuses stored files with their size after the data, as Proton Pass writes
+`ZipEntryReader` reads the one file with the entries out of a ZIP file, so its
+attachments are neither unpacked nor count for the 10 MB, which apply to the
+unpacked file. It finds the file through the central directory at the end of
+the ZIP file, and checks its checksum. `FileImporter.read()` opens the
+document for it with `ContentResolver.openFileDescriptor()`, since it reads at
+any position, so a provider that only offers a stream, e.g. of a file that is
+not on the phone, fails with a read error. `ZipInputStream` wouldn't do: it
+refuses stored files with their size after the data, as Proton Pass writes
 them, and would unpack every attachment before the file. `ZipFile` needs a
 path, so a copy of all passwords in the clear on the storage. ZIP64 files are
-refused, and `Proton Pass/data.pgp` in place of the JSON is refused as
-encrypted.
+refused.
 
 `ThirdPartyEntry` collects the values of an item and makes the entry of them,
 by the same rules for every format:
@@ -1939,6 +1944,7 @@ same errors, the same entries. Each format has a class of its own:
 |---|---|---|---|
 | Bitwarden JSON (`BitwardenEncryptedExport`), the export type "Password protected" | JSON with `encrypted` and `passwordProtected` | `kdfType` 0: PBKDF2-HMAC-SHA256 with `kdfIterations`; 1: Argon2id, version 1.3, with `kdfIterations`, `kdfMemory` in MiB and `kdfParallelism` | `data`, the JSON export in the clear |
 | Aegis (`AegisEncryptedExport`) | JSON with `header`, and a text as `db` | scrypt with `n`, `r`, `p` and `salt` of a slot | `db`, what is an object in the clear |
+| Proton Pass JSON (`ProtonEncryptedExport`) | a text that starts with `-----BEGIN PGP MESSAGE-----`, `Proton Pass/data.pgp` in a ZIP file or alone | the S2K of the first packet for a password | the JSON of `data.json` |
 
 - **A wrong password** (`EncryptedExport.wrongPassword()`) is told apart from
   a damaged file by what each format has to check the password with, before
@@ -1958,6 +1964,8 @@ same errors, the same entries. Each format has a class of its own:
   - scrypt has the same limit for its memory, `128 * n * r` bytes, 32 MiB in
     Aegis, and may have a `p` of up to 16.
   - PBKDF2 may have `MasterKey.MAX_ITERATIONS`, as in Passdroid++'s own files.
+  - What a file unpacks to may have 10 MB, as a file in the clear, counted
+    while it is unpacked (`EncryptedExport.read()`).
 - **The cryptography** is `ForeignCrypto`. Argon2 and scrypt are
   BouncyCastle's, through its lightweight API: its provider isn't registered,
   so nothing else in the app uses it, see [Decisions](#decisions). AES, HMAC,
@@ -1993,6 +2001,23 @@ which is from its source:
   of a phone, are skipped.
 - Every password slot is tried, up to 16, since one may be of a separate
   password for backups. If none opens, the password is wrong.
+
+**Proton Pass** encrypts its JSON file as an
+[OpenPGP](https://www.rfc-editor.org/rfc/rfc9580) message, which BouncyCastle
+reads, here too with its lightweight classes (`org.bouncycastle.openpgp.bc`):
+
+- Today it has one packet with the session key, encrypted with a key that
+  iterated and salted S2K derives from the password, and data encrypted with
+  AES-256 whose integrity is protected (SEIPD version 1). Argon2, AEAD and
+  compressed data are read too, for when Proton changes that.
+- The constructor reads the packets in front of the data, to check the
+  settings of Argon2. The other kinds of S2K hash at most 62 MiB.
+- With a wrong password the session key is random, which shows when the data
+  is opened: its algorithm doesn't exist or takes no such key, or the check in
+  front of the data fails. An exception there means a wrong password.
+- Changes of the data show only at its end, so the content is read completely
+  and `verify()` called before any of it is parsed. Data without integrity
+  protection is refused.
 
 To add a format, extend `EncryptedExport`, let `findEncrypted()` return it,
 and check its settings in the constructor.
@@ -2857,12 +2882,12 @@ Trade-offs that were made on purpose:
   choice, but every login would need an amount of memory that fits old phones,
   and changing the key derivation rewrites the whole vault. With the 15
   character minimum, PBKDF2 is adequate. Also part of the "vault format v2".
-- **BouncyCastle only for reading other apps' files**, which need Argon2 and
-  scrypt. Without it, moving to Passdroid++ would mean writing all passwords
-  to a file in the clear first. What Passdroid++ stores and exports uses the
-  platform's algorithms alone, so a flaw in the library can't weaken it. A
-  native Argon2 library would be faster and not bound by the Java heap, but
-  brings binaries for each processor and can't run in the unit tests.
+- **BouncyCastle only for reading other apps' files**, which need Argon2,
+  scrypt and OpenPGP. Without it, moving to Passdroid++ would mean writing all
+  passwords to a file in the clear first. What Passdroid++ stores and exports
+  uses the platform's algorithms alone, so a flaw in the library can't weaken
+  it. A native Argon2 library would be faster and not bound by the Java heap,
+  but brings binaries for each processor and can't run in the unit tests.
 - **The autofill service never holds the key**, and answers each request
   with one suggestion without values. The common way, the matching entries
   as datasets, would put their names and passwords into the system process
@@ -2956,6 +2981,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `EncryptedExportTest` | What other apps' encrypted exports have in common: any exception but a `FileImporterException`, and too little memory, is an error of the file, not a wrong password, without a cause |
 | `BitwardenEncryptedExportTest` | Bitwarden's password protected export: files with PBKDF2 and Argon2id, the salt as text, any password, a wrong one, damage at every byte and files cut off anywhere, settings at their limits and unknown ones, content that can't be imported |
 | `AegisEncryptedExportTest` | Aegis's encrypted export: a file of Aegis, any of several passwords, a slot for a fingerprint skipped, a wrong password, damage at every byte and files cut off anywhere, settings at their limits, no slot for a password and too many, no 2FA secret to import |
+| `ProtonEncryptedExportTest` | Proton Pass's export encrypted with PGP: files of the library Proton uses, with the S2K of today and with Argon2, the message in a ZIP file, 3000 wrong passwords, compressed content, damage at every byte and files cut off anywhere, content over the limit, data without integrity protection and an Argon2 memory over the limit refused |
 | `ForeignCryptoTest` | Argon2 against hashes of the reference implementation, scrypt against RFC 7914, HKDF-Expand against RFC 5869, each limit just inside and just outside |
 | `ZipEntryReaderTest` | Stored and deflated entries, also after attachments over the limit, a stored one with its size after the data; no such entry; files that are cut off, damaged, encrypted, of ZIP64 or no ZIP file refused; an entry over the limit refused, also if the header has a smaller size |
 | `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
@@ -3143,13 +3169,14 @@ release:
     none of its text;
   - a `.1pux` file and Bitwarden's ZIP export, each with more than 10 MB of
     attachments, can be imported, on both screens, and so can Proton Pass's
-    ZIP export. Its export encrypted with PGP, a ZIP file of something else
-    and one cut off in the middle are refused. One picked from a cloud
-    storage app is imported too, or refused with a read error;
+    ZIP export. A ZIP file of something else and one cut off in the middle are
+    refused. One picked from a cloud storage app is imported too, or refused
+    with a read error;
   - once with the release build, which R8 shrinks.
 - Import another app's encrypted export: Bitwarden's JSON with the export type
-  "Password protected", with your own account's settings or from the test
-  files (see [Tests](#tests)):
+  "Password protected" and Proton Pass's export encrypted with PGP, as the ZIP
+  file it is, from your own account or from the test files (see
+  [Tests](#tests)):
   - the import screen names the file and the format and says that it is
     encrypted with a password, right away, without trying the master password.
     "Enter password" asks for the password of this file. A wrong password
@@ -3836,8 +3863,9 @@ Use the debug app for test vaults only.
   there is no merge. Only the entries of other password managers are added,
   and the 2FA secrets of authenticator apps merged.
 - Of other password managers' exports, encrypted ones other than Bitwarden's
-  password protected JSON, and KeePass's KDBX and XML files can't be imported,
-  nor can attachments, the history of passwords and passkeys.
+  password protected JSON and Proton Pass's, and KeePass's KDBX and XML files
+  can't be imported, nor can attachments, the history of passwords and
+  passkeys.
 - The key derivation of another app's encrypted export runs in Java, so it
   takes several times as long as in the other app, except PBKDF2, which is the
   platform's from Android 8.0 on. If the screen turns off meanwhile, the
