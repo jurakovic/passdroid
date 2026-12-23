@@ -2,6 +2,7 @@ package com.kodholken.passdroid;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
@@ -105,6 +106,28 @@ public class TotpTest {
     }
 
     @Test
+    public void equalSecretsGiveTheSameCodes() {
+        Totp totp = Totp.parse(SHA1_KEY);
+        String [] same = {
+            "gezd gnbv-gy3t qojq gezd gnbv gy3t qojq==",
+            "otpauth://totp/x?secret=" + SHA1_KEY,
+            "otpauth://totp/Other:bob?secret=" + SHA1_KEY +
+                "&issuer=Other&algorithm=sha1&digits=6&period=30"
+        };
+        for (String secret : same) {
+            assertEquals(totp, Totp.parse(secret));
+            assertEquals(totp.hashCode(), Totp.parse(secret).hashCode());
+        }
+
+        String uri = "otpauth://totp/x?secret=" + SHA1_KEY;
+        assertNotEquals(totp, Totp.parse("JBSWY3DPEHPK3PXP"));
+        assertNotEquals(totp, Totp.parse(uri + "&algorithm=SHA256"));
+        assertNotEquals(totp, Totp.parse(uri + "&digits=8"));
+        assertNotEquals(totp, Totp.parse(uri + "&period=60"));
+        assertNotEquals(totp, SHA1_KEY);
+    }
+
+    @Test
     public void invalidSecrets() {
         assertNull(Totp.parse(null));
         assertNull(Totp.parse(""));
@@ -177,6 +200,27 @@ public class TotpTest {
     }
 
     @Test
+    public void base32RoundTrip() {
+        // RFC 4648 section 10, without the padding
+        String [] [] vectors = {
+            { "", "" }, { "f", "MY" }, { "fo", "MZXQ" }, { "foo", "MZXW6" },
+            { "foob", "MZXW6YQ" }, { "fooba", "MZXW6YTB" }, { "foobar", "MZXW6YTBOI" }
+        };
+        for (String [] vector : vectors) {
+            byte [] data = vector[0].getBytes(StandardCharsets.US_ASCII);
+            assertEquals(vector[1], Totp.encodeBase32(data));
+            assertArrayEquals(data, Totp.decodeBase32(vector[1]));
+        }
+
+        // Every byte
+        byte [] data = new byte[256];
+        for (int i = 0; i < data.length; i++) {
+            data[i] = (byte) i;
+        }
+        assertArrayEquals(data, Totp.decodeBase32(Totp.encodeBase32(data)));
+    }
+
+    @Test
     public void uriForQrCode() {
         String uri = Totp.toUri("jbsw y3dp-ehpk 3pxp==", "Git Hub", "alice+test@example.com");
         assertEquals("otpauth://totp/Git%20Hub:alice%2Btest%40example.com" +
@@ -204,6 +248,29 @@ public class TotpTest {
         // E.g. with settings other than the defaults
         String uri = "otpauth://totp/A:b?secret=JBSWY3DPEHPK3PXP&digits=8&issuer=A";
         assertEquals(uri, Totp.toUri("  " + uri + " ", "Other", "other"));
+    }
+
+    @Test
+    public void uriWithSettings() {
+        String key = "JBSWY3DPEHPK3PXP";
+        String uri = Totp.toUri("jbsw y3dp ehpk 3pxp", "GitHub", "alice", "SHA256", "8", "60");
+        assertEquals("otpauth://totp/GitHub:alice?secret=" + key +
+                     "&issuer=GitHub&algorithm=SHA256&digits=8&period=60", uri);
+        assertEquals(uri, Totp.getSecretToStore(uri));
+
+        // The defaults
+        uri = Totp.toUri(key, "", "", "", "", "");
+        assertEquals("otpauth://totp/?secret=" + key, uri);
+        assertEquals(key, Totp.getSecretToStore(uri));
+
+        assertNull(Totp.toUri(key, "GitHub", "alice", "MD5", "6", "30"));
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1", "5", "30"));
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1", "x", "30"));
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1", "6", "30.5"));
+        // Not another parameter
+        assertNull(Totp.toUri(key, "GitHub", "alice", "SHA1&digits=8", "", ""));
+        assertNull(Totp.toUri("", "GitHub", "alice", "", "", ""));
+        assertNull(Totp.toUri("otpauth://totp/x?secret=" + key, "GitHub", "alice", "", "", ""));
     }
 
     @Test

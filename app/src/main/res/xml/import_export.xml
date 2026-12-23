@@ -14,4 +14,8 @@
     android:key="file_import"
     android:title="@string/file_import_title"/>
 
+  <Preference
+    android:key="authenticator_import"
+    android:title="@string/migration_import_title"/>
+
 </PreferenceScreen>

@@ -34,6 +34,8 @@ public class ImportExportActivity extends TimeoutPreferenceActivity implements O
                 new Intent(this, FileExportActivity.class));
         findPreference("file_import").setIntent(
                 new Intent(this, FileImportActivity.class));
+        findPreference("authenticator_import").setIntent(
+                new Intent(this, MigrationImportActivity.class));
 
         getPreferenceScreen().getSharedPreferences().registerOnSharedPreferenceChangeListener(this);
     }

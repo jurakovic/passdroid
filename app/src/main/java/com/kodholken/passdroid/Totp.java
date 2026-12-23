@@ -6,6 +6,7 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -23,6 +24,7 @@ public class Totp {
     private static final int [] POWERS_OF_TEN = {
         1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000
     };
+    private static final String BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
     private final byte [] key;
     private final String algorithm;
@@ -148,6 +150,44 @@ public class Totp {
 
         return OtpAuthUri.PREFIX + label + "?secret=" + key +
                (issuer.length() > 0 ? "&issuer=" + encode(issuer) : "");
+    }
+
+    /**
+     * Get an otpauth URI for a key with settings of its own, e.g. from the
+     * export of an authenticator app. The settings are the texts of the URI's
+     * parameters; an empty one leaves out its parameter, which stands for the
+     * default. They aren't parsed before, so that a value that is no number
+     * is refused here, instead of giving wrong codes with the default.
+     *
+     * @param key       the base32 encoded key.
+     * @param issuer    see toUri().
+     * @param account   see toUri().
+     * @param algorithm e.g. "SHA256".
+     * @param digits    e.g. "8".
+     * @param period    the seconds each code is valid, e.g. "60".
+     * @return null if the key or a setting is not valid, or not supported.
+     */
+    static String toUri(String key, String issuer, String account,
+                        String algorithm, String digits, String period) {
+        // The other toUri() returns a URI as it is
+        if (decodeBase32(key.trim()) == null) {
+            return null;
+        }
+
+        String uri = toUri(key, issuer, account);
+        if (uri == null) {
+            return null;
+        }
+
+        String [] [] parameters = {
+            { "algorithm", algorithm }, { "digits", digits }, { "period", period }
+        };
+        for (String [] parameter : parameters) {
+            if (!parameter[1].isEmpty()) {
+                uri += "&" + parameter[0] + "=" + encode(parameter[1]);
+            }
+        }
+        return parse(uri) != null ? uri : null;
     }
 
     /**
@@ -278,6 +318,31 @@ public class Totp {
     }
 
     /**
+     * Encode a key in base32 (RFC 4648), without padding, as services show
+     * it.
+     */
+    static String encodeBase32(byte [] data) {
+        StringBuilder output = new StringBuilder();
+        int buffer = 0;
+        int bits = 0;
+
+        for (byte b : data) {
+            buffer = (buffer << 8) | (b & 0xff);
+            bits += 8;
+            while (bits >= 5) {
+                bits -= 5;
+                output.append(BASE32.charAt(buffer >> bits));
+                buffer &= (1 << bits) - 1;
+            }
+        }
+        if (bits > 0) {
+            output.append(BASE32.charAt(buffer << (5 - bits)));
+        }
+
+        return output.toString();
+    }
+
+    /**
      * Decode base32 (RFC 4648) ignoring spaces, dashes, padding and case.
      *
      * @return null if the string contains other characters.
@@ -373,5 +438,26 @@ public class Totp {
      */
     public int getSecondsLeft(long time) {
         return period - (int) (time / 1000 % period);
+    }
+
+    /**
+     * @return whether the other object is a 2FA secret that gives the same
+     *         codes, however either was written: as the key, with or without
+     *         spaces, or as a URI, with any label.
+     */
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof Totp)) {
+            return false;
+        }
+
+        Totp other = (Totp) o;
+        return Arrays.equals(key, other.key) && algorithm.equals(other.algorithm) &&
+               digits == other.digits && period == other.period;
+    }
+
+    @Override
+    public int hashCode() {
+        return Arrays.hashCode(key) * 31 + algorithm.hashCode() + digits * 7 + period;
     }
 }

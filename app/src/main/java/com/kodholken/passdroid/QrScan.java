@@ -17,14 +17,22 @@ import android.view.View;
 import android.widget.EditText;
 
 /**
- * The scan button of the 2FA secret on the add and edit screens. It fills in
- * the 2FA secret from a QR code, scanned with the camera or read from an
- * image such as a screenshot. Empty system, email and username fields are
- * filled in from the QR code as well.
+ * A button that reads a QR code, scanned with the camera or read from an
+ * image such as a screenshot. On the add and edit screens it fills in the 2FA
+ * secret from a setup QR code, and the system, email and username fields as
+ * well if they are empty. With a listener, on the import from Google
+ * Authenticator, it hands over the text of an export QR code instead, and
+ * takes no other.
  *
  * The activity must pass its results to onActivityResult().
  */
 public class QrScan {
+    /** Gets the text of each export QR code that is read. */
+    interface MigrationListener {
+        /** @param text what GoogleAuthMigration.parse() accepts. */
+        void onMigration(String text);
+    }
+
     private static final int REQUEST_CAMERA = 0x51;
     private static final int REQUEST_IMAGE = 0x52;
 
@@ -32,9 +40,18 @@ public class QrScan {
     private static final int MAX_IMAGE_SIZE = 2500;
 
     private final Activity activity;
+    // Null for setup QR codes
+    private final MigrationListener listener;
 
+    /** For setup QR codes, on a screen with the fields to fill in. */
     public QrScan(Activity activity, View button) {
+        this(activity, button, null);
+    }
+
+    /** For export QR codes. */
+    QrScan(Activity activity, View button, MigrationListener listener) {
         this.activity = activity;
+        this.listener = listener;
 
         button.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -45,9 +62,23 @@ public class QrScan {
     }
 
     /**
+     * @param migration whether an export QR code is needed, not a setup one.
+     * @return whether a QR code can be used.
+     */
+    static boolean isUsable(String text, boolean migration) {
+        return migration ? GoogleAuthMigration.parse(text) != null :
+                           Totp.getSecretToStore(text) != null;
+    }
+
+    /**
+     * @param migration see isUsable().
      * @return message explaining why a QR code can not be used.
      */
-    public static int getInvalidMessage(String text) {
+    static int getInvalidMessage(String text, boolean migration) {
+        if (migration) {
+            return R.string.qr_not_migration;
+        }
+
         if (text.regionMatches(true, 0, "otpauth-migration:", 0, 18)) {
             return R.string.qr_migration;
         }
@@ -67,9 +98,9 @@ public class QrScan {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
                     if (which == 0) {
-                        activity.startActivityForResult(
-                                new Intent(activity, ScanActivity.class),
-                                REQUEST_CAMERA);
+                        Intent intent = new Intent(activity, ScanActivity.class);
+                        intent.putExtra(ScanActivity.EXTRA_MIGRATION, listener != null);
+                        activity.startActivityForResult(intent, REQUEST_CAMERA);
                     } else {
                         pickImage();
                     }
@@ -199,16 +230,20 @@ public class QrScan {
     }
 
     private void apply(String text) {
-        String secret = text != null ? Totp.getSecretToStore(text) : null;
-        if (secret == null) {
+        boolean migration = listener != null;
+        if (text == null || !isUsable(text, migration)) {
             Utils.alertDialog(activity, activity.getString(R.string.failure),
-                              activity.getString(text != null ?
-                                      getInvalidMessage(text) :
-                                      R.string.qr_not_totp));
+                              activity.getString(getInvalidMessage(
+                                      text != null ? text : "", migration)));
             return;
         }
 
-        ((EditText) activity.findViewById(R.id.totp)).setText(secret);
+        if (migration) {
+            listener.onMigration(text);
+            return;
+        }
+
+        ((EditText) activity.findViewById(R.id.totp)).setText(Totp.getSecretToStore(text));
 
         fillIfEmpty(R.id.system, Totp.getIssuer(text));
 

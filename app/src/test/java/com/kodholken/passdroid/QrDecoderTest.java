@@ -23,7 +23,13 @@ public class QrDecoderTest {
      */
     private static int [] createImage(String text, int width, int height,
                                       int foreground, int background) throws Exception {
-        BitMatrix matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 300, 300);
+        return createImage(text, 300, width, height, foreground, background);
+    }
+
+    /** @param size the width and height of the QR code. */
+    private static int [] createImage(String text, int size, int width, int height,
+                                      int foreground, int background) throws Exception {
+        BitMatrix matrix = new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size);
         int [] pixels = new int[width * height];
         java.util.Arrays.fill(pixels, background);
 
@@ -58,6 +64,20 @@ public class QrDecoderTest {
             luminance[i] = (byte) (pixels[i] & 0xff);
         }
         assertEquals(URI, QrDecoder.decodeLuminance(luminance, 640, 480));
+    }
+
+    @Test
+    public void decodesAnExportOfTenAccounts() throws Exception {
+        // As much as Google Authenticator puts into one code, in a frame of
+        // the size the scanner asks for
+        String uri = GoogleAuthMigrationTest.exportOfTenAccounts();
+        int [] pixels = createImage(uri, 600, 1280, 720, BLACK, WHITE);
+        byte [] luminance = new byte[pixels.length];
+        for (int i = 0; i < pixels.length; i++) {
+            luminance[i] = (byte) (pixels[i] & 0xff);
+        }
+        assertEquals(uri, QrDecoder.decodeLuminance(luminance, 1280, 720));
+        assertEquals(uri, QrDecoder.decodeArgb(pixels, 1280, 720));
     }
 
     @Test

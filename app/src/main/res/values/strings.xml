@@ -167,9 +167,10 @@ longer password made of a few random words is easy to remember and hard to guess
 <string name="settings_appearance_group">Appearance</string>
 
 <string name="import_export_title">Import / Export</string>
-<string name="import_export_summary">Exports this vault to a file, or imports a file into it</string>
+<string name="import_export_summary">Exports this vault to a file, or imports a file or the export QR codes of Google Authenticator into it</string>
 <string name="file_export_title">Export to file</string>
 <string name="file_import_title">Import from file</string>
+<string name="migration_import_title">Import from Google Authenticator</string>
 <string name="encrypt_export">Encrypt the exported file</string>
 <string name="export_successful">Database successfully exported to %s</string>
 <string name="export_cleartext_successful">Database successfully exported to %s. Note that the passwords are NOT ENCRYPTED.</string>
@@ -208,7 +209,8 @@ be able to read it.</string>
 <string name="import_description">This imports a file into this vault.
 The entries of a file exported from Passdroid++ or Passdroid replace all entries of this vault.
 Its vault settings, such as the screen after login, and its app settings, the same in every vault, are applied only if you choose to.
-The entries of a file exported from another password manager are added to this vault.</string>
+The entries of a file exported from another password manager are added to this vault.
+The 2FA secrets of a file exported from Aegis or 2FAS are added to the entries of their accounts, or as new entries.</string>
 
 <!-- The import screen's button, which imports the file it shows -->
 <string name="import_button">Import</string>
@@ -231,6 +233,32 @@ The entries of a file exported from another password manager are added to this v
     <item quantity="one">%d other item, such as a card or an identity, can\'t be imported.</item>
     <item quantity="other">%d other items, such as cards or identities, can\'t be imported.</item>
 </plurals>
+<!-- The export of an authenticator app, followed by the lines from totp_import_updated to totp_import_skipped: %1$s is the name of the file, %2$s its format, e.g. "Aegis", %3$d the number of its accounts -->
+<plurals name="totp_import_contents">
+    <item quantity="one">%1$s (%2$s) contains the 2FA secret of %3$d account.</item>
+    <item quantity="other">%1$s (%2$s) contains the 2FA secrets of %3$d accounts.</item>
+</plurals>
+<!-- The numbers of 2FA secrets, before and after the import of an authenticator app's file or export QR codes, each on a line of its own and left out if it is 0 -->
+<string name="totp_import_updated">Added to entries of this vault: %d</string>
+<string name="totp_import_added">New entries: %d</string>
+<string name="totp_import_present">Already in this vault: %d</string>
+<!-- Also after restore_notice -->
+<string name="totp_import_skipped">Can\'t be imported, e.g. counter-based and Steam codes: %d</string>
+<!-- After the import of an authenticator app's file or export QR codes, followed by the lines above -->
+<string name="totp_import_done">Import finished.</string>
+
+<!-- The import of Google Authenticator's export QR codes, see MigrationImportActivity -->
+<string name="migration_import_description">This imports the 2FA secrets in the export QR codes of Google Authenticator into this vault.
+They are added to the entries of their accounts, or as new entries.
+\n\nIn Google Authenticator, choose \"Transfer accounts\" and then \"Export accounts\". Scan each QR code it shows, or read it from a photo or a screenshot.
+\n\nThe exports of Aegis and 2FAS are files. Use \"Import from file\" for them.</string>
+<!-- Followed by the lines from totp_import_updated to totp_import_skipped, and migration_missing -->
+<string name="migration_scanned">QR codes read: %d</string>
+<!-- An export of many accounts has several QR codes; left out if none is missing -->
+<string name="migration_missing">QR codes of the export still missing: %d</string>
+<string name="migration_scanned_before">This QR code was read already.</string>
+<!-- At the end of the message after the import -->
+<string name="migration_delete_images">Delete the photos and screenshots of the QR codes, which hold the 2FA secrets for anyone to read.</string>
 <!-- %1$s is the name of the file -->
 <string name="import_no_entries">%1$s contains no entries. It can\'t be imported, since it would leave this vault empty.</string>
 <!-- The first check box of the import screen, followed by the vault's settings that would change -->
@@ -455,10 +483,14 @@ would like to transfer this entry to</string>
 <string name="scan_with_camera">Scan with camera</string>
 <string name="scan_from_image">Read from image</string>
 <string name="scan_hint">Point the camera at the 2FA QR code</string>
+<string name="scan_migration_hint">Point the camera at the export QR code</string>
 <string name="scan_reading_image">Reading the QR code…</string>
 <string name="qr_not_found">No QR code was found in the image.</string>
 <string name="qr_not_totp">This QR code does not contain a 2FA secret.</string>
-<string name="qr_migration">This QR code is an export from an authenticator app, which is not supported. Use the QR code from the 2FA setup page of the service instead.</string>
+<!-- For an export QR code scanned for one entry. The names are those of the settings: settings_title, import_export_title and migration_import_title -->
+<string name="qr_migration">This QR code is an export from an authenticator app. To import its accounts, go to Settings → Import / Export → Import from Google Authenticator.</string>
+<!-- For another QR code scanned on that screen -->
+<string name="qr_not_migration">This QR code is not an export of Google Authenticator. Scan the setup QR code of a service when you add or edit an entry.</string>
 <string name="no_image_picker">No application available for choosing images.</string>
 <string name="camera_permission_denied">Passdroid++ needs the camera to scan QR codes. You can allow it in the app settings, or read the QR code from an image instead.</string>
 <string name="camera_failed">The camera could not be started.</string>

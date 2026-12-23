@@ -19,6 +19,7 @@
 
 package com.kodholken.passdroid;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -28,6 +29,7 @@ import com.kodholken.passdroid.db.Vaults;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
@@ -55,7 +57,10 @@ import android.widget.TextView;
  * The export of another password manager is no backup of the vault: the
  * screen shows its format and how many of its items can't be imported, and
  * Import adds its entries to those of the vault, except the ones the vault
- * has already.
+ * has already. Neither is the export of an authenticator app, whose 2FA
+ * secrets mostly belong to entries of the vault: the screen shows how many
+ * go to those and how many become new ones, see TotpMerge, and Import does
+ * that.
  */
 public class FileImportActivity extends SherlockTimeoutActivity {
 	private LinearLayout importLayout;
@@ -287,8 +292,14 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             return;
         }
 
-        CharSequence message = fileImporter.getFormat() != null ? addEntries() :
-                                                                  replaceEntries();
+        CharSequence message;
+        if (fileImporter.isAuthenticatorExport()) {
+            message = mergeSecrets();
+        } else if (fileImporter.getFormat() != null) {
+            message = addEntries();
+        } else {
+            message = replaceEntries();
+        }
         if (message == null) {
             showDialog(getString(R.string.failure), getString(R.string.import_failed));
             return;
@@ -303,9 +314,9 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         importButton.setEnabled(false);
 
         if (cleartext) {
-            // Below a list of settings, otherwise on the line of the message.
-            // Joined with TextUtils.concat(), which keeps the styles of the
-            // settings, unlike joining strings.
+            // Below a list of settings or counts, otherwise on the line of
+            // the message. Joined with TextUtils.concat(), which keeps the
+            // styles of the settings, unlike joining strings.
             boolean lines = TextUtils.indexOf(message, '\n') >= 0;
             deleteFileDialog(getString(R.string.success),
                              TextUtils.concat(message, lines ? "\n\n" : " ",
@@ -336,6 +347,46 @@ public class FileImportActivity extends SherlockTimeoutActivity {
                                                               present, present);
         }
         return message;
+    }
+
+    /**
+     * Bring the 2FA secrets of an authenticator app's export into the vault,
+     * see PasswordModel.mergeTotp().
+     *
+     * @return the message about the import, or null if nothing was stored.
+     */
+    private CharSequence mergeSecrets() {
+        TotpMerge merge = PasswordModel.getInstance(this).mergeTotp(
+                fileImporter.getPasswordEntries());
+        return merge != null ? describeMerged(this, merge, fileImporter.getSkipped()) : null;
+    }
+
+    /**
+     * @param merge   what an import of 2FA secrets changes, or changed.
+     * @param skipped the number of accounts that can't be imported.
+     * @return the number of secrets for each thing that happens to them, one
+     *         per line, without those that are 0.
+     */
+    static String describeCounts(Context context, TotpMerge merge, int skipped) {
+        int [] [] counts = {
+            { R.string.totp_import_updated, merge.updated.length },
+            { R.string.totp_import_added, merge.added.length },
+            { R.string.totp_import_present, merge.present },
+            { R.string.totp_import_skipped, skipped }
+        };
+        List<String> lines = new ArrayList<String>();
+        for (int [] count : counts) {
+            if (count[1] > 0) {
+                lines.add(context.getString(count[0], count[1]));
+            }
+        }
+        return TextUtils.join("\n", lines);
+    }
+
+    /** @return the message after an import of 2FA secrets. */
+    static String describeMerged(Context context, TotpMerge merge, int skipped) {
+        return context.getString(R.string.totp_import_done) + "\n" +
+               describeCounts(context, merge, skipped);
     }
 
     /**
@@ -542,13 +593,14 @@ public class FileImportActivity extends SherlockTimeoutActivity {
 
     /**
      * Show what the parsed or decrypted file holds: the number of its
-     * entries, for another password manager's export also its format and the
-     * number of items that can't be imported, and, when its vault settings or
-     * its app settings would change any of the current ones, a check box for
-     * each that lists those changes, ticked unless the user unticked it
-     * before a rotation. The changes are read again on every call, so a
-     * rotation shows them without saved state. A file without entries can't
-     * be imported, since it would leave the vault empty.
+     * entries, for another app's export also its format and the number of
+     * items that can't be imported, for an authenticator app's also what
+     * happens to its 2FA secrets, and, when its vault settings or its app
+     * settings would change any of the current ones, a check box for each
+     * that lists those changes, ticked unless the user unticked it before a
+     * rotation. The changes are read again on every call, so a rotation shows
+     * them without saved state. A file without entries can't be imported,
+     * since it would leave the vault empty.
      */
     private void showContent(String filename) {
         int count = fileImporter.getPasswordEntries().length;
@@ -567,6 +619,14 @@ public class FileImportActivity extends SherlockTimeoutActivity {
         if (fileImporter.getFormat() == null) {
             importDesc2.setText(getResources().getQuantityString(R.plurals.import_contents,
                                                                  count, filename, count));
+        } else if (fileImporter.isAuthenticatorExport()) {
+            String contents = getResources().getQuantityString(
+                    R.plurals.totp_import_contents, count, filename,
+                    fileImporter.getFormat(), count);
+            TotpMerge merge = PasswordModel.getInstance(this).planTotpMerge(
+                    fileImporter.getPasswordEntries());
+            contents += "\n" + describeCounts(this, merge, fileImporter.getSkipped());
+            importDesc2.setText(contents);
         } else {
             String contents = getResources().getQuantityString(
                     R.plurals.import_other_contents, count, filename,
