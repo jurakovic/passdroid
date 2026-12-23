@@ -48,7 +48,7 @@ releasing.
 - `minSdk` 24 (Android 7.0), `compileSdk` and `targetSdk` 37 (Android 17).
 - Dependencies: ZXing core (QR decoding and encoding), CameraX (camera
   preview and frames), androidx.core (receivers that are not exported on
-  every Android version). Tests: JUnit 4 and BouncyCastle.
+  every Android version). Tests: JUnit 4, BouncyCastle and org.json.
 - Java package and namespace `com.kodholken.passdroid`, the package of the
   original Passdroid. The application id is `com.jurakovic.passdroid`: the
   original id is signed by its author, so an app with it can't be installed
@@ -104,7 +104,9 @@ Point `ANDROID_HOME` or `sdk.dir` in `local.properties` to the SDK.
   CameraX and the Kotlin runtime it brings would make the APK about 4 MB
   larger.
 - `unitTests.returnDefaultValues = true`, since `FileImporter` logs through
-  `android.util.Log`, which is a stub in local unit tests.
+  `android.util.Log`, which is a stub in local unit tests. `org.json`, which
+  the import of other password managers' exports reads JSON with, is one too:
+  the tests have the `org.json` library in its place.
 
 The "Build" workflow, `.github/workflows/build.yml`, runs on every push and
 pull request that changes the app, the Gradle build or wrapper,
@@ -140,7 +142,7 @@ All code is in `app/src/main/java/com/kodholken/passdroid/`.
 | Clipboard | `Utils.copyPasswordToClipboard()`, `Utils.copyToClipboard()`, `ClipboardClearReceiver` |
 | Fingerprint | `BiometricUnlock`, `SettingsActivity` |
 | Autofill | `PassdroidAutofillService`, `AutofillStructure`, `FieldClassifier`, `UrlMatch`, `TrustedBrowsers`, `AutofillActivity`, `AutofillPickerActivity`, `SettingsActivity` |
-| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup` |
+| Export and import | `ImportExportActivity`, `FileExportActivity`, `FileExporter`, `FileImportActivity`, `FileImporter`, `FileImporterException`, `ImportPasswordActivity`, `SettingsBackup`; other password managers' exports: `ThirdPartyImporter`, `ThirdPartyEntry`, `CsvImporter`, `CsvParser`, `BitwardenJsonImporter`, `OnePasswordImporter`, `ProtonPassImporter`, `ZipEntryReader` |
 | 2FA | `Totp`, `TotpCodeAdapter`, `QrScan`, `ScanActivity`, `QrDecoder`, `QrEncoder` |
 | Generator | `PasswordGenerator`, `GeneratePasswordActivity`, `DisplayPasswordActivity`, `PasswordStrength` |
 | Settings | `SettingsActivity`, `res/xml/settings.xml`, `ThemeSetting`, `FontSetting`, `ChangePasswordActivity`, `InitializeActivity` (adding a vault) |
@@ -868,9 +870,10 @@ fails the padding check. An entry with such a field, a damaged pin too, is
 
 - `isDecrypted()` tells whether every stored field of a decrypted copy has
   a value. `DbMigration.changeKey()` uses it to refuse re-encrypting a
-  database with the wrong key, or with a damaged entry, and
+  database with the wrong key, or with a damaged entry,
   `encryptedCopy()`, the copy of an entry encrypted with another vault's
-  key, to refuse a damaged entry.
+  key, to refuse a damaged entry, and `PasswordModel.findNew()` not to take
+  a damaged entry for an equal one.
 - `canDecrypt()` checks every stored field of an entry without creating a
   string of any value: it decrypts into byte arrays and wipes them. The
   entry screen uses it to find a damaged entry, so that finding one
@@ -908,14 +911,25 @@ the current vault has changed since the last one was made.
   `decryptPassword()` etc. and don't keep the result, except the screen that
   shows them.
 - `getById()` finds an entry by its database id. `getDecryptedPasswords()`
-  returns fully decrypted copies for an export, which the caller drops
-  afterwards.
-- `setPasswords()` replaces **all** rows in one transaction, for an import.
+  returns fully decrypted copies, for an export and for `addPasswords()`,
+  which the caller drops afterwards.
+- `setPasswords()` replaces **all** rows in one transaction, for an import
+  of an export of Passdroid++ or Passdroid, and for a restore.
   In the same transaction it stores the vault's settings of the file it is
   given (`Vaults.storeSettings()`), none for a file without them or when
   the user chose to keep the vault's, so an import never stores them
   without the entries. It encrypts the entries with the session key, and
   fails if the user has been logged out.
+- `addPasswords()` **adds** entries in one transaction, for an import of
+  another password manager's export, except those the vault already has, and
+  returns how many it added. `findNew()` tells them: the vault has an entry
+  if one of its own has the same system, email, username, password, URL,
+  2FA secret and note, `null` being the same as empty. The pin, the tags and
+  the date aren't compared, since the user may change them after an import,
+  and a damaged entry never counts as equal. So importing a file again adds
+  nothing, and an entry that differs in any value is added rather than
+  dropped. Only the entries from before the import count: two equal ones in
+  one file are both added.
 - `clear()` drops everything, the model itself too, since it reads one
   vault's database and the next login may be into another; `Session` calls
   it at every logout.
@@ -1576,8 +1590,11 @@ message then counts the entries that were exported incomplete.
 `FileImportActivity`:
 
 1. picks a file with `ACTION_OPEN_DOCUMENT` and reads it into memory, at
-   most 10 MB (`FileImporter.read()`);
-2. detects the format by the first bytes (`sq2`, `sqt`, else XML);
+   most 10 MB (`FileImporter.read()`). Of a ZIP file, which only other
+   password managers export, it reads just the file with the entries, see
+   [Importing from other password
+   managers](#importing-from-other-password-managers);
+2. detects an encrypted file by the first bytes (`sq2`, `sqt`);
 3. **encrypted**: decrypts it with the current session key as soon as it
    is read (`prepareImport()`). If that key is wrong, the screen says that
    the file is encrypted with another master password, and its button,
@@ -1590,34 +1607,42 @@ message then counts the entries that were exported incomplete.
    help. An `sq2` file that decrypts is authenticated, so a later error,
    such as a newer format, is an error of the file and is shown as such.
    `sqt` is not authenticated, so all its errors count as a wrong key;
-4. **cleartext**: parsed directly;
-5. shows what the file holds (`showContent()`): its name and the number
-   of its entries. A file without entries can't be imported, so an import
-   never empties a vault. When the vault's settings of the file would
-   change any of the vault's (`Vaults.describeChanges()`), a check box,
-   "Also set this vault's settings", ticked at first, lists those changes.
-   Below it, when the app's settings of the file would change any of the
-   current ones (`SettingsBackup.findChanges()`), another check box, "Also
-   apply the app's settings", ticked at first, lists those. Each shows
-   only when some of its settings would change, and lists them as the
-   message after the import does. They are worked out again each time the
-   screen shows the file, so a rotation shows them without saved state;
-6. Import stores the entries with `PasswordModel.setPasswords()`, which
-   **replaces all entries**, and, only if their box is ticked, the vault's
-   settings of the file in one transaction; unticked, it passes none, so
-   the vault keeps its own. Then it applies the app's settings of the file
-   with `SettingsBackup.apply()` only if their box is ticked
-   (`importChosen()`, `storeImport()`). A hidden box counts as unticked,
-   since none of its settings would change. The message lists the
-   settings that changed, or nothing if none did: the vault's first, from
-   `describeChanges()`, called before the entries are stored with the
-   settings it stores, so none when their box is unticked, then the app's
-   (`SettingsBackup.describe()`). Each shows its title in bold and under
-   it the new value and, in grey, the old one ("Log out on close", and
-   under it "off" and "was on", see
-   [Settings, theme and fonts](#settings-theme-and-fonts)). For a file in
-   the clear the app then offers to delete it
-   (`Utils.deleteDocument()`, which calls
+4. **cleartext**: parsed directly (`FileImporter.parse()`). A file that
+   starts with `<`, after a byte order mark and whitespace, is the XML of
+   Passdroid++ or Passdroid; any other may be the export of another password
+   manager, whose format `getFormat()` then names, see [Importing from other
+   password managers](#importing-from-other-password-managers);
+5. shows what the file holds (`showContent()`): its name and the number of
+   its entries. A file without entries can't be imported, so an import never
+   empties a vault. For another password manager's export it shows the format
+   too, that the entries are added to the vault's, except those it already
+   has, and the number of items that can't be imported (`getSkipped()`); such
+   a file has no settings. When the vault's settings of the file would change
+   any of the vault's (`Vaults.describeChanges()`), a check box, "Also set
+   this vault's settings", ticked at first, lists those changes. Below it,
+   when the app's settings of the file would change any of the current ones
+   (`SettingsBackup.findChanges()`), another check box, "Also apply the app's
+   settings", ticked at first, lists those. Each shows only when some of its
+   settings would change, and lists them as the message after the import
+   does. They are worked out again each time the screen shows the file, so a
+   rotation shows them without saved state;
+6. Import adds the entries of another password manager's export with
+   `PasswordModel.addPasswords()` (`addEntries()`), and the message says how
+   many were added and how many the vault had already. The entries of any
+   other file are stored with `PasswordModel.setPasswords()`, which
+   **replaces all entries** (`replaceEntries()`), and, only if their box is
+   ticked, the vault's settings of the file in one transaction; unticked, it
+   passes none, so the vault keeps its own. Then it applies the app's
+   settings of the file with `SettingsBackup.apply()` only if their box is
+   ticked (`storeImport()`). A hidden box counts as unticked, since none of
+   its settings would change. The message lists the settings that changed, or
+   nothing if none did: the vault's first, from `describeChanges()`, called
+   before the entries are stored with the settings it stores, so none when
+   their box is unticked, then the app's (`SettingsBackup.describe()`). Each
+   shows its title in bold and under it the new value and, in grey, the old
+   one ("Log out on close", and under it "off" and "was on", see [Settings,
+   theme and fonts](#settings-theme-and-fonts)). For a file in the clear the
+   app then offers to delete it (`Utils.deleteDocument()`, which calls
    `DocumentsContract.deleteDocument()`). Once stored, the screen drops the
    file with its decrypted entries and turns Import off, since Back closes
    the message and leaves the screen open.
@@ -1628,12 +1653,138 @@ password of a file decrypted with one isn't asked for again, and the saved
 state keeps the ticks of the boxes. Nothing is stored before Import. A
 rotation after the import reads the file again.
 
-`FileImporter.parse()` decodes the bytes as UTF-8 itself (dropping a byte
-order mark) and hands the parser a `StringReader`, so the parser can't pick
-another encoding. It then rejects a document type declaration before the root
-element (`hasDoctype()`): Android's parser doesn't support turning off entity
-expansion, and a DTD could define entities that expand to gigabytes. Values
-inside the elements may contain the same text.
+For XML, `FileImporter.parse()` decodes the bytes as UTF-8 itself (dropping a
+byte order mark) and hands the parser a `StringReader`, so the parser can't
+pick another encoding. It then rejects a document type declaration before the
+root element (`hasDoctype()`): Android's parser doesn't support turning off
+entity expansion, and a DTD could define entities that expand to gigabytes.
+Values inside the elements may contain the same text.
+
+### Importing from other password managers
+
+`ThirdPartyImporter` reads the unencrypted exports of other password managers
+and turns their items into decrypted entries. It tells the format by the
+content, never by the file name. The file is decoded as strict UTF-8: one in
+another encoding, or that isn't text, is refused, since it would import
+damaged passwords. A file that starts with `-----BEGIN PGP` is refused as
+encrypted, one that starts with `{` is JSON, and the rest is CSV, read by
+`CsvParser`.
+
+`CsvImporter` knows a format by its header: the first one in the table whose
+columns in "Recognized by" the header has, in any order, without regard to
+case and the spaces around them. The formats at the end have columns the
+others have too. An unknown header is refused, with an error that names the
+supported password managers.
+
+| Format | Recognized by | Also read | Ignored |
+|---|---|---|---|
+| Bitwarden CSV | `type`, `name`, `login_uri` (several URLs, separated by commas), `login_username`, `login_password`, `login_totp` | `folder`, or `collections`, separated by commas, in an organization's export; `favorite` (`1`), `notes`, `fields` (lines of `name: value`), `archivedDate` | `reprompt` |
+| 1Password CSV | `Title`, `Url`, `Username`, `Password`, `Favorite`, `Archived`, `Tags` | `OTPAuth`, `Notes` | |
+| Proton Pass CSV | `type`, `name`, `url` (several, separated by commas), `username`, `password`, `note`, `totp`, `createTime` (Unix seconds) | `email`, which older files lack, `vault`, `autofillUrls` (a JSON list of objects with a `url`) | `modifyTime` |
+| LastPass CSV | `url` (`http://sn` for a secure note), `username`, `password`, `extra` (the note), `name`, `grouping` (the folder, its levels separated by backslashes; `(none)` for no folder), `fav` (`1`) | `totp`, which older files lack | |
+| KeePassXC CSV | `Group` (its path starts with the root group), `Title`, `Username`, `Password`, `URL`, `Notes` | `TOTP`, `Created` (ISO 8601, UTC) | `Icon`, `Last Modified` |
+| KeePass CSV | `Account`, `Login Name`, `Password`, `Web Site`, `Comments`; quotes and backslashes in values are written `\"` and `\\` | | |
+| Firefox CSV | `url`, `username`, `password`, `httpRealm`, `formActionOrigin`, `guid`, `timeCreated` (Unix milliseconds) | | `formActionOrigin`, `guid`, `timeLastUsed`, `timePasswordChanged`; the row with the URL `chrome://FirefoxAccounts`, which holds the sync keys of Firefox itself |
+| Apple Passwords CSV | `Title` (ends with ` (<username>)`), `URL`, `Username`, `Password` | `Notes`, `OTPAuth` | |
+| Chrome CSV, also of other browsers based on Chromium and of Google Password Manager | `name`, `url`, `username`, `password` | `note` | |
+
+The managers change their formats without notice. A column a format doesn't
+know goes into the note, so an added one loses nothing, while a renamed one
+of those it is recognized by makes the format unknown. To support another
+CSV format, add its columns to `CsvImporter.PRESETS`.
+
+A JSON file is told apart by the keys of its object, and refused as encrypted
+if its `encrypted` is `true`. Other keys are refused as unknown.
+
+| Format | In a ZIP file | Recognized by | Read |
+|---|---|---|---|
+| Bitwarden JSON (`BitwardenJsonImporter`) | `data.json`, in the export with attachments | `items` | `folders[]`, or `collections[]` in an organization's export (`id`, `name`); of each item its `type`, `name`, `notes`, `favorite`, `folderId`, `collectionIds`, `fields[]` (`name`, `value`), `creationDate` (ISO 8601, UTC), `archivedDate`, `deletedDate` and `login` (`uris[].uri`, `username`, `password`, `totp`, `fido2Credentials`, the passkeys) |
+| 1Password 1PUX (`OnePasswordImporter`), [documented](https://support.1password.com/1pux-format/) by 1Password | `export.data` | `accounts` | `accounts[].vaults[]` (`attrs.name`, `items[]`); of each item its `categoryUuid`, `state`, `favIndex` (above 0 for a favorite), `createdAt` (Unix seconds), `overview` (`title`, `url`, `urls[].url`, `tags[]`) and `details` (`loginFields[]`, `password`, `notesPlain`, `sections[].fields[]`) |
+| Proton Pass JSON (`ProtonPassImporter`) | `Proton Pass/data.json` | `vaults` | the vaults by their ids (`name`, `folders[]` with `folderId`, `parentFolderId` and `name`, `items[]`); of each item its `state`, `pinned`, `folderId`, `createTime` (Unix seconds) and `data`: `type`, `metadata` (`name`, `note`), `extraFields[]` and `content` (`itemEmail`, `itemUsername`, or `username` in older files, `password`, `totpUri`, `urls[]`, `autofillUrls[].url`, `passkeys[]`; `ssid` and `security` of a Wi-Fi; `sections[].sectionFields[]`) |
+
+In 1PUX the username and the password are the login fields with that
+`designation`, the password of a password item is `details.password`, and
+those of the other categories are fields of their sections, by their ids:
+`username` or `pop_username`, and `wireless_password`, `password`,
+`credential` or `pop_password`, the first one there is. A server's `url`
+field is its URL. The other fields go into the note, and the values of their
+types become text: a date (`date`, `monthYear`) as `yyyy-MM-dd` or `yyyy-MM`,
+an address on one line, a file as its name. Check boxes of login forms are
+left out.
+
+`ZipEntryReader` reads the one file with the entries out of a ZIP file, so
+its attachments are neither unpacked nor count for the 10 MB, which apply to
+the unpacked file. It finds the file through the central directory at the end
+of the ZIP file, and checks its checksum. `FileImporter.read()` opens the
+document for it with `ContentResolver.openFileDescriptor()`, since it reads
+at any position, so a provider that only offers a stream, e.g. of a file that
+is not on the phone, fails with a read error. `ZipInputStream` wouldn't do:
+it refuses stored files with their size after the data, as Proton Pass writes
+them, and would unpack every attachment before the file. `ZipFile` needs a
+path, so a copy of all passwords in the clear on the storage. ZIP64 files are
+refused, and `Proton Pass/data.pgp` in place of the JSON is refused as
+encrypted.
+
+`ThirdPartyEntry` collects the values of an item and makes the entry of them,
+by the same rules for every format:
+
+- **System**: the name, on one line; without one, the host of the URL, else
+  the package of the Android app, else "Imported". The username Apple adds
+  to its titles is dropped. A URL can have a login in front of its host, and
+  a `/`, `?` or `#` in it that isn't escaped makes a part of the login read
+  as the host, e.g. `admin` in `http://admin:1#2@example.com`. The lists show
+  the system, so a URL with an `@` after the first of these characters names
+  the entry only if its host has a dot and no port or login of its own, as in
+  `https://example.com/@alice`.
+- **Email and username**: the email only from a format with an email field,
+  Proton Pass. Other usernames stay usernames, also with an `@`, which
+  autofill and the lists treat alike. In Proton's files from before that
+  field, a username with an `@` is the email.
+- **2FA secret**: the first one `Totp` can use, stored as for a scanned code
+  (`Totp.getSecretToStore()`). The others, e.g. `steam://…`, go into the
+  note as `2FA: …`.
+- **URL**: the first one with a host (`UrlMatch.host()`), which autofill can
+  match with a site; if none has one, the first on one line that starts with
+  `http://` or `https://` and has a host all the same, e.g. one with a `|` in
+  its query, which browsers leave as it is but `java.net.URI` refuses. The
+  others go into the note as `URL: …`. The links of Android apps,
+  `android://…@<package>/` and `androidapp://<package>`, go into the note as
+  `App: <package>`. `http://` alone is no URL.
+- **Date**: when the item was created, where the format has it, in local
+  time; otherwise none, not the time of the import.
+- **Tags**: the tags, and the folder, group or collection as one tag with its
+  path, the levels separated by `/`, so a search finds it by any of them. The
+  name of a vault is a tag only if the entries of the file come from more
+  than one, and an archived item is tagged `Archived`. A comma in a name
+  becomes a space, since it would split the tag.
+- **Pin**: a favorite or pinned item is pinned.
+- **Note**: the item's note, and below it a line `<label>: <value>` for every
+  value without a field of its own. An item with a passkey gets the line
+  `Passkey: not imported`, where the format has passkeys, so that the user
+  knows before deleting the item in the other app.
+
+Items that are mainly a login or a text are imported: in CSV files with a
+`type` column and in Proton's JSON `login`, `note`, `wifi` and `custom`, in
+Bitwarden's JSON the types 1 (login) and 2 (secure note), and in 1PUX the
+categories 001 login, 003 secure note, 005 password, 100 software license,
+102 database, 109 wireless router, 110 server, 111 email account, 112 API
+credential and 113 medical record. The others, such as cards, identities,
+email aliases and SSH keys, are counted (`FileImporter.getSkipped()`), and
+the import screen and the welcome screen say how many there are. LastPass has
+its cards and addresses as notes, and they are imported as such. Items in the
+trash (`deletedDate` in Bitwarden's JSON, `state` 2 in Proton's) are left out
+without counting. A file with nothing to import is refused.
+
+A damaged file is refused as a whole, with the line in the error, since a
+guess could import a wrong password: a record with more values than the
+header has columns, which LastPass writes for some values, a quoted value
+that never ends, or one that goes on after its closing quote. Empty values
+too many at the end, and missing ones, are fine. JSON that isn't valid is
+refused without the line.
+
+The files hold every password in the clear, and the screens show the errors
+and log them. So no error holds text of the file, nor an exception of the
+JSON parser as its cause, whose message has the whole text on Android.
 
 ### Restoring on the welcome screen
 
@@ -1643,10 +1794,13 @@ restore. It can't use `FileImportActivity`, which, like `ImportPasswordActivity`
 extends a timeout base class and finishes when nobody is logged in; it
 shares the file reading (`FileImporter.read()`) and the parsing.
 
-1. "Restore from a backup" picks a file with `ACTION_OPEN_DOCUMENT`,
-   without the extended timeout, since nobody is logged in. A file that
-   can't be read or parsed shows the `import_description_failure` text,
-   and the screen stays as it was.
+1. "Restore from a backup" picks a file with `ACTION_OPEN_DOCUMENT`, without
+   the extended timeout, since nobody is logged in. It may also be the export
+   of another password manager (see [Importing from other password
+   managers](#importing-from-other-password-managers)), which goes on as a
+   backup in the clear without settings. A file that can't be read or parsed
+   shows the `import_description_failure` text, and the screen stays as it
+   was.
 2. **Encrypted**: a dialog asks for the password the file was exported
    with, in the field of `password_dialog.xml`, with `FLAG_SECURE` on its
    window. `parseEncryptedWithPassword()` decrypts it in
@@ -1665,9 +1819,10 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    iteration count, also for a legacy `sqt` export, at the cost of a
    second key derivation.
 4. **Cleartext**, or "Choose a new one": the backup is **pending**. The
-   notice above the fields names the file and the number of entries, the
-   button reads "Cancel restore", and Continue sets up the master password
-   from the fields as in a setup, with the same checks.
+   notice above the fields names the file, the number of entries and, for
+   another password manager's export, that of the items that can't be
+   imported, the button reads "Cancel restore", and Continue sets up the
+   master password from the fields as in a setup, with the same checks.
 5. **Finishing**, either way: the `key` record is stored and the user
    logged in as in a setup, then `PasswordModel.setPasswords()` stores the
    entries with the vault's settings of the file, without the import's
@@ -2143,7 +2298,10 @@ passphrase is out of reach.
   is not imported.
 - Unencrypted exports are possible, with a warning. They ask for the master
   password, so a borrowed unlocked phone can't hand over the whole vault in
-  the clear. After importing one, the app offers to delete it.
+  the clear. After importing one, or another password manager's export,
+  which is always unencrypted, the app offers to delete it.
+- The errors about another password manager's export never hold text of the
+  file, since they are shown and logged.
 - A backup can be restored on the welcome screen, before the first login.
   Its decrypted entries wait there only while the screen is in the
   foreground (and across a rotation), in a window with `FLAG_SECURE`, and
@@ -2171,11 +2329,12 @@ passphrase is out of reach.
   leave out characters XML doesn't allow, so a backup can always be
   imported again. Fields that can't be decrypted are never left out
   without the user being told.
-- Imports read at most 10 MB and reject files with a document type
-  declaration, which could declare entities that expand to a lot of text.
-  Only the part before the root element is checked, so values can contain
-  the same text, and the file is always read as UTF-8, so the declaration
-  can't be hidden in another encoding.
+- Imports read at most 10 MB, of a ZIP file unpacked, whatever size its
+  headers give, and reject XML with a document type declaration, which could
+  declare entities that expand to a lot of text. Only the part before the
+  root element is checked, so values can contain the same text, and the file
+  is always read as UTF-8, so the declaration can't be hidden in another
+  encoding.
 - A very deeply nested file can still crash the app. It can only be a file
   the user picks, and nothing is lost.
 
@@ -2263,9 +2422,10 @@ autofill service.
     the live codes, and keep only the code generators and, on the 2FA codes
     screen, the code each row shows. The list drops those of the 2FA codes
     screen when it switches to its entries;
-  - an export, a master password change and the upgrade of a legacy key
-    decrypt all fields of every entry, into copies that are dropped
-    afterwards;
+  - an export, a master password change, the upgrade of a legacy key and
+    the import of another password manager's export, which compares its
+    entries with the vault's, decrypt all fields of every entry, into
+    copies that are dropped afterwards;
   - an import decrypts every entry of the file, and holds it while its
     screen shows what the file holds, until it is stored, which drops it,
     or the screen closes, e.g. at a logout; a rotation before that keeps it
@@ -2539,7 +2699,14 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 
 | Class | Covers |
 |---|---|
-| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format |
+| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format; an export told apart from another password manager's, also after a byte order mark and whitespace, and the format and the skipped items of the latter |
+| `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, or the first web address if none has one, not a login in a URL as the system, Android links, the first valid 2FA secret, the note with the other values, a passkey, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls and lists; the file with the entries in a ZIP file; a byte order mark; unknown headers, JSON objects and texts, damaged JSON, other encodings, encrypted files, ZIP files without an export and files with nothing to import refused, without text of the file or a cause in the error |
+| `CsvImporterTest` | The CSV format of each password manager, also its older headers, with its own rules, e.g. Proton's types, LastPass's secure notes and KeePass's backslashes; columns in any order and case, unknown and repeated ones in the note; missing and empty values at the end; records with too many values and damaged quotes refused |
+| `BitwardenJsonImporterTest` | Bitwarden's JSON export: logins and notes with every field, folders, an organization's collections, nulls, other types counted, the trash left out |
+| `OnePasswordImporterTest` | 1Password's 1PUX data: a login with every field, the username, password and URL of the other categories, passwords without a place of their own, every type of value as text, other categories counted, the vaults as tags, nulls |
+| `ProtonPassImporterTest` | Proton Pass's JSON export: a login with every field, the username of older files, notes, Wi-Fis and custom items, other types counted, the trash left out, folders with their path, also one inside itself, the vaults as tags, nulls |
+| `ZipEntryReaderTest` | Stored and deflated entries, also after attachments over the limit, a stored one with its size after the data; no such entry; files that are cut off, damaged, encrypted, of ZIP64 or no ZIP file refused; an entry over the limit refused, also if the header has a smaller size |
+| `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
 | `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, except the pin and the tags, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; tags as a list field, damaged ones, always written, and `encryptNoTags()`, with its own IV for each value; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username, email or a tag in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
@@ -2549,6 +2716,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `PasswordGeneratorTest` | Lengths, the characters of each set, an unknown set, two passwords differ |
 | `SessionTest` | Both kinds of logout wipe the key; logout listeners get the key before it is wiped, a failing one doesn't stop the logout, and none is called without a key; the same login (`isSameLogin()`) until the logout, also with a new key, and not after another login; a timeout is due after a logout, not right after a login |
 | `ShortPasswordReminderTest` | The reminder setting encrypted and decrypted, both values of the same length, a fresh nonce each time; not with another key or without one; modified, truncated and other text, other values and other associated data rejected |
+| `PasswordModelTest` | The entries an import adds (`findNew()`): not one with the same values, also when the pin, the tags or the date differ or a value is `null` instead of empty; one that differs in any other value, or whose equal in the vault is damaged, and equal ones of one file |
 | `TagsTest` | Tags trimmed, empty ones and repeats dropped, ignoring case and keeping the first spelling, also in a Turkish locale; no tags and `null`; Unicode; the tags of a text (`split()`) |
 | `EntryDraftTest` | Drafts encoded and decoded with empty fields and both kinds of entry id, other text and another number of fields rejected; a `v1` draft read without tags; encrypted and decrypted, not with another key or without one; editor values compared field by field |
 | `DateFieldTest` | Dates with and without a time, invalid values, the year-month-day format |
@@ -2563,12 +2731,16 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one; the start view of a stored value, the entries for any but `codes`; the vault's settings an import takes (`validSettings()`): the start view with an allowed value, never another attribute of the vault, none without settings; the vault's settings an import would change (`changes()`): only an allowed value that differs, never another attribute, none without settings |
 | `VaultShortcutsTest` | What a tap on a vault's shortcut does (`actionFor()`): the vault gone, logged into it, logged into another one, logged out with it current or not; the id of each vault's shortcut |
 
-BouncyCastle (`bcprov-jdk18on`) is only a test dependency, to check that the
-default provider reads and writes what the BouncyCastle provider wrote. There
-are no instrumented tests; screens, the code that reads and writes the
-SQLite database (e.g. the migrations and the fill of the empty pins and
-tags), the Keystore, the camera, the clipboard, and the autofill service and
-its screens are only tested by hand, see [Manual tests](#manual-tests).
+BouncyCastle (`bcprov-jdk18on`) and org.json (`org.json:json`) are only test
+dependencies: the former to check that the default provider reads and writes
+what the BouncyCastle provider wrote, the latter in place of the platform's
+`org.json`, which is a stub in the tests. The two differ in details, e.g.
+`optString()` returns the text `null` for a JSON null on Android, so JSON
+values are read with `ThirdPartyImporter.string()`. There are no instrumented
+tests; screens, the code that reads and writes the SQLite database (e.g. the
+migrations and the fill of the empty pins and tags), the Keystore, the
+camera, the clipboard, and the autofill service and its screens are only
+tested by hand, see [Manual tests](#manual-tests).
 
 Lint runs in CI (`lintDebug`) and must have no errors.
 
@@ -2688,6 +2860,36 @@ release:
   value and the message names only the four. The export in the clear does
   the same, then offers to delete the file, also after an import with a
   box unticked.
+- Import from another password manager, with a made-up file of each format in
+  [Importing from other password
+  managers](#importing-from-other-password-managers), exported from the app
+  itself where you have it, with a tag or a folder, a favorite and a 2FA
+  secret where the format has them, and for Bitwarden's JSON, 1PUX and Proton
+  Pass also a card:
+  - into a vault with entries: the screen names the file, the format and the
+    number of entries, says that they are added except those the vault has,
+    and how many items can't be imported. It shows no box. A rotation keeps
+    all that. Import: the message says how many were added, the vault's own
+    entries are still there, and the new ones have their tags, pins and 2FA
+    codes. It offers to delete the file, and both answers work;
+  - importing the same file again says that 0 entries were added and how
+    many were already in the vault, also after changing the pin or the tags
+    of one of them. After changing the password of one, 1 is added;
+  - on the welcome screen of a fresh install, "Restore from a backup" with
+    such a file: the notice names it, the number of entries and that of the
+    items that can't be imported. With a new master password the list opens
+    with the entries, says how many were restored and asks whether to delete
+    the file;
+  - a CSV file with another header, an image, an empty text file and
+    Bitwarden's encrypted JSON are refused, on both screens. The error of
+    the first names the supported password managers, and that of a JSON file
+    cut off in the middle, also in `adb logcat`, has none of its text;
+  - a `.1pux` file and Bitwarden's ZIP export, each with more than 10 MB of
+    attachments, can be imported, on both screens, and so can Proton Pass's
+    ZIP export. Its export encrypted with PGP, a ZIP file of something else
+    and one cut off in the middle are refused. One picked from a cloud
+    storage app is imported too, or refused with a read error;
+  - once with the release build, which R8 shrinks.
 - Export a vault without entries and import the file into another vault:
   the screen says that it contains no entries, Import stays disabled, and
   the vault keeps its entries.
@@ -3116,11 +3318,15 @@ release:
    password change, the entry screen, the export and saves check the field
    too. For a field the list shows, also `listFieldsDecrypted()`, which the
    tests check after `decryptListFields()`.
-5. `FileExporter.createXmlTree()` and `FileImporter`'s `parseSystemNode()`.
+5. `ThirdPartyEntry.toPasswordEntry()` sets every field, so also the new
+   one, from what other password managers have for it. If it is a value of
+   the account, not one the user changes later like the tags,
+   `PasswordModel.findNew()` compares it too.
+6. `FileExporter.createXmlTree()` and `FileImporter`'s `parseSystemNode()`.
    Old files must still import without it. Increase
    `FileExporter.FORMAT_VERSION`, so earlier versions refuse the files
    instead of leaving the field out.
-6. The add, edit and show layouts and activities, `FontSetting` if it shows
+7. The add, edit and show layouts and activities, `FontSetting` if it shows
    a value. A field the editors edit, like `tags`, also goes into
    `EntryDraft`: into its `differ()`, and into the stored draft under a new
    `VERSION`, which must still read the previous one, since a logout just
@@ -3128,9 +3334,10 @@ release:
    `pinned`, stays out of `EntryDraft` and the editors' layouts;
    `EditActivity.updatePassword()` copies it from the stored entry into the
    entry it saves, which it builds from the editor's fields alone.
-7. Tests in `FileExportImportTest` and `PasswordEntryTest`, and in
-   `EntryDraftTest` for a field the editors edit.
-8. `Statistics.count()`, with a `hasX()` in `PasswordEntry` for a field
+8. Tests in `FileExportImportTest`, `PasswordEntryTest` and
+   `ThirdPartyImporterTest`, in `PasswordModelTest` for a field `findNew()`
+   compares, and in `EntryDraftTest` for a field the editors edit.
+9. `Statistics.count()`, with a `hasX()` in `PasswordEntry` for a field
    the list doesn't decrypt, its row in `StatisticsActivity`, with a label
    in `strings.xml`, and a test in `StatisticsTest`.
 
@@ -3301,12 +3508,19 @@ Use the debug app for test vaults only.
 - The 2FA codes screen redraws the bar 20 times a second.
 - Two loops read a whole stream, `FileImporter.readAll()` and
   `FileImporter.read()`; only the second has the size limit.
-- A very deeply nested import file can crash the app (`StackOverflowError`
-  is not caught). Only a file the user picks; nothing is lost.
+- A very deeply nested import file, XML or JSON, can crash the app
+  (`StackOverflowError` is not caught). Only a file the user picks; nothing
+  is lost.
 - A carriage return in a value comes back as a line feed after export and
   import, since XML normalizes line ends. Fixing it needs an escape in the
   export format.
-- Import replaces all entries; there is no merge.
+- Importing an export of Passdroid++ or Passdroid replaces all entries;
+  there is no merge. Only the entries of other password managers are added.
+- Of other password managers' exports, encrypted ones, KeePass's KDBX and
+  XML files and the exports of authenticator apps can't be imported, nor
+  can attachments, the history of passwords and passkeys.
+- An import from another password manager decrypts all entries of the vault
+  on the UI thread, as an export does.
 - The shortcut of a deleted vault stays on the home screen, disabled, until
   the user removes it: an app can't remove a shortcut from there.
 - Adding a vault's shortcut that is on the home screen already may add a

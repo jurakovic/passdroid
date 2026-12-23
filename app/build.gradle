@@ -83,7 +83,7 @@ android {
 
     testOptions {
         // FileImporter logs through android.util.Log, which is a stub in
-        // local unit tests.
+        // local unit tests. The stub of org.json is replaced below.
         unitTests.returnDefaultValues = true
     }
 }
@@ -108,4 +108,7 @@ dependencies {
     // ("BC"). The tests check that the default provider the app uses now
     // reads and writes the same data.
     testImplementation 'org.bouncycastle:bcprov-jdk18on:1.86'
+    // The import of other password managers' exports reads JSON with the
+    // platform's org.json, which is only a stub in local unit tests
+    testImplementation 'org.json:json:20261213'
 }
