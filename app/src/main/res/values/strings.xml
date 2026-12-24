@@ -17,7 +17,7 @@ so they cannot be read without it.
 \n\nPassdroid++ is based on Passdroid by Magnus Eriksson (http://passdroid.kodholken.com/).
 \n\nCopyright &#169; 2009-2019  Magnus Eriksson &lt;eriksson.mag@gmail.com&gt;, and the contributors of Passdroid.
 \n\nApplication icon by VisualPharm (http://www.visualpharm.com/).
-\n\nRoboto Mono font, Copyright 2015 The Roboto Mono Project Authors, licensed under the SIL Open Font License 1.1. ZXing and AndroidX CameraX are licensed under the Apache License 2.0.
+\n\nRoboto Mono font, Copyright 2015 The Roboto Mono Project Authors, licensed under the SIL Open Font License 1.1. ZXing and AndroidX CameraX are licensed under the Apache License 2.0. BouncyCastle, Copyright &#169; 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org), is licensed under the MIT License.
 \n\nThis program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 \n\nThis program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more details.
 \n\nYou should have received a copy of the GNU General Public License along with this program.  If not, see &lt;http://www.gnu.org/licenses/&gt;.</string>
@@ -214,10 +214,12 @@ The 2FA secrets of a file exported from Aegis or 2FAS are added to the entries o
 
 <!-- The import screen's button, which imports the file it shows -->
 <string name="import_button">Import</string>
-<!-- The import screen's button for a file encrypted with another master password -->
+<!-- The import screen's button for a file encrypted with another master password, or another app's file with a password of its own -->
 <string name="import_enter_password">Enter password</string>
 <!-- %1$s is the name of the file -->
 <string name="import_other_password">%1$s is encrypted with another master password.</string>
+<!-- The encrypted export of another app: %1$s is the name of the file, %2$s its format, e.g. "Bitwarden JSON" -->
+<string name="import_file_password">%1$s (%2$s) is encrypted with a password.</string>
 <!-- %1$s is the name of the file, %2$d the number of its entries -->
 <plurals name="import_contents">
     <item quantity="one">%1$s contains %2$d entry.</item>
@@ -284,6 +286,10 @@ They are added to the entries of their accounts, or as new entries.
 <!-- Import passwords dialog -->
 <string name="import_password_title">Import password</string>
 <string name="import_password_desc">The file could not be decrypted using the current master password. Please enter the master password that was in use when you exported the password database.</string>
+<!-- In its place for the encrypted export of another app: %1$s is its format, e.g. "Bitwarden JSON" -->
+<string name="import_file_password_desc">Enter the password of this file (%1$s), not your master password.</string>
+<!-- After a wrong password for a KeePass database, also on the welcome screen -->
+<string name="import_key_file">A database that also needs a key file or a hardware key can\'t be imported.</string>
 <string name="import_failed">Import failed.</string>
 <plurals name="import_done">
     <item quantity="one">%d entry imported.</item>
@@ -387,6 +393,9 @@ would like to transfer this entry to</string>
 <string name="restore_password_title">Backup password</string>
 <string name="restore_password_message">Enter the master password the backup was exported with.</string>
 <string name="restore_password_wrong">The password was wrong. Enter the master password the backup was exported with.</string>
+<!-- In their place for the encrypted export of another app: %1$s is its format, e.g. "Bitwarden JSON" -->
+<string name="restore_file_password_message">Enter the password of this file (%1$s).</string>
+<string name="restore_file_password_wrong">The password was wrong. Enter the password of this file (%1$s).</string>
 <!-- Asked when the backup's app settings would change the current ones, followed by those changes -->
 <string name="restore_settings_title">App settings</string>
 <string name="restore_settings_question">The backup also holds the app\'s settings, the same in every vault. Apply them? These would change:</string>

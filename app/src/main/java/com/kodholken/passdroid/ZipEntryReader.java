@@ -82,10 +82,6 @@ final class ZipEntryReader {
                start[2] == 3 && start[3] == 4;
     }
 
-    boolean contains(String name) {
-        return headers.containsKey(name);
-    }
-
     /**
      * @param maxSize the largest size of the unpacked content in bytes.
      * @return the unpacked content of an entry, or null if there is no entry

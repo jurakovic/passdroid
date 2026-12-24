@@ -55,8 +55,8 @@ import android.util.Log;
 
 /**
  * Reads a file to import: an export of Passdroid++ or the original Passdroid,
- * encrypted or in the clear, or an unencrypted export of another password
- * manager or of an authenticator app, see ThirdPartyImporter.
+ * or one of another password manager or of an authenticator app, see
+ * ThirdPartyImporter, each encrypted or in the clear.
  */
 public class FileImporter {
     // Larger files are not read, e.g. a video picked by mistake would not
@@ -64,6 +64,10 @@ public class FileImporter {
     static final int MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     private byte [] data;
+    // Another app's encrypted export, null if the file is none, or before
+    // findEncryptedExport() has looked for it
+    private EncryptedExport encryptedExport;
+    private boolean encryptedExportSought;
     private PasswordEntry[] passwordEntries;
     private Map<String, String> settings;
     private Map<String, String> vaultSettings;
@@ -85,11 +89,7 @@ public class FileImporter {
      */
     public void parse() throws FileImporterException {
         if (!isXml()) {
-            ThirdPartyImporter.Items items = ThirdPartyImporter.parse(data);
-            format = items.format;
-            authenticatorExport = items.authenticator;
-            skipped = items.skipped;
-            passwordEntries = items.toPasswordEntries();
+            setItems(ThirdPartyImporter.parse(data));
             return;
         }
 
@@ -98,6 +98,13 @@ public class FileImporter {
         } catch (IOException ex) {
             throw new FileImporterException(ex);
         }
+    }
+
+    private void setItems(ThirdPartyImporter.Items items) {
+        format = items.format;
+        authenticatorExport = items.authenticator;
+        skipped = items.skipped;
+        passwordEntries = items.toPasswordEntries();
     }
 
     /**
@@ -274,13 +281,58 @@ public class FileImporter {
         return output.toByteArray();
     }
 
+    /**
+     * @return whether the file is encrypted: an export of Passdroid++ or
+     *         Passdroid with a master password, or another app's with a
+     *         password of its own, see getEncryptedFormat().
+     * @throws FileImporterException if it is too short for any format, or
+     *         another app's encrypted export that no password opens here.
+     */
     public boolean isEncrypted() throws FileImporterException {
         if (data.length < 3) {
             throw new FileImporterException("Could not read signature");
         }
 
+        return hasOwnSignature() || findEncryptedExport() != null;
+    }
+
+    /** @return whether the file is an encrypted export of Passdroid++ or Passdroid. */
+    private boolean hasOwnSignature() {
         return hasSignature(FileExporter.ENCRYPTED_SIGNATURE) ||
                hasSignature(FileExporter.LEGACY_ENCRYPTED_SIGNATURE);
+    }
+
+    /**
+     * Look for another app's encrypted export, only once, since that may read
+     * the whole file.
+     *
+     * @return null if the file is none.
+     */
+    private EncryptedExport findEncryptedExport() throws FileImporterException {
+        if (!encryptedExportSought && !hasOwnSignature() && !isXml()) {
+            encryptedExport = ThirdPartyImporter.findEncrypted(data);
+        }
+        encryptedExportSought = true;
+        return encryptedExport;
+    }
+
+    /**
+     * @return the name of the format of another app's encrypted export, e.g.
+     *         "Bitwarden JSON", once isEncrypted() has recognized it, or null
+     *         for any other file. It has a password of its own, not a master
+     *         password of Passdroid++, so parseEncryptedWithPassword() opens
+     *         it, never parseEncrypted().
+     */
+    public String getEncryptedFormat() {
+        return encryptedExport != null ? encryptedExport.format : null;
+    }
+
+    /**
+     * @return whether another app's encrypted file may need more than a
+     *         password, see EncryptedExport.mayNeedKeyFile().
+     */
+    public boolean mayNeedKeyFile() {
+        return encryptedExport != null && encryptedExport.mayNeedKeyFile();
     }
 
     /**
@@ -409,10 +461,10 @@ public class FileImporter {
 
     /**
      * @return the name of the format of another app's export, e.g.
-     *         "Bitwarden CSV", or null for an export of Passdroid++ or
-     *         Passdroid. The entries of the former are no backup of the
-     *         vault, so they are added to it instead of replacing its
-     *         entries.
+     *         "Bitwarden CSV", once it is parsed or decrypted, or null for an
+     *         export of Passdroid++ or Passdroid. The entries of the former
+     *         are no backup of the vault, so they are added to it instead of
+     *         replacing its entries.
      */
     public String getFormat() {
         return format;
@@ -552,7 +604,7 @@ public class FileImporter {
     }
 
     /**
-     * Decrypt and parse an encrypted file.
+     * Decrypt and parse an encrypted export of Passdroid++ or Passdroid.
      *
      * @param key key derived from the master password that was used when the
      *            file was exported.
@@ -604,14 +656,16 @@ public class FileImporter {
 
     /**
      * Decrypt and parse an encrypted file using the master password that was
-     * used when the file was exported. This is slow and should not be called
-     * on the UI thread.
+     * used when the file was exported, or the password of another app's
+     * export. This is slow and should not be called on the UI thread.
      *
      * @throws FileImporterException if the password is wrong or the file is
      *         invalid.
      */
     public void parseEncryptedWithPassword(String password) throws FileImporterException {
-        if (hasSignature(FileExporter.ENCRYPTED_SIGNATURE)) {
+        if (findEncryptedExport() != null) {
+            setItems(encryptedExport.decrypt(password));
+        } else if (hasSignature(FileExporter.ENCRYPTED_SIGNATURE)) {
             EncryptedHeader header = new EncryptedHeader();
             parseEncrypted(MasterKey.deriveKey(password, header.salt,
                                                header.iterations));

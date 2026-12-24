@@ -16,8 +16,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Reads the unencrypted exports of other password managers and of
- * authenticator apps, whose format it tells by their content.
+ * Reads the exports of other password managers and of authenticator apps,
+ * whose format it tells by their content: parse() those in the clear, and
+ * findEncrypted() finds those encrypted with a password, whose content comes
+ * back to parse() once it is decrypted, see EncryptedExport.
  *
  * The files hold passwords or 2FA secrets in the clear, and the screens show
  * and log the errors. So an error never holds text of the file, nor a cause
@@ -74,9 +76,9 @@ final class ThirdPartyImporter {
     private static final String [] ZIP_ENTRIES = {
         "export.data",            // 1Password's 1PUX
         "Proton Pass/data.json",
+        "Proton Pass/data.pgp",   // Encrypted
         "data.json"               // Bitwarden
     };
-    private static final String ENCRYPTED_ZIP_ENTRY = "Proton Pass/data.pgp";
 
     private ThirdPartyImporter() {
     }
@@ -85,8 +87,7 @@ final class ThirdPartyImporter {
      * Read the file with the entries out of an export that is a ZIP file.
      *
      * @param maxSize the largest size of the unpacked file in bytes.
-     * @throws FileImporterException if there is no such file, or it is
-     *         encrypted.
+     * @throws FileImporterException if there is no such file.
      */
     static byte [] readZip(SeekableByteChannel file, int maxSize)
             throws IOException, FileImporterException {
@@ -97,11 +98,56 @@ final class ThirdPartyImporter {
                 return data;
             }
         }
-        throw zip.contains(ENCRYPTED_ZIP_ENTRY) ? encrypted() : unknownFormat();
+        throw unknownFormat();
     }
 
     /**
+     * Look whether a file is encrypted with a password of its own.
+     *
      * @param data the contents of the file.
+     * @return null for any other file, which parse() reads or refuses.
+     * @throws FileImporterException if the file is encrypted in a way no
+     *         password opens it here.
+     */
+    static EncryptedExport findEncrypted(byte [] data) throws FileImporterException {
+        if (KdbxDatabase.isKeePass(data)) {
+            return new KdbxDatabase(data);
+        }
+
+        String text;
+        JSONObject root = null;
+        try {
+            text = decode(data).trim();
+            if (text.startsWith("{")) {
+                root = parseObject(text);
+            }
+        } catch (FileImporterException ex) {
+            // No text or damaged JSON, which parse() refuses
+            return null;
+        }
+
+        if (text.startsWith(ProtonEncryptedExport.START)) {
+            return new ProtonEncryptedExport(data);
+        }
+        if (root == null) {
+            return null;
+        }
+
+        if (isAegis(root) && root.opt("db") instanceof String) {
+            return new AegisEncryptedExport(root);
+        }
+        if (isBitwardenEncrypted(root)) {
+            if (!root.optBoolean("passwordProtected")) {
+                throw new FileImporterException("The file is encrypted for one Bitwarden " +
+                        "account. Export it as \"Password protected\" instead");
+            }
+            return new BitwardenEncryptedExport(root);
+        }
+        return null;
+    }
+
+    /**
+     * @param data the contents of the file, or those decrypted.
      * @throws FileImporterException if the format isn't known, the file is
      *         encrypted or damaged, or it has nothing to import.
      */
@@ -111,8 +157,12 @@ final class ThirdPartyImporter {
             throw encrypted();
         }
 
-        Items items = text.trim().startsWith("{") ? parseJson(text) :
-                                                    CsvImporter.parse(text);
+        return checkNotEmpty(text.trim().startsWith("{") ? parseJson(text) :
+                                                           CsvImporter.parse(text));
+    }
+
+    /** @throws FileImporterException if a file has nothing to import. */
+    static Items checkNotEmpty(Items items) throws FileImporterException {
         if (items.entries.isEmpty()) {
             throw new FileImporterException(items.authenticator ?
                     "The file has no 2FA secrets to import" :
@@ -123,16 +173,8 @@ final class ThirdPartyImporter {
 
     /** Parse a JSON file, whose format shows in the keys of its object. */
     private static Items parseJson(String text) throws FileImporterException {
-        JSONObject root;
-        try {
-            root = new JSONObject(text);
-        } catch (JSONException ex) {
-            // Without the exception, whose message holds the whole text on
-            // Android
-            throw new FileImporterException("The file is damaged, it is not valid JSON");
-        }
-
-        if (root.optBoolean("encrypted")) {
+        JSONObject root = parseObject(text);
+        if (isBitwardenEncrypted(root)) {
             throw encrypted();
         }
         if (root.has("items")) {
@@ -144,7 +186,7 @@ final class ThirdPartyImporter {
         if (root.has("vaults")) {
             return ProtonPassImporter.parse(root);
         }
-        if (root.has("header") && root.has("db")) {
+        if (isAegis(root)) {
             // Encrypted, the content is a text
             if (root.opt("db") instanceof String) {
                 throw encrypted();
@@ -161,6 +203,31 @@ final class ThirdPartyImporter {
         throw unknownFormat();
     }
 
+    private static boolean isBitwardenEncrypted(JSONObject root) {
+        // The content of Proton Pass's encrypted export may say so too, but
+        // has its vaults in the clear
+        return root.optBoolean("encrypted") && !root.has("vaults");
+    }
+
+    private static boolean isAegis(JSONObject root) {
+        return root.has("header") && root.has("db");
+    }
+
+    /** @return the object a JSON file consists of. */
+    static JSONObject parseObject(String text) throws FileImporterException {
+        try {
+            return new JSONObject(text);
+        } catch (JSONException ex) {
+            // Without the exception, whose message holds the whole text on
+            // Android
+            throw new FileImporterException("The file is damaged, it is not valid JSON");
+        }
+    }
+
+    /**
+     * For a file that findEncrypted() doesn't know, such as the one of 2FAS,
+     * and one that is encrypted inside another.
+     */
     private static FileImporterException encrypted() {
         return new FileImporterException("The file is encrypted, export it " +
                                          "without encryption");
@@ -170,7 +237,7 @@ final class ThirdPartyImporter {
         return new FileImporterException("Unknown format. Passdroid++ imports its " +
                 "own exports and those of Bitwarden, 1Password, Proton Pass, " +
                 "LastPass, KeePassXC, KeePass, Firefox, Apple Passwords, Chrome, " +
-                "Aegis and 2FAS");
+                "Aegis and 2FAS, and KeePass databases (KDBX 4)");
     }
 
     /**
@@ -178,7 +245,7 @@ final class ThirdPartyImporter {
      *         encoding, and a file that isn't text, is refused: read as
      *         UTF-8 anyway, it would import damaged passwords.
      */
-    private static String decode(byte [] data) throws FileImporterException {
+    static String decode(byte [] data) throws FileImporterException {
         String text;
         try {
             text = StandardCharsets.UTF_8.newDecoder()
@@ -203,6 +270,15 @@ final class ThirdPartyImporter {
         Object value = object.opt(key);
         return value instanceof String || value instanceof Number ||
                value instanceof Boolean ? value.toString() : "";
+    }
+
+    /** @return a whole number of a JSON object, -1 if there is none. */
+    static int number(JSONObject object, String key) {
+        try {
+            return Integer.parseInt(string(object, key));
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
     }
 
     /**

@@ -75,20 +75,21 @@ import android.window.OnBackInvokedDispatcher;
  *   nothing then, also when the logout delay has passed while the key was
  *   derived and the timeout broadcast hasn't come yet.
  *
- * The backup may also be the unencrypted export of another password manager
- * or of an authenticator app, whose entries then fill the new vault; the
- * notice says how many of its items can't be imported.
+ * The backup may also be the export of another password manager or of an
+ * authenticator app, whose entries then fill the new vault; the notice says
+ * how many of its items can't be imported.
  *
  * A restore reads the file and, for an encrypted one, asks for the password
  * it was exported with. If the app's settings in the file would change the
  * current ones, it asks whether to apply them. The backup's password can be
- * kept as the master password; otherwise, and for a file in the clear, the
- * backup waits for a master password in the screen's fields. Either way the
- * key record is created as in a setup, and after the login the entries of
- * the file and the vault's settings in it are stored, then the app's
- * settings in it applied if the user chose to. A waiting backup is dropped
- * when the screen leaves the foreground, so nobody can finish it with a
- * password of their own later.
+ * kept as the master password; otherwise, and for a file in the clear or of
+ * another app, the backup waits for a master password in the screen's fields:
+ * the password of another app, or one made for a file, is no good master
+ * password. Either way the key record is created as in a setup, and after the
+ * login the entries of the file and the vault's settings in it are stored,
+ * then the app's settings in it applied if the user chose to. A waiting backup
+ * is dropped when the screen leaves the foreground, so nobody can finish it
+ * with a password of their own later.
  */
 public class InitializeActivity extends Activity {
     // Add a vault from the login screen, while logged out, and log into it
@@ -569,7 +570,8 @@ public class InitializeActivity extends Activity {
     }
 
     /**
-     * Ask for the password an encrypted backup was exported with.
+     * Ask for the password an encrypted backup was exported with: a master
+     * password, or for another app's file its own.
      *
      * @param wrong true if the password entered before was wrong.
      */
@@ -580,10 +582,23 @@ public class InitializeActivity extends Activity {
         final EditText field = (EditText) view.findViewById(R.id.dialog_password);
         FontSetting.applyToPasswordField(field);
 
+        String format = importer.getEncryptedFormat();
+        String message;
+        if (format == null) {
+            message = getString(wrong ? R.string.restore_password_wrong :
+                                        R.string.restore_password_message);
+        } else {
+            message = getString(wrong ? R.string.restore_file_password_wrong :
+                                        R.string.restore_file_password_message, format);
+            if (wrong && importer.mayNeedKeyFile()) {
+                message += "\n\n" + getString(R.string.import_key_file);
+            }
+            field.setHint(R.string.password);
+        }
+
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(R.string.restore_password_title)
-            .setMessage(wrong ? R.string.restore_password_wrong :
-                                R.string.restore_password_message)
+            .setMessage(message)
             .setView(view)
             .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
                 @Override
@@ -687,8 +702,8 @@ public class InitializeActivity extends Activity {
     }
 
     /**
-     * Let the backup wait for a master password, and for an encrypted one
-     * offer to keep its password.
+     * Let the backup wait for a master password, and for an encrypted export
+     * of Passdroid++ or Passdroid offer to keep its password.
      *
      * @param password      the password an encrypted backup was decrypted
      *                      with, or null for a file in the clear.
@@ -700,7 +715,7 @@ public class InitializeActivity extends Activity {
                                  boolean applySettings) {
         setRestore(new PendingRestore(uri, grantFlags, name, importer,
                                       password == null, applySettings));
-        if (password != null) {
+        if (password != null && importer.getEncryptedFormat() == null) {
             askKeepPassword(password);
         }
     }
