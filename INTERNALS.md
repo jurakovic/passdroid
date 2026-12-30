@@ -535,7 +535,8 @@ platform base classes, and `SherlockTimeoutActivity` is identical to
   process. It finishes in `onResume()` when that login is over
   (`isLoginOver()`), whichever way it ended. The list and the add and edit
   screens check it in `onCreate()` too, before they show a dialog or listen
-  for the logout.
+  for the logout. The add and edit screens first run `Session.logoutIfDue()`
+  there, see [Screens and data flow](#screens-and-data-flow).
 
 So a screen also finishes if the user has logged in again before it came
 back, e.g. to fill a login into another app: the vault logged into now may
@@ -579,7 +580,8 @@ over, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
 - `VaultShortcutActivity` runs `logoutIfDue()` alone, which leaves a running
   timer as it is. It may bring the app to the front with another app's
   screen on top, such as the file picker. Then no screen of the session
-  resumes and pauses again, which would set the timer again.
+  resumes and pauses again, which would set the timer again. The add and
+  edit screens run it in `onCreate()`, before `onResume()` clears the timer.
 - While the system file or image picker, the camera permission dialog,
   Android's dialog that sets the autofill service, or the home screen's
   dialog that adds a vault's shortcut, is open for the app,
@@ -1147,9 +1149,15 @@ by design: the login and password of the entry the user picked, in a
   In a later login the screen finishes instead, and neither deletes nor
   replaces a draft, its own or that of the vault logged into now. Recreated
   by Android, it finishes in `onCreate()` already, before it registers its
-  logout listener: `onResume()` first ends a session whose logout is due,
-  and the listener would then store the fields that Android restored, those
-  without the password, 2FA secret and note, in the vault logged into now.
+  logout listener. It first runs `Session.logoutIfDue()` there, so that it
+  also finishes if the logout of its own login is due when the user comes
+  back. Left to `onResume()`, a due logout would have the listener store the
+  fields that Android restored, those without the password, 2FA secret and
+  note, over the full draft from when the screen stopped, or in the vault
+  logged into since. After a rotation, which keeps every field
+  (`getLastNonConfigurationInstance()`), a due logout is left to
+  `onResume()`, and the listener stores them: a screen that was only paused,
+  e.g. in split screen before Android 10, has no draft yet.
 
   A save and Discard delete it, as does Discard in the list's offer after
   the next login. With `EXTRA_DRAFT`, the screen fills its
@@ -3431,6 +3439,13 @@ release:
   it was. Turning the screen off with the editor in front, then logging in,
   offers the draft too. Without changes, or after Back and Discard, nothing
   is offered.
+- With the developer option "Don't keep activities" on and "Log out on
+  close" off, on Android 14 or later, on the add screen type a system and a
+  note and generate a password, then switch to another app, after half a
+  minute turn the screen off for a minute, and come back: the login screen.
+  After the login the list offers the unsaved entry, and Continue shows the
+  note and the generated password too. The same with a changed password on
+  the edit screen.
 - In a debug build, open an entry's edit screen and change the password,
   then make the database read-only with
   `adb shell run-as com.jurakovic.passdroid.debug chmod 400 databases/password.db`.

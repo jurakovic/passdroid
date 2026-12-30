@@ -284,7 +284,9 @@ public class Session {
      * is due whose broadcast hasn't come yet: the timeout has passed, or the
      * device has slept, since the application went to the background. Unlike
      * clearTimeoutTimer(), it leaves a running timer as it is, for a caller
-     * after which no screen of the session may come to the front.
+     * after which no screen of the session may come to the front, or before
+     * the onResume() that clears it, as in onCreate() of the add and edit
+     * screens.
      */
     public static void logoutIfDue(Context context) {
         Session session = getInstance();

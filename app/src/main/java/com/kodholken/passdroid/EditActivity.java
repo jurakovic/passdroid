@@ -80,10 +80,20 @@ public class EditActivity extends SherlockTimeoutActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // A screen that Android recreated, other than for a rotation, comes
+        // back without the password, 2FA secret and note, which aren't in its
+        // saved state. So a logout that is due happens here, before the
+        // screen listens for it: in onResume(), the logout listener would
+        // store the other fields over the draft of when the screen stopped,
+        // which has them all. After a rotation, which keeps every field, the
+        // listener stores them: a screen that was only paused has no draft.
+        if (getLastNonConfigurationInstance() == null) {
+            Session.logoutIfDue(this);
+        }
+
         // Recreated after its login has ended, also when the user has logged
-        // in again since. Not left to onResume(), which first ends a session
-        // whose logout is due: the logout listener would store the restored
-        // fields as a draft in the vault logged into now.
+        // in again since. Not left to onResume(), so that the screen never
+        // listens for the logout of the vault logged into now.
         if (isLoginOver()) {
             finish();
             return;
