@@ -265,10 +265,16 @@ public class PasswordModel {
 
     /**
      * @return the values of an entry to write, encrypted.
-     * @throws SQLException if one can't be encrypted, so that
-     *         storePasswords() rolls back and the entries stay as they were.
+     * @throws SQLException if the entry is too large to be loaded again, see
+     *         PasswordEntry.isTooLarge(), or a value can't be encrypted, so
+     *         that storePasswords() rolls back and the entries stay as they
+     *         were.
      */
     private static ContentValues encryptedValues(PasswordEntry entry, byte [] key) {
+        if (entry.isTooLarge()) {
+            throw new SQLException("Entry too large");
+        }
+
         entry.encryptAll(key);
         if (!entry.isEncrypted()) {
             throw new SQLException("Encryption failed");

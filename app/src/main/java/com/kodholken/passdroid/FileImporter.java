@@ -86,6 +86,9 @@ public class FileImporter {
 
     /**
      * Parse a file in the clear.
+     *
+     * @throws FileImporterException if the file is invalid or has an entry
+     *         that is too large, see checkEntrySizes().
      */
     public void parse() throws FileImporterException {
         if (!isXml()) {
@@ -98,13 +101,34 @@ public class FileImporter {
         } catch (IOException ex) {
             throw new FileImporterException(ex);
         }
+        checkEntrySizes();
     }
 
-    private void setItems(ThirdPartyImporter.Items items) {
+    private void setItems(ThirdPartyImporter.Items items) throws FileImporterException {
         format = items.format;
         authenticatorExport = items.authenticator;
         skipped = items.skipped;
         passwordEntries = items.toPasswordEntries();
+        checkEntrySizes();
+    }
+
+    /**
+     * Refuse the file as a whole if one of its entries is too large to be
+     * loaded once it is stored, see PasswordEntry.isTooLarge(). An import may
+     * replace all entries of the vault, so leaving one out could lose it.
+     */
+    private void checkEntrySizes() throws FileImporterException {
+        for (PasswordEntry entry : passwordEntries) {
+            if (entry.isTooLarge()) {
+                // The import screen offers a file that has entries, also
+                // after a rotation
+                passwordEntries = null;
+                // Without the name of the entry: the error is logged, see
+                // ThirdPartyImporter
+                throw new FileImporterException("An entry has more than 1.5 MB of text, " +
+                        "e.g. in its note, which is too much to store");
+            }
+        }
     }
 
     /**
@@ -125,7 +149,8 @@ public class FileImporter {
     }
 
     /**
-     * Parse the XML of an export of Passdroid++ or Passdroid.
+     * Parse the XML of an export of Passdroid++ or Passdroid. The caller
+     * checks the entries with checkEntrySizes().
      */
     public void parse(InputStream input) throws FileImporterException {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
@@ -608,7 +633,8 @@ public class FileImporter {
      *
      * @param key key derived from the master password that was used when the
      *            file was exported.
-     * @throws FileImporterException if the key is wrong or the file is invalid.
+     * @throws FileImporterException if the key is wrong, or the file is
+     *         invalid or has an entry that is too large, see checkEntrySizes().
      */
     public void parseEncrypted(byte[] key) throws FileImporterException {
         if (hasSignature(FileExporter.ENCRYPTED_SIGNATURE)) {
@@ -628,6 +654,7 @@ public class FileImporter {
             // The file is authenticated, so the key was right and the errors
             // from here on are errors of the file
             parse(new ByteArrayInputStream(decrypted));
+            checkEntrySizes();
             return;
         }
 
@@ -652,6 +679,8 @@ public class FileImporter {
         } catch (FileImporterException ex) {
             throw FileImporterException.wrongKey(ex.getMessage());
         }
+        // The file was parsed, so the key was right
+        checkEntrySizes();
     }
 
     /**
@@ -659,8 +688,8 @@ public class FileImporter {
      * used when the file was exported, or the password of another app's
      * export. This is slow and should not be called on the UI thread.
      *
-     * @throws FileImporterException if the password is wrong or the file is
-     *         invalid.
+     * @throws FileImporterException if the password is wrong, or the file is
+     *         invalid or has an entry that is too large, see checkEntrySizes().
      */
     public void parseEncryptedWithPassword(String password) throws FileImporterException {
         if (findEncryptedExport() != null) {

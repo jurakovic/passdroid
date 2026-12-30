@@ -199,7 +199,8 @@ on in Settings.
   vault's shortcut, is open for Passdroid++, you get at least 2 minutes.
 - Logging out forgets the key and everything that was decrypted.
 - Unsaved changes on the add or edit screen are kept, encrypted, and
-  offered after the next login.
+  offered after the next login, unless the entry has more than 1.5 MB of
+  text.
 
 ### Clipboard
 
@@ -331,6 +332,9 @@ offered there.
 - A file to import can have at most 10 MB. In a ZIP file of another password
   manager, only the file with the entries counts, not the attachments; a
   KeePass database counts with its attachments.
+- An entry can have at most 1.5 MB of text. A file with a larger one, e.g.
+  with a very long note, is refused, since Android couldn't load the entry
+  again: shorten its text in the other app and export again.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
 - **Restore a backup on the welcome screen**, before setting up a master
   password: "Restore from a backup" picks the file. For an encrypted one,
@@ -589,8 +593,9 @@ of Passdroid++.
 - Android backup is off, the keyboard and autofill are kept out of what you
   type, and passwords are hidden from accessibility services.
 - Imports read at most 10 MB, counted unpacked in a ZIP file, and reject XML
-  that could expand to huge amounts of text, and other apps' encrypted files
-  that would take too much memory or time to open.
+  that could expand to huge amounts of text, entries of more than 1.5 MB of
+  text, which would keep the vault from opening again, and other apps'
+  encrypted files that would take too much memory or time to open.
 - Uses the standard crypto provider instead of Android's deprecated
   BouncyCastle one. The encryption is the same.
 - Generated passwords are 17 characters long by default instead of 10.

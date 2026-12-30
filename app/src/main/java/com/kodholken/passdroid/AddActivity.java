@@ -210,8 +210,9 @@ public class AddActivity extends SherlockTimeoutActivity {
 
     /**
      * Stores the changes as a draft before the key is wiped, whatever the
-     * reason for the logout, and empties the fields: the screen is finished
-     * after a logout, and the values shouldn't stay in memory until then.
+     * reason for the logout, unless they are too large (EntryDraft), and
+     * empties the fields: the screen is finished after a logout, and the
+     * values shouldn't stay in memory until then.
      */
     private final Session.LogoutListener logoutListener = new Session.LogoutListener() {
         @Override
@@ -329,6 +330,11 @@ public class AddActivity extends SherlockTimeoutActivity {
         // Normalized only for the database: readFields() gives the tags as
         // they were typed, which hasChanges() compares
         entry.setDecTags(Tags.normalize(entry.getDecTags()));
+
+        if (entry.isTooLarge()) {
+            showNotSaved(getString(R.string.error_entry_too_large));
+            return;
+        }
 
         entry.encryptAll(key);
         if (!entry.isEncrypted()) {

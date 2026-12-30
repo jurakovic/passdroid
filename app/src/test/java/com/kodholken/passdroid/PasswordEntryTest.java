@@ -56,6 +56,14 @@ public class PasswordEntryTest {
                           StandardCharsets.UTF_8);
     }
 
+    private static String repeat(String text, int count) {
+        StringBuilder result = new StringBuilder(text.length() * count);
+        for (int i = 0; i < count; i++) {
+            result.append(text);
+        }
+        return result.toString();
+    }
+
     // Lengths around the block size, where the padding differs
     private static final String [] VALUES = {
         "", "a", "fifteen chars..", "sixteen chars...", "seventeen chars..",
@@ -135,6 +143,78 @@ public class PasswordEntryTest {
         entry.decryptAll(key);
 
         assertEquals("secret", entry.getDecPassword());
+    }
+
+    @Test
+    public void encryptedLengthIsThatOfTheEncryptedValues() {
+        byte [] key = randomBytes(32);
+
+        // Characters of 1, 2, 3 and 4 bytes in UTF-8
+        for (String character : new String [] { "a", "å", "€", "😀" }) {
+            for (int count = 0; count <= 70; count++) {
+                String value = repeat(character, count);
+                PasswordEntry entry = new PasswordEntry();
+                entry.setDecSystem("Mail");
+                entry.setDecUsername("a" + value);
+                entry.setDecPassword(value);
+                entry.setDecTags(value + "ab");
+                assertEncryptedLength(entry, key);
+
+                // The fields that can be null
+                entry.setDecNote(value + "abc");
+                entry.setDecUrl("");
+                entry.setDecEmail(value);
+                entry.setDecTotp(value + value);
+                entry.setDecDate("2026-10-25T14:30");
+                assertEncryptedLength(entry, key);
+            }
+        }
+    }
+
+    private static void assertEncryptedLength(PasswordEntry entry, byte [] key) {
+        entry.encryptAll(key);
+        assertTrue(entry.isEncrypted());
+
+        // All but the pin
+        String [] fields = {
+            entry.getEncSystem(), entry.getEncUsername(), entry.getEncPassword(),
+            entry.getEncNote(), entry.getEncUrl(), entry.getEncEmail(),
+            entry.getEncTotp(), entry.getEncDate(), entry.getEncTags()
+        };
+        int length = 0;
+        for (String encrypted : fields) {
+            length += encrypted != null ? encrypted.length() : 0;
+        }
+        assertEquals(length, entry.encryptedLength());
+    }
+
+    @Test
+    public void anEntryOfMoreThanOneAndAHalfMegabytesIsTooLarge() {
+        PasswordEntry entry = new PasswordEntry();
+        assertFalse(entry.isTooLarge());
+
+        entry.setDecSystem("Mail");
+        entry.setDecUsername("alice");
+        entry.setDecPassword("secret");
+        entry.setDecTags("");
+        assertFalse(entry.isTooLarge());
+
+        entry.setDecNote(repeat("x", 1499000));
+        assertFalse(entry.isTooLarge());
+        entry.setDecNote(repeat("x", 1500000));
+        assertTrue(entry.isTooLarge());
+
+        // The bytes count, not the characters
+        entry.setDecNote(repeat("€", 499600));
+        assertFalse(entry.isTooLarge());
+        entry.setDecNote(repeat("€", 500000));
+        assertTrue(entry.isTooLarge());
+
+        // All fields together
+        entry.setDecNote(repeat("x", 800000));
+        assertFalse(entry.isTooLarge());
+        entry.setDecUrl(repeat("x", 800000));
+        assertTrue(entry.isTooLarge());
     }
 
     private static PasswordEntry encryptedEntry(byte [] key) {

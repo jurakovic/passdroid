@@ -382,6 +382,8 @@ would like to transfer this entry to</string>
 <string name="error_storage_full">the storage is full</string>
 <string name="error_logged_out">you have been logged out</string>
 <string name="error_not_encrypted">it could not be encrypted</string>
+<!-- See PasswordEntry.isTooLarge() -->
+<string name="error_entry_too_large">it has more than 1.5 MB of text</string>
 <!-- Restoring a backup on the welcome screen, see InitializeActivity -->
 <string name="restore_backup">Restore from a backup</string>
 <string name="restore_cancel">Cancel restore</string>

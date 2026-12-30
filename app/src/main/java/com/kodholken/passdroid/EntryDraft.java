@@ -9,7 +9,8 @@ import android.database.SQLException;
  * The unsaved changes of the add or edit screen, kept as a draft in the
  * system table when the user is logged out, or when the screen stops, e.g.
  * before Android kills the process in the background. The list offers it
- * after the next login.
+ * after the next login. Changes that are too large to be loaded again aren't
+ * kept, see encrypt().
  *
  * A draft is encrypted with the vault key like an entry, so it can only be
  * read after a login with the same master password. There is at most one.
@@ -50,13 +51,14 @@ public final class EntryDraft {
      * @param values  the decrypted values of the editor's fields. They are
      *                not changed; an encrypted copy is stored.
      * @param entryId the id of the edited entry, -1 for a new entry.
-     * @return false if the draft could not be encrypted or stored.
+     * @return false if the draft is too large, see encrypt(), or could not
+     *         be encrypted or stored.
      */
     public static boolean save(Context context, byte [] key,
                                PasswordEntry values, long entryId) {
         String value = encrypt(key, values, entryId, System.currentTimeMillis());
         if (value == null) {
-            Utils.error("The draft could not be encrypted");
+            Utils.error("The draft is too large or could not be encrypted");
             return false;
         }
 
@@ -109,11 +111,13 @@ public final class EntryDraft {
 
     /**
      * @return the stored text of a draft of these values, or null if a
-     *         value could not be encrypted.
+     *         value could not be encrypted, or if they are too large to be
+     *         loaded again, as for an entry (PasswordEntry.isTooLarge()): the
+     *         list loads the draft after every login.
      */
     static String encrypt(byte [] key, PasswordEntry values, long entryId,
                           long savedAt) {
-        if (key == null) {
+        if (key == null || values.isTooLarge()) {
             return null;
         }
 
