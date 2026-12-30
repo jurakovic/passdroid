@@ -296,7 +296,8 @@ prompt "Enter your master password". `onResume()` updates it, after
     added"; Back returns there too. It is a screen of the session, though
     it doesn't extend a timeout base class: it registers the timeout
     receiver, counts its resumes and pauses in the session, and finishes
-    when it finds the user logged out, as those do (see
+    when it comes back after the login it was started in has ended, also if
+    the user has logged in again since, as those do (see
     [Logging out](#logging-out)). So the logout timer starts only when the
     app goes to the background, and a logout, by the timeout or when the
     screen turns off, finishes it and creates nothing, also while the key
@@ -355,8 +356,8 @@ the shortcut, and `VaultShortcutActivity` is the screen it starts.
   of the app's task if there is none, and the `MainActivity` it starts would
   then finish, see [Startup and navigation](#startup-and-navigation).
 - It first runs `Session.logoutIfDue()`, so a session whose logout is due
-  ends before the check, and then does what `VaultShortcuts.actionFor()`
-  says:
+  ends before the check, and its open screens close. Then it does what
+  `VaultShortcuts.actionFor()` says:
   - **Logged out** (`SWITCH`): it makes the vault current and starts
     `MainActivity` with `FLAG_ACTIVITY_CLEAR_TASK`, which closes the app's
     open screens. `MainActivity` prepares the vault's database and starts
@@ -506,9 +507,10 @@ the decrypted entries. A `Session.LogoutListener`
 a `RuntimeException` is logged and the logout goes on. `logout()` (the menu
 item and back on the list) also sets `loggedOutByUser`, so the login screen
 doesn't open the fingerprint prompt right away. `logoutAndClose()`, for a
-logout from outside the screens of the session (when the screen turns off,
-and by the shortcut of another vault), doesn't set it, and sends the timeout
-broadcast, so that the open screens finish.
+logout that neither the user nor the timeout broadcast makes (when the
+screen turns off, when `logoutIfDue()` finds a logout due, and by the
+shortcut of another vault), doesn't set it, and sends the timeout broadcast,
+so that the open screens finish.
 
 Activities that show data extend one of four base classes:
 `TimeoutActivity`, `TimeoutListActivity`, `TimeoutPreferenceActivity` and
@@ -526,8 +528,29 @@ platform base classes, and `SherlockTimeoutActivity` is identical to
 - counts resumes and pauses in the session. When the count drops to 0, the
   app has gone to the background (or to another app's activity) and
   `Session.setTimeoutTimer()` runs. `onResume()` runs
-  `Session.clearTimeoutTimer()` and finishes the activity if the session is
-  no longer logged in.
+  `Session.clearTimeoutTimer()`,
+- belongs to the login it was started in: it keeps the number of that login
+  (`Session.getLoginId()`), also in its saved state (`session_login`), so
+  that it still belongs to it when Android recreates it, also in a later
+  process. It finishes in `onResume()` when that login is over
+  (`isLoginOver()`), whichever way it ended. The list and the add and edit
+  screens check it in `onCreate()` too, before they show a dialog or listen
+  for the logout. The add and edit screens first run `Session.logoutIfDue()`
+  there, see [Screens and data flow](#screens-and-data-flow).
+
+So a screen also finishes if the user has logged in again before it came
+back, e.g. to fill a login into another app: the vault logged into now may
+be another one, which the screen must not show or change. The timeout
+broadcast alone wouldn't do, since a screen that Android has destroyed has
+no receiver, and the receivers ignore a broadcast that comes after the next
+login. After a login to the same vault a screen finishes too, since the
+logout has emptied the editors, and only a new list offers their draft (see
+[Screens and data flow](#screens-and-data-flow)). Below the list, the login
+screen then finishes, since the user is logged in, and `MainActivity` starts
+a new list. A rotation, a theme change and a new master password leave the
+login, and so the screens, as they are. A subclass that loads, shows or
+deletes something in `onResume()` first checks `isFinishing()`, after
+`super.onResume()`.
 
 `LoginActivity` and `InitializeActivity` don't extend one of them, so they
 set `FLAG_SECURE` themselves, first thing in `onCreate()`, as does the
@@ -538,9 +561,9 @@ runs `Session.logoutIfDue()` before it checks the login. The autofill picker
 is a `TimeoutListActivity` like the list, though it runs in the task of
 another app, see [Autofill](#autofill). `InitializeActivity`
 adding a vault from Settings is a screen of the session all the same, and
-does the rest itself: the timeout receiver, the resume counting, and
-finishing in `onResume()` if the session is no longer logged in, see
-[Choosing and adding a vault](#choosing-and-adding-a-vault).
+does the rest itself: the timeout receiver, the resume counting, keeping the
+login it was started in, and finishing in `onResume()` when that login is
+over, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
 
 ### The timeout
 
@@ -550,21 +573,28 @@ finishing in `onResume()` if the session is no longer logged in, see
   timeout broadcast, as an immutable `PendingIntent` limited to the app's
   package.
 - `clearTimeoutTimer()` cancels the alarm and logs out **if the deadline has
-  passed** (`logoutIfDue()`). The alarm is inexact, and since Android 14
-  broadcasts are held back while the app is cached, so the check on return
-  is what actually enforces the timeout.
+  passed** (`logoutIfDue()`), with `logoutAndClose()`, so that all open
+  screens close, not only the one that comes back. The alarm is inexact, and
+  since Android 14 broadcasts are held back while the app is cached, so the
+  check on return is what actually enforces the timeout.
 - `VaultShortcutActivity` runs `logoutIfDue()` alone, which leaves a running
   timer as it is. It may bring the app to the front with another app's
   screen on top, such as the file picker. Then no screen of the session
-  resumes and pauses again, which would set the timer again.
+  resumes and pauses again, which would set the timer again. The add and
+  edit screens run it in `onCreate()`, before `onResume()` clears the timer.
 - While the system file or image picker, the camera permission dialog,
   Android's dialog that sets the autofill service, or the home screen's
   dialog that adds a vault's shortcut, is open for the app,
   `setExtendedTimeout(true)` makes the delay at least 2 minutes. The
   activity that started the picker calls `clearTimeoutTimer()`
   itself in `onActivityResult()`, which runs before `onResume()`, and
-  finishes if the session ended. The home screen's dialog gives no result,
-  so there only the next `onResume()` clears the timer.
+  finishes if the session ended. The export and the import screen finish
+  there also if the user has logged in again since (`isLoginOver()`):
+  otherwise the export would write the entries of the vault logged into now
+  to a file chosen for another one. The other screens at most fill their
+  own fields or lists from the result, and `onResume()` then finishes them.
+  The home screen's dialog gives no result, so there only the next
+  `onResume()` clears the timer.
 - **The alarm outlives the process** that set it, which an update or
   swiping the app away from the recent apps ends. So `setTimeoutTimer()`
   and `clearTimeoutTimer()` look its `PendingIntent` up (the same intent,
@@ -573,7 +603,9 @@ finishing in `onResume()` if the session is no longer logged in, see
   `Session.isTimeoutDue()`: the session has already ended, or its own
   deadline has passed. They ignore any other timeout broadcast, so the alarm
   of an earlier process, or a broadcast held back past a later login,
-  doesn't end the session.
+  doesn't end the session. The screens of the earlier login that such a
+  broadcast was meant for finish when they resume, see
+  [Logging out](#logging-out).
 - Each automatic logout logs its reason with `Utils.debug()`, and the
   receivers log each broadcast they get, ignored or not
   (`adb logcat -s Passdroid`).
@@ -597,7 +629,7 @@ finishing in `onResume()` if the session is no longer logged in, see
   (`elapsedRealtime() - uptimeMillis()`, the uptime clock stops while the
   device sleeps) with the value recorded when the app went to the
   background. If the device slept for more than a second, the
-  screen was off, and the user is logged out.
+  screen was off, and the user is logged out and the open screens close.
 
 ### Background work
 
@@ -614,11 +646,17 @@ broadcast and the end of the screen come later. So a completion that
 changes the current vault, a master password change or the deletion of a
 vault, first checks `Session.isSameLogin()` with the `getLoginId()` of when
 the work was started, a number that is different for every login. If it isn't
-the same login, the screen finishes and nothing is changed. The login screen
-checks the vault instead, see
+the same login, the screen finishes and nothing is changed. The check of the
+master password before an unencrypted export does the same with the login of
+its screen (`isLoginOver()`). The login screen checks the vault instead, see
 [Choosing and adding a vault](#choosing-and-adding-a-vault). Copying or
 moving an entry decrypts the entry with the key of the session first, which
 fails with another vault's.
+
+The number is also different for a login in a later process, since a process
+starts counting at a random number. The screens of the session need that:
+they keep the number of their login in their saved state, which outlives the
+process, see [Logging out](#logging-out).
 
 ## Master key
 
@@ -1105,8 +1143,21 @@ by design: the login and password of the entry the user picked, in a
     a logout;
   - when the screen stops without finishing or rotating, e.g. for the
     generator or another app, since Android may kill the process in the
-    background without a logout. `onResume()` deletes it again while the
-    user is still logged in, since the screen still has the changes.
+    background without a logout. `onResume()` deletes it again if it is
+    still the same login, since the screen still has the changes.
+
+  In a later login the screen finishes instead, and neither deletes nor
+  replaces a draft, its own or that of the vault logged into now. Recreated
+  by Android, it finishes in `onCreate()` already, before it registers its
+  logout listener. It first runs `Session.logoutIfDue()` there, so that it
+  also finishes if the logout of its own login is due when the user comes
+  back. Left to `onResume()`, a due logout would have the listener store the
+  fields that Android restored, those without the password, 2FA secret and
+  note, over the full draft from when the screen stopped, or in the vault
+  logged into since. After a rotation, which keeps every field
+  (`getLastNonConfigurationInstance()`), a due logout is left to
+  `onResume()`, and the listener stores them: a screen that was only paused,
+  e.g. in split screen before Android 10, has no draft yet.
 
   A save and Discard delete it, as does Discard in the list's offer after
   the next login. With `EXTRA_DRAFT`, the screen fills its
@@ -1339,16 +1390,17 @@ passwords in the system process.
 - **`AutofillActivity`**, a translucent trampoline with `FLAG_SECURE` and no
   layout, which the system starts in the task of the app that asks. It first
   runs `Session.clearTimeoutTimer()`, so a session whose logout is due ends
-  before the check. Logged in, it starts the picker for a result, which
-  fills from the vault the user is logged into. Logged out, it does what
-  `MainActivity` does before the login screen (`Vaults.checkCurrent()`,
-  `verifyTable()`, `DbMigration.preLoginMigration()`), says to set up
-  Passdroid++ first if there is no vault, and otherwise starts
-  `LoginActivity` with `EXTRA_FOR_RESULT` for a result, then the picker. It
-  passes the picker's result on with `setResult()` and finishes; a cancel at
-  either step finishes it with `RESULT_CANCELED`, which fills nothing. It
-  starts nothing again after a recreation (`savedInstanceState != null`):
-  the result of the screen it started still comes to it.
+  before the check, and its open screens, in the app's own task, close.
+  Logged in, it starts the picker for a result, which fills from the vault
+  the user is logged into. Logged out, it does what `MainActivity` does
+  before the login screen (`Vaults.checkCurrent()`, `verifyTable()`,
+  `DbMigration.preLoginMigration()`), says to set up Passdroid++ first if
+  there is no vault, and otherwise starts `LoginActivity` with
+  `EXTRA_FOR_RESULT` for a result, then the picker. It passes the picker's
+  result on with `setResult()` and finishes; a cancel at either step
+  finishes it with `RESULT_CANCELED`, which fills nothing. It starts nothing
+  again after a recreation (`savedInstanceState != null`): the result of the
+  screen it started still comes to it.
 - **`LoginActivity` with `EXTRA_FOR_RESULT`** is the login screen as usual,
   with the password or the fingerprint, the migrations and the upgrade of a
   legacy key, so the key is in `Session`'s memory as after any login. It
@@ -2435,8 +2487,9 @@ Other settings:
   across a rotation with `RetainedText` in
   `onRetainNonConfigurationInstance()` instead, which stays in the process.
   After the process has been killed, the screens of a session finish
-  themselves, so their text would be of no use, and the login and setup
-  screens start with empty fields.
+  themselves, also if the user has logged in again since, so their text
+  would be of no use, and the login and setup screens start with empty
+  fields.
 - Only `MainActivity` and the autofill service are exported, the service
   only with `android:permission="android.permission.BIND_AUTOFILL_SERVICE"`,
   which only the system holds, so no app can bind it. The autofill screens
@@ -2715,6 +2768,11 @@ autofill service.
   foreground after the device has slept.
 - **Every logout wipes the master key** and drops the decrypted entries,
   whatever its reason.
+- **A screen never outlives its login.** Once the login it was opened in
+  has ended, whichever way, it closes, at the latest when it comes back, also
+  if the user has logged in again since, maybe into another vault, and also
+  after Android killed the process. So no screen shows or changes a vault it
+  wasn't opened in.
 - A master password change wipes the old key, which would still decrypt the
   exports made before the change.
 - A login clears a logout timer and a pause time left from before it, so it
@@ -3051,7 +3109,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, an export code of ten accounts in a frame of the scanner's size, no code, encoder round trip |
 | `PasswordStrengthTest` | Bits and ratings |
 | `PasswordGeneratorTest` | Lengths, the characters of each set, an unknown set, two passwords differ |
-| `SessionTest` | Both kinds of logout wipe the key; logout listeners get the key before it is wiped, a failing one doesn't stop the logout, and none is called without a key; the same login (`isSameLogin()`) until the logout, also with a new key, and not after another login; a timeout is due after a logout, not right after a login |
+| `SessionTest` | Both kinds of logout wipe the key; logout listeners get the key before it is wiped, a failing one doesn't stop the logout, and none is called without a key; the same login (`isSameLogin()`) until the logout, also with a new key, and not after another login or in a later process; a timeout is due after a logout, not right after a login |
 | `ShortPasswordReminderTest` | The reminder setting encrypted and decrypted, both values of the same length, a fresh nonce each time; not with another key or without one; modified, truncated and other text, other values and other associated data rejected |
 | `PasswordModelTest` | The entries an import adds (`findNew()`): not one with the same values, also when the pin, the tags or the date differ or a value is `null` instead of empty; one that differs in any other value, or whose equal in the vault is damaged, and equal ones of one file |
 | `TagsTest` | Tags trimmed, empty ones and repeats dropped, ignoring case and keeping the first spelling, also in a Turkish locale; no tags and `null`; Unicode; the tags of a text (`split()`) |
@@ -3381,6 +3439,13 @@ release:
   it was. Turning the screen off with the editor in front, then logging in,
   offers the draft too. Without changes, or after Back and Discard, nothing
   is offered.
+- With the developer option "Don't keep activities" on and "Log out on
+  close" off, on Android 14 or later, on the add screen type a system and a
+  note and generate a password, then switch to another app, after half a
+  minute turn the screen off for a minute, and come back: the login screen.
+  After the login the list offers the unsaved entry, and Continue shows the
+  note and the generated password too. The same with a changed password on
+  the edit screen.
 - In a debug build, open an entry's edit screen and change the password,
   then make the database read-only with
   `adb shell run-as com.jurakovic.passdroid.debug chmod 400 databases/password.db`.
@@ -3703,6 +3768,33 @@ release:
   - On Android 8.0 everything above works, except Chrome.
   - Turning it off in Settings asks first; afterwards no login form offers
     Passdroid++. The setting isn't shown on Android 7.x.
+- The screens of an ended login, in a debug build with two vaults A and B,
+  autofill on and the logout delay at 30 seconds:
+  - With an entry of A open, go to a browser, run
+    `adb shell am kill com.jurakovic.passdroid.debug`, tap the suggestion on
+    a login page, log into B and fill, then open Passdroid++ within 30
+    seconds: B's list, not an entry.
+  - Change the note on the edit screen of an entry of A, go to a browser for
+    35 seconds, tap the suggestion, log into B and fill, then open
+    Passdroid++ within 30 seconds: B's list, without the offer of a draft.
+    Log out and into A: the list offers it. The same, but logging into A
+    for the fill: its list offers the draft at once.
+  - The same with "Log out on close" off and the screen off for a minute
+    before the fill, on Android 14 or later.
+  - Fill within the 30 seconds, so without a logout, and open Passdroid++:
+    the edit screen is still there, with the change.
+  - In A, type a system and tags on the add screen and generate a password,
+    go to a browser, run `adb shell am kill com.jurakovic.passdroid.debug`,
+    tap the suggestion, log into A and fill, wait a minute and open
+    Passdroid++: the login screen. Log into A: the list offers the unsaved
+    entry, and Continue shows the generated password too. The same, but
+    logging into B for the fill and then in the app: B's list offers
+    nothing, or its own draft if it had one, and A's list, after a login to
+    A, offers the entry. The same with a changed password on the edit screen
+    of an entry of A.
+  - Leave the file picker of an export of A open, turn the screen off and
+    on, log into B for a fill, return to the picker and save: the export
+    screen closes, and the file is empty.
 - `aapt2 dump xmltree --file AndroidManifest.xml
   app/build/outputs/apk/release/app-release-unsigned.apk` shows the autofill
   service with its permission, the autofill activities and

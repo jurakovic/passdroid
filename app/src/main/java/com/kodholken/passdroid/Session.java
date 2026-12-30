@@ -22,6 +22,7 @@ package com.kodholken.passdroid;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -60,7 +61,11 @@ public class Session {
     private boolean isLoggedIn;  // Indicates whether the user is currently
     // logged in.
 
-    private int loginId;  // Different for every login, see getLoginId()
+    // Different for every login, see getLoginId(). It starts at a random
+    // number, since the screens keep it in their saved state, which outlives
+    // the process: counted from 0, the first login of every process would
+    // have the same number. It isn't a secret.
+    private int loginId = new Random().nextInt();
 
     private boolean needReload;
 
@@ -138,21 +143,24 @@ public class Session {
     }
 
     /**
-     * @return a number that is different for every login. A screen keeps it
-     *         when it starts slow work whose result changes the current
-     *         vault, see isSameLogin().
+     * @return a number that is different for every login, also for one of a
+     *         later process. The screens of the session keep it, also in
+     *         their saved state, to close once their login is over, and a
+     *         screen keeps it when it starts slow work whose result changes
+     *         the current vault, see isSameLogin().
      */
     public int getLoginId() {
         return loginId;
     }
 
     /**
-     * Whether the user is still in the login that some work was started in.
-     * If they have been logged out meanwhile, also if they are logged in
-     * again, another vault may be the current one, and the result must not be
-     * written to it.
+     * Whether the user is still in the login that a screen or some work was
+     * started in. If they have been logged out meanwhile, also if they are
+     * logged in again, another vault may be the current one: the screen must
+     * not show or change it, and the result of the work must not be written
+     * to it.
      *
-     * @param loginId getLoginId() when the work was started.
+     * @param loginId getLoginId() when the screen or the work was started.
      */
     public boolean isSameLogin(int loginId) {
         return isLoggedIn && this.loginId == loginId;
@@ -256,8 +264,9 @@ public class Session {
     /**
      * Cancel the timeout timer, also an alarm an earlier process of the
      * application set, see cancelTimeoutAlarm(). If the timeout has already
-     * passed the user is logged out, since the alarm is inexact and its
-     * broadcast may be held back while the application is in the background.
+     * passed the user is logged out and the open screens close, see
+     * logoutIfDue(), since the alarm is inexact and its broadcast may be held
+     * back while the application is in the background.
      */
     public static void clearTimeoutTimer(Context context) {
         Session session = getInstance();
@@ -271,19 +280,20 @@ public class Session {
     }
 
     /**
-     * Log out if a logout is due whose broadcast hasn't come yet: the timeout
-     * has passed, or the device has slept, since the application went to the
-     * background. Unlike clearTimeoutTimer(), it leaves a running timer as it
-     * is, for a caller after which no screen of the session may come to the
-     * front.
+     * Log out and close the open screens, see logoutAndClose(), if a logout
+     * is due whose broadcast hasn't come yet: the timeout has passed, or the
+     * device has slept, since the application went to the background. Unlike
+     * clearTimeoutTimer(), it leaves a running timer as it is, for a caller
+     * after which no screen of the session may come to the front, or before
+     * the onResume() that clears it, as in onCreate() of the add and edit
+     * screens.
      */
     public static void logoutIfDue(Context context) {
         Session session = getInstance();
 
         if (session.timeoutEnd != 0 &&
             SystemClock.elapsedRealtime() >= session.timeoutEnd) {
-            Utils.debug("Logout: the logout delay passed in the background");
-            session.setLoggedIn(false);
+            logoutAndClose(context, "the logout delay passed in the background");
         }
 
         // The screen broadcasts may only be delivered after the application
@@ -293,8 +303,7 @@ public class Session {
         if (session.sleepTimeAtPause >= 0 &&
             getSleepTime() - session.sleepTimeAtPause > 1000 &&
             isScreenOffLogout(context)) {
-            Utils.debug("Logout: the device slept in the background");
-            session.setLoggedIn(false);
+            logoutAndClose(context, "the device slept in the background");
         }
     }
 
@@ -358,10 +367,12 @@ public class Session {
     }
 
     /**
-     * Log out from outside the screens of the session. Open activities, also
-     * the autofill picker in the task of another application, finish
-     * themselves when they receive the timeout broadcast. It doesn't count as
-     * a logout by the user, see isLoggedOutByUser().
+     * Log out, other than by the user, and close the open screens of the
+     * session: open activities, also the autofill picker in the task of
+     * another application, finish themselves when they receive the timeout
+     * broadcast. One that Android has destroyed, or that gets the broadcast
+     * only after the next login, finishes when it comes back. It doesn't
+     * count as a logout by the user, see isLoggedOutByUser().
      *
      * @param reason what logs out, for the log.
      */

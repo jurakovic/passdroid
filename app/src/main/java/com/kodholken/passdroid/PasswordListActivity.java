@@ -145,7 +145,9 @@ implements PasswordModelListener {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        if (!Session.getInstance().isLoggedIn()) {
+        // E.g. recreated after the process was killed, also when the user
+        // has logged in again since
+        if (isLoginOver()) {
             finish();
             return ;
         }
@@ -206,8 +208,8 @@ implements PasswordModelListener {
     public void onResume() {
         super.onResume();
 
-        if (!Session.getInstance().isLoggedIn()) {
-            finish();
+        // The activity finishes if its login is over
+        if (isFinishing()) {
             return ;
         }
 

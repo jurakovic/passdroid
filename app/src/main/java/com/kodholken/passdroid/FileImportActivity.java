@@ -215,9 +215,11 @@ public class FileImportActivity extends SherlockTimeoutActivity {
             password = ImportPasswordActivity.takePassword();
         }
 
-        // This is called before onResume() so check for timeout here as well
+        // This is called before onResume() so check for timeout here as well.
+        // The user may even have logged into another vault since, which the
+        // file wasn't picked for.
         Session.clearTimeoutTimer(this);
-        if (!Session.getInstance().isLoggedIn()) {
+        if (isLoginOver()) {
             finish();
             return;
         }
