@@ -32,7 +32,7 @@ public class Base64 {
     };
 
     public static String encode(byte [] data) {
-        String result = "";
+        StringBuilder result = new StringBuilder((data.length + 2) / 3 * 4);
         int i, a, b, c;
 
         i = 0;
@@ -41,10 +41,10 @@ public class Base64 {
             b = data[i + 1];
             c = data[i + 2];
 
-            result += table[(a >> 2) & 0x3f];
-            result += table[((a << 4) & 0x30) + ((b >> 4) & 0x0f)];
-            result += table[((b << 2) & 0x3c) + ((c >> 6) & 0x03)];
-            result += table[c & 0x3f];
+            result.append(table[(a >> 2) & 0x3f]);
+            result.append(table[((a << 4) & 0x30) + ((b >> 4) & 0x0f)]);
+            result.append(table[((b << 2) & 0x3c) + ((c >> 6) & 0x03)]);
+            result.append(table[c & 0x3f]);
 
             i += 3;
         }
@@ -52,21 +52,21 @@ public class Base64 {
         switch (data.length - i) {
         case 1:
             a = data[i];
-            result += table[(a >> 2) & 0x3f];
-            result += table[(a << 4) & 0x30];
-            result += "==";
+            result.append(table[(a >> 2) & 0x3f]);
+            result.append(table[(a << 4) & 0x30]);
+            result.append("==");
             break;
         case 2:
             a = data[i];
             b = data[i + 1];
-            result += table[(a >> 2) & 0x3f];
-            result += table[((a << 4) & 0x30) + ((b >> 4) & 0x0f)];
-            result += table[(b << 2) & 0x3c];
-            result += "=";
+            result.append(table[(a >> 2) & 0x3f]);
+            result.append(table[((a << 4) & 0x30) + ((b >> 4) & 0x0f)]);
+            result.append(table[(b << 2) & 0x3c]);
+            result.append("=");
             break;
         }
 
-        return result;
+        return result.toString();
     }
 
     public static byte getByte(char c) throws Base64Exception {

@@ -2069,8 +2069,9 @@ same errors, the same entries. Each format has a class of its own:
   its lightweight API: its provider isn't registered, so nothing else in the
   app uses it, see [Decisions](#decisions). AES, HMAC, SHA-2 and PBKDF2
   (`MasterKey.deriveKey()`) are the platform's, AES-GCM through `Crypto`.
-  Base64 and hex of these files are decoded with BouncyCastle, since `Base64`
-  is slow for megabytes.
+  Base64 and hex of these files are decoded with BouncyCastle, since
+  `Base64.decode()` searches its table for every character, which is slow for
+  megabytes.
 
 **Bitwarden** describes the [types of its encrypted
 exports](https://bitwarden.com/help/encrypted-export/), but not the format,
@@ -3152,7 +3153,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `ZipEntryReaderTest` | Stored and deflated entries, also after attachments over the limit, a stored one with its size after the data; no such entry; files that are cut off, damaged, encrypted, of ZIP64 or no ZIP file refused; an entry over the limit refused, also if the header has a smaller size |
 | `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
-| `Base64Test` | Round trips, empty and truncated input rejected |
+| `Base64Test` | The vectors of RFC 4648, round trips, also of 1 MB in linear time, empty and truncated input rejected |
 | `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; `encryptedLength()` against the encrypted values, with characters of 1 to 4 bytes in UTF-8 and `null` fields, and the largest entry (`isTooLarge()`); copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, except the pin and the tags, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; tags as a list field, damaged ones, always written, and `encryptNoTags()`, with its own IV for each value; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username, email or a tag in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
 | `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, equal secrets in any notation, what is stored for a scan, issuer and account, URIs for QR codes and with settings (`toUri()`), base32 encoded and decoded |
 | `TotpMergeTest` | What bringing in 2FA secrets changes: the entry with the same username or email gets the secret, ignoring case and spaces, also in a Turkish locale; a new entry for another account, several entries of the account, one with another or an invalid secret, and an account on one side only; a secret the vault has under another name or as a URI, and one that is twice in the export, left out; two secrets for one entry; the note below the entry's own, once; the other fields untouched; damaged entries |
@@ -3352,8 +3353,8 @@ release:
     list shows the entries the vault had;
   - on the welcome screen of a fresh install, "Restore from a backup" shows
     the same error, and the screen still works;
-  - with 1400000 in place of 1600000 the file is imported, and after a logout
-    and a login the list shows the entry;
+  - with 1400000 in place of 1600000 the file is imported without a noticeable
+    wait, and after a logout and a login the list shows the entry;
   - once on Android 7 or 8, where loading a row that is too large fails with
     another exception.
 - Import another app's encrypted export: Bitwarden's JSON with the export type
