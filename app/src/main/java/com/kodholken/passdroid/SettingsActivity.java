@@ -180,13 +180,13 @@ public class SettingsActivity extends TimeoutPreferenceActivity
         super.onResume();
         resumed = true;
 
-        if (stale && !isFinishing()) {
-            recreate();
+        if (isFinishing()) {
+            // Finished by the base class: its login is over
             return;
         }
 
-        if (isFinishing()) {
-            // Finished by the base class: its login is over
+        if (stale) {
+            recreate();
             return;
         }
 
