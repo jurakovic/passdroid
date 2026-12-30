@@ -80,10 +80,19 @@ public class EditActivity extends SherlockTimeoutActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // Recreated after its login has ended, also when the user has logged
+        // in again since. Not left to onResume(), which first ends a session
+        // whose logout is due: the logout listener would store the restored
+        // fields as a draft in the vault logged into now.
+        if (isLoginOver()) {
+            finish();
+            return;
+        }
+
         passwordId = getIntent().getLongExtra(EXTRA_ID, -1);
         PasswordEntry stored = PasswordModel.getInstance(this).getById(passwordId);
         if (stored == null) {
-            // E.g. restored after the process was killed, without a login
+            // The entry is gone
             finish();
             return;
         }

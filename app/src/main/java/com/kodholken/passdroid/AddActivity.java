@@ -76,6 +76,16 @@ public class AddActivity extends SherlockTimeoutActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Recreated after its login has ended, also when the user has logged
+        // in again since. Not left to onResume(), which first ends a session
+        // whose logout is due: the logout listener would store the restored
+        // fields as a draft in the vault logged into now.
+        if (isLoginOver()) {
+            finish();
+            return;
+        }
+
         setContentView(R.layout.add);
         FontSetting.apply(this, R.id.system, R.id.email, R.id.username,
                           R.id.password, R.id.totp, R.id.note, R.id.url,

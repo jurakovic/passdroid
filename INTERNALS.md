@@ -533,7 +533,9 @@ platform base classes, and `SherlockTimeoutActivity` is identical to
   (`Session.getLoginId()`), also in its saved state (`session_login`), so
   that it still belongs to it when Android recreates it, also in a later
   process. It finishes in `onResume()` when that login is over
-  (`isLoginOver()`), whichever way it ended.
+  (`isLoginOver()`), whichever way it ended. The list and the add and edit
+  screens check it in `onCreate()` too, before they show a dialog or listen
+  for the logout.
 
 So a screen also finishes if the user has logged in again before it came
 back, e.g. to fill a login into another app: the vault logged into now may
@@ -1140,9 +1142,14 @@ by design: the login and password of the entry the user picked, in a
   - when the screen stops without finishing or rotating, e.g. for the
     generator or another app, since Android may kill the process in the
     background without a logout. `onResume()` deletes it again if it is
-    still the same login, since the screen still has the changes. In a later
-    login the screen finishes instead and deletes no draft, neither its own
-    nor that of the vault logged into now.
+    still the same login, since the screen still has the changes.
+
+  In a later login the screen finishes instead, and neither deletes nor
+  replaces a draft, its own or that of the vault logged into now. Recreated
+  by Android, it finishes in `onCreate()` already, before it registers its
+  logout listener: `onResume()` first ends a session whose logout is due,
+  and the listener would then store the fields that Android restored, those
+  without the password, 2FA secret and note, in the vault logged into now.
 
   A save and Discard delete it, as does Discard in the list's offer after
   the next login. With `EXTRA_DRAFT`, the screen fills its
@@ -3761,6 +3768,15 @@ release:
     before the fill, on Android 14 or later.
   - Fill within the 30 seconds, so without a logout, and open Passdroid++:
     the edit screen is still there, with the change.
+  - In A, type a system and tags on the add screen and generate a password,
+    go to a browser, run `adb shell am kill com.jurakovic.passdroid.debug`,
+    tap the suggestion, log into A and fill, wait a minute and open
+    Passdroid++: the login screen. Log into A: the list offers the unsaved
+    entry, and Continue shows the generated password too. The same, but
+    logging into B for the fill and then in the app: B's list offers
+    nothing, or its own draft if it had one, and A's list, after a login to
+    A, offers the entry. The same with a changed password on the edit screen
+    of an entry of A.
   - Leave the file picker of an export of A open, turn the screen off and
     on, log into B for a fill, return to the picker and save: the export
     screen closes, and the file is empty.
