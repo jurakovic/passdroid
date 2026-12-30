@@ -264,8 +264,9 @@ public class Session {
     /**
      * Cancel the timeout timer, also an alarm an earlier process of the
      * application set, see cancelTimeoutAlarm(). If the timeout has already
-     * passed the user is logged out, since the alarm is inexact and its
-     * broadcast may be held back while the application is in the background.
+     * passed the user is logged out and the open screens close, see
+     * logoutIfDue(), since the alarm is inexact and its broadcast may be held
+     * back while the application is in the background.
      */
     public static void clearTimeoutTimer(Context context) {
         Session session = getInstance();
@@ -279,19 +280,18 @@ public class Session {
     }
 
     /**
-     * Log out if a logout is due whose broadcast hasn't come yet: the timeout
-     * has passed, or the device has slept, since the application went to the
-     * background. Unlike clearTimeoutTimer(), it leaves a running timer as it
-     * is, for a caller after which no screen of the session may come to the
-     * front.
+     * Log out and close the open screens, see logoutAndClose(), if a logout
+     * is due whose broadcast hasn't come yet: the timeout has passed, or the
+     * device has slept, since the application went to the background. Unlike
+     * clearTimeoutTimer(), it leaves a running timer as it is, for a caller
+     * after which no screen of the session may come to the front.
      */
     public static void logoutIfDue(Context context) {
         Session session = getInstance();
 
         if (session.timeoutEnd != 0 &&
             SystemClock.elapsedRealtime() >= session.timeoutEnd) {
-            Utils.debug("Logout: the logout delay passed in the background");
-            session.setLoggedIn(false);
+            logoutAndClose(context, "the logout delay passed in the background");
         }
 
         // The screen broadcasts may only be delivered after the application
@@ -301,8 +301,7 @@ public class Session {
         if (session.sleepTimeAtPause >= 0 &&
             getSleepTime() - session.sleepTimeAtPause > 1000 &&
             isScreenOffLogout(context)) {
-            Utils.debug("Logout: the device slept in the background");
-            session.setLoggedIn(false);
+            logoutAndClose(context, "the device slept in the background");
         }
     }
 
@@ -366,10 +365,12 @@ public class Session {
     }
 
     /**
-     * Log out from outside the screens of the session. Open activities, also
-     * the autofill picker in the task of another application, finish
-     * themselves when they receive the timeout broadcast. It doesn't count as
-     * a logout by the user, see isLoggedOutByUser().
+     * Log out, other than by the user, and close the open screens of the
+     * session: open activities, also the autofill picker in the task of
+     * another application, finish themselves when they receive the timeout
+     * broadcast. One that Android has destroyed, or that gets the broadcast
+     * only after the next login, finishes when it comes back. It doesn't
+     * count as a logout by the user, see isLoggedOutByUser().
      *
      * @param reason what logs out, for the log.
      */

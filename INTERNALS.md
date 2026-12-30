@@ -356,8 +356,8 @@ the shortcut, and `VaultShortcutActivity` is the screen it starts.
   of the app's task if there is none, and the `MainActivity` it starts would
   then finish, see [Startup and navigation](#startup-and-navigation).
 - It first runs `Session.logoutIfDue()`, so a session whose logout is due
-  ends before the check, and then does what `VaultShortcuts.actionFor()`
-  says:
+  ends before the check, and its open screens close. Then it does what
+  `VaultShortcuts.actionFor()` says:
   - **Logged out** (`SWITCH`): it makes the vault current and starts
     `MainActivity` with `FLAG_ACTIVITY_CLEAR_TASK`, which closes the app's
     open screens. `MainActivity` prepares the vault's database and starts
@@ -507,9 +507,10 @@ the decrypted entries. A `Session.LogoutListener`
 a `RuntimeException` is logged and the logout goes on. `logout()` (the menu
 item and back on the list) also sets `loggedOutByUser`, so the login screen
 doesn't open the fingerprint prompt right away. `logoutAndClose()`, for a
-logout from outside the screens of the session (when the screen turns off,
-and by the shortcut of another vault), doesn't set it, and sends the timeout
-broadcast, so that the open screens finish.
+logout that neither the user nor the timeout broadcast makes (when the
+screen turns off, when `logoutIfDue()` finds a logout due, and by the
+shortcut of another vault), doesn't set it, and sends the timeout broadcast,
+so that the open screens finish.
 
 Activities that show data extend one of four base classes:
 `TimeoutActivity`, `TimeoutListActivity`, `TimeoutPreferenceActivity` and
@@ -569,9 +570,10 @@ over, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
   timeout broadcast, as an immutable `PendingIntent` limited to the app's
   package.
 - `clearTimeoutTimer()` cancels the alarm and logs out **if the deadline has
-  passed** (`logoutIfDue()`). The alarm is inexact, and since Android 14
-  broadcasts are held back while the app is cached, so the check on return
-  is what actually enforces the timeout.
+  passed** (`logoutIfDue()`), with `logoutAndClose()`, so that all open
+  screens close, not only the one that comes back. The alarm is inexact, and
+  since Android 14 broadcasts are held back while the app is cached, so the
+  check on return is what actually enforces the timeout.
 - `VaultShortcutActivity` runs `logoutIfDue()` alone, which leaves a running
   timer as it is. It may bring the app to the front with another app's
   screen on top, such as the file picker. Then no screen of the session
@@ -623,7 +625,7 @@ over, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
   (`elapsedRealtime() - uptimeMillis()`, the uptime clock stops while the
   device sleeps) with the value recorded when the app went to the
   background. If the device slept for more than a second, the
-  screen was off, and the user is logged out.
+  screen was off, and the user is logged out and the open screens close.
 
 ### Background work
 
@@ -1373,16 +1375,17 @@ passwords in the system process.
 - **`AutofillActivity`**, a translucent trampoline with `FLAG_SECURE` and no
   layout, which the system starts in the task of the app that asks. It first
   runs `Session.clearTimeoutTimer()`, so a session whose logout is due ends
-  before the check. Logged in, it starts the picker for a result, which
-  fills from the vault the user is logged into. Logged out, it does what
-  `MainActivity` does before the login screen (`Vaults.checkCurrent()`,
-  `verifyTable()`, `DbMigration.preLoginMigration()`), says to set up
-  Passdroid++ first if there is no vault, and otherwise starts
-  `LoginActivity` with `EXTRA_FOR_RESULT` for a result, then the picker. It
-  passes the picker's result on with `setResult()` and finishes; a cancel at
-  either step finishes it with `RESULT_CANCELED`, which fills nothing. It
-  starts nothing again after a recreation (`savedInstanceState != null`):
-  the result of the screen it started still comes to it.
+  before the check, and its open screens, in the app's own task, close.
+  Logged in, it starts the picker for a result, which fills from the vault
+  the user is logged into. Logged out, it does what `MainActivity` does
+  before the login screen (`Vaults.checkCurrent()`, `verifyTable()`,
+  `DbMigration.preLoginMigration()`), says to set up Passdroid++ first if
+  there is no vault, and otherwise starts `LoginActivity` with
+  `EXTRA_FOR_RESULT` for a result, then the picker. It passes the picker's
+  result on with `setResult()` and finishes; a cancel at either step
+  finishes it with `RESULT_CANCELED`, which fills nothing. It starts nothing
+  again after a recreation (`savedInstanceState != null`): the result of the
+  screen it started still comes to it.
 - **`LoginActivity` with `EXTRA_FOR_RESULT`** is the login screen as usual,
   with the password or the fingerprint, the migrations and the upgrade of a
   legacy key, so the key is in `Session`'s memory as after any login. It
