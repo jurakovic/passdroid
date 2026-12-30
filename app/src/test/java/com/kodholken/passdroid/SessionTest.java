@@ -6,6 +6,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.lang.reflect.Constructor;
+
 import org.junit.Test;
 
 public class SessionTest {
@@ -151,6 +153,25 @@ public class SessionTest {
         assertFalse(session.isSameLogin(login));
         assertTrue(session.isSameLogin(session.getLoginId()));
         session.setLoggedIn(false);
+    }
+
+    @Test
+    public void loginOfAnEarlierProcessIsNotTheSame() throws Exception {
+        // Every process makes its own Session. The saved state of a screen
+        // keeps the login it was started in into the next one.
+        Constructor<Session> constructor = Session.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+
+        Session earlier = constructor.newInstance();
+        earlier.setLoggedIn();
+        int login = earlier.getLoginId();
+        assertTrue(earlier.isSameLogin(login));
+
+        Session later = constructor.newInstance();
+        assertFalse(later.isSameLogin(login));
+        later.setLoggedIn();
+        assertFalse(later.isSameLogin(login));
+        assertTrue(later.isSameLogin(later.getLoginId()));
     }
 
     @Test

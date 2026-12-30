@@ -105,6 +105,8 @@ public class InitializeActivity extends Activity {
 
     private static final int SELECT_BACKUP_REQUEST = 1;
 
+    private static final String STATE_LOGIN = "session_login";
+
     Button okButton;
     private Button restoreButton;
     private TextView restoreNotice;
@@ -115,6 +117,8 @@ public class InitializeActivity extends Activity {
     // The timeout receiver of a screen of the session, see TimeoutActivity;
     // null otherwise
     private BroadcastReceiver timeoutReceiver;
+    // The login a screen of the session was started in, see TimeoutActivity
+    private int sessionLoginId;
     private boolean initializing = false;
     private boolean decrypting = false;
     // Between onStart() and onStop()
@@ -186,9 +190,14 @@ public class InitializeActivity extends Activity {
         inSession = getIntent().getBooleanExtra(EXTRA_ADD_VAULT_IN_SESSION, false);
         addVault = inSession || getIntent().getBooleanExtra(EXTRA_ADD_VAULT, false);
         if (inSession) {
-            // Added from the settings: a logout by the timeout or when the
-            // screen turns off finishes this screen, as it does the screens
-            // that extend a timeout base class
+            // Added from the settings: the screen belongs to the login it was
+            // first created in, as those that extend a timeout base class
+            sessionLoginId = savedInstanceState != null ?
+                             savedInstanceState.getInt(STATE_LOGIN) :
+                             Session.getInstance().getLoginId();
+
+            // A logout by the timeout or when the screen turns off finishes
+            // this screen, as it does those
             timeoutReceiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
@@ -283,6 +292,14 @@ public class InitializeActivity extends Activity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (inSession) {
+            outState.putInt(STATE_LOGIN, sessionLoginId);
+        }
+    }
+
+    @Override
     protected void onStart() {
         super.onStart();
         started = true;
@@ -295,11 +312,12 @@ public class InitializeActivity extends Activity {
         if (inSession) {
             // Added from the settings, while logged in: counted as a screen
             // of the session, so that the logout timer starts only when the
-            // app goes to the background, and finished if the session has
-            // ended meanwhile, as TimeoutActivity does
+            // app goes to the background, and finished if its login is over,
+            // also if the user has logged in again since, as TimeoutActivity
+            // does
             Session.getInstance().incResume();
             Session.clearTimeoutTimer(this);
-            if (!Session.getInstance().isLoggedIn()) {
+            if (!Session.getInstance().isSameLogin(sessionLoginId)) {
                 finish();
             }
         } else if (addVault && Session.getInstance().isLoggedIn()) {

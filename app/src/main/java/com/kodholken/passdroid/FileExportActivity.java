@@ -147,7 +147,9 @@ public class FileExportActivity extends SherlockTimeoutActivity {
             @Override
             public void run() {
                 checking = false;
-                if (!Session.getInstance().isLoggedIn()) {
+                // Logged out meanwhile: the password was checked for the
+                // vault of that login, and another one may be current now
+                if (isLoginOver()) {
                     finish();
                     return;
                 }
@@ -244,9 +246,11 @@ public class FileExportActivity extends SherlockTimeoutActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        // This is called before onResume() so check for timeout here as well
+        // This is called before onResume() so check for timeout here as well.
+        // The user may even have logged into another vault since, whose
+        // entries must not go into the file chosen for this one's.
         Session.clearTimeoutTimer(this);
-        if (!Session.getInstance().isLoggedIn()) {
+        if (isLoginOver()) {
             finish();
             return;
         }

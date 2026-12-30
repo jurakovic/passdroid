@@ -185,8 +185,8 @@ public class SettingsActivity extends TimeoutPreferenceActivity
             return;
         }
 
-        if (!Session.getInstance().isLoggedIn()) {
-            // Finished by the base class
+        if (isFinishing()) {
+            // Finished by the base class: its login is over
             return;
         }
 

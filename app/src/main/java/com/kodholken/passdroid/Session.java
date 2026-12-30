@@ -22,6 +22,7 @@ package com.kodholken.passdroid;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -60,7 +61,11 @@ public class Session {
     private boolean isLoggedIn;  // Indicates whether the user is currently
     // logged in.
 
-    private int loginId;  // Different for every login, see getLoginId()
+    // Different for every login, see getLoginId(). It starts at a random
+    // number, since the screens keep it in their saved state, which outlives
+    // the process: counted from 0, the first login of every process would
+    // have the same number. It isn't a secret.
+    private int loginId = new Random().nextInt();
 
     private boolean needReload;
 
@@ -138,21 +143,24 @@ public class Session {
     }
 
     /**
-     * @return a number that is different for every login. A screen keeps it
-     *         when it starts slow work whose result changes the current
-     *         vault, see isSameLogin().
+     * @return a number that is different for every login, also for one of a
+     *         later process. The screens of the session keep it, also in
+     *         their saved state, to close once their login is over, and a
+     *         screen keeps it when it starts slow work whose result changes
+     *         the current vault, see isSameLogin().
      */
     public int getLoginId() {
         return loginId;
     }
 
     /**
-     * Whether the user is still in the login that some work was started in.
-     * If they have been logged out meanwhile, also if they are logged in
-     * again, another vault may be the current one, and the result must not be
-     * written to it.
+     * Whether the user is still in the login that a screen or some work was
+     * started in. If they have been logged out meanwhile, also if they are
+     * logged in again, another vault may be the current one: the screen must
+     * not show or change it, and the result of the work must not be written
+     * to it.
      *
-     * @param loginId getLoginId() when the work was started.
+     * @param loginId getLoginId() when the screen or the work was started.
      */
     public boolean isSameLogin(int loginId) {
         return isLoggedIn && this.loginId == loginId;
