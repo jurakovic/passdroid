@@ -6,6 +6,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
+
 import org.junit.Test;
 
 public class EntryDraftTest {
@@ -153,6 +155,16 @@ public class EntryDraftTest {
     @Test
     public void noKeyNoDraft() {
         assertNull(EntryDraft.encrypt(null, values(), -1, 1000));
+    }
+
+    @Test
+    public void noDraftOfValuesTooLargeToLoad() {
+        char [] note = new char[1500000];
+        Arrays.fill(note, 'x');
+        PasswordEntry values = values();
+        values.setDecNote(new String(note));
+
+        assertNull(EntryDraft.encrypt(KEY, values, -1, 1000));
     }
 
     @Test

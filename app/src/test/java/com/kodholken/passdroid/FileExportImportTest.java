@@ -791,6 +791,60 @@ public class FileExportImportTest {
         }
     }
 
+    @Test
+    public void fileWithAnEntryTooLargeToLoadIsRefused() throws Exception {
+        char [] note = new char[1500000];
+        Arrays.fill(note, 'x');
+        String large = new String(note);
+        PasswordEntry [] entries = {
+            createEntry("Mail", "alice", "secret", "", ""),
+            createEntry("Large", "alice", "secret", large, "")
+        };
+
+        ByteArrayOutputStream cleartext = new ByteArrayOutputStream();
+        new FileExporter(cleartext, APP_VERSION).exportCleartext(entries);
+        assertTooLarge(cleartext.toByteArray(), null, null);
+
+        // Not as a wrong key, since another password wouldn't help
+        MasterKey masterKey = MasterKey.create("master password", ITERATIONS);
+        byte [] encrypted = exportEncrypted(masterKey, entries);
+        assertTooLarge(encrypted, masterKey.getKey(), null);
+        assertTooLarge(encrypted, null, "master password");
+
+        // Nor in the format that isn't authenticated
+        byte [] key = Crypto.hmacFromPassword("master password");
+        ByteArrayOutputStream legacy = new ByteArrayOutputStream();
+        new FileExporter(legacy, APP_VERSION).exportEncryptedLegacy(key, entries);
+        assertTooLarge(legacy.toByteArray(), key, null);
+        assertTooLarge(legacy.toByteArray(), null, "master password");
+
+        // Another password manager's
+        String csv = "name,url,username,password,note\n" +
+                     "Mail,https://example.com,alice,secret,\n" +
+                     "Large,https://example.com,alice,secret," + large + "\n";
+        assertTooLarge(csv.getBytes(StandardCharsets.UTF_8), null, null);
+    }
+
+    /** @param key and password at most one, both null for a file in the clear. */
+    private static void assertTooLarge(byte [] file, byte [] key, String password) {
+        FileImporter importer = new FileImporter(file);
+        try {
+            if (key != null) {
+                importer.parseEncrypted(key);
+            } else if (password != null) {
+                importer.parseEncryptedWithPassword(password);
+            } else {
+                importer.parse();
+            }
+            fail("An entry too large to load was accepted");
+        } catch (FileImporterException ex) {
+            assertFalse(ex.isWrongKey());
+            assertTrue(ex.getMessage(), ex.getMessage().contains("more than 1.5 MB of text"));
+        }
+        // The import screen offers a file that has entries
+        assertNull(importer.getPasswordEntries());
+    }
+
     private static byte [] createFile(String version, String systemName)
             throws Exception {
         String xml =

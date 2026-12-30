@@ -37,6 +37,15 @@ public class PasswordEntry {
     private static final String CBC = "AES/CBC/PKCS5Padding";
 
     /**
+     * The most characters the encrypted values of an entry may have together,
+     * about 1.5 MB of text. Android reads a row through a CursorWindow of
+     * 2 MB, and one that doesn't fit throws when the entries are loaded, so
+     * the vault could no longer be opened. The other 5% of the window are
+     * for the pin, the window's own data and later columns.
+     */
+    static final int MAX_ENCRYPTED_LENGTH = 2000000;
+
+    /**
      * The order of the list of entries: the pinned entries first, then the
      * others. In each group those whose system didn't decrypt come first, so
      * they are seen, then the entries by system and by username, ignoring
@@ -561,6 +570,59 @@ public class PasswordEntry {
 
     private static boolean isEncrypted(String decrypted, String encrypted) {
         return decrypted == null || encrypted != null;
+    }
+
+    /**
+     * @return whether the entry has more text than can be loaded again, see
+     *         MAX_ENCRYPTED_LENGTH, so it must not be stored. It is known
+     *         from the decrypted values, before they are encrypted.
+     */
+    public boolean isTooLarge() {
+        return encryptedLength() > MAX_ENCRYPTED_LENGTH;
+    }
+
+    /**
+     * @return the length encryptAll() gives the encrypted values of the
+     *         decrypted ones, without the pin and the tags of an entry that
+     *         has none (null), which MAX_ENCRYPTED_LENGTH leaves room for.
+     */
+    long encryptedLength() {
+        String [] fields = {
+            decSystem, decUsername, decPassword, decNote, decUrl, decEmail,
+            decTotp, decDate, decTags
+        };
+        long length = 0;
+        for (String clear : fields) {
+            if (clear != null) {
+                length += encryptedLength(clear);
+            }
+        }
+        return length;
+    }
+
+    /** @return the length of the text encrypt() gives for a value. */
+    private static long encryptedLength(String clear) {
+        // The IV, then the value padded to the next full block, in Base64
+        long bytes = 16 + (utf8Length(clear) / 16 + 1) * 16;
+        return (bytes + 2) / 3 * 4;
+    }
+
+    /** Counted without a copy of the text, which may be a long one. */
+    private static long utf8Length(String text) {
+        long length = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c < 0x80) {
+                length += 1;
+            } else if (c < 0x800 || Character.isSurrogate(c)) {
+                // The two surrogates of a pair are 4 bytes together. One
+                // alone becomes "?", so it counts for one byte too many.
+                length += 2;
+            } else {
+                length += 3;
+            }
+        }
+        return length;
     }
 
     private String decryptZeroIv(byte [] key, String encrypted) {

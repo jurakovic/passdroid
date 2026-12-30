@@ -914,6 +914,27 @@ base64( IV (16 random bytes) || AES-256-CBC-PKCS7(key, IV, UTF-8 value) )
 - Legacy formats, only read for the migrations above: AES-ECB, and CBC with
   a zero IV; both with 2 random bytes in front of the value.
 
+The encrypted values of an entry may have **at most 2,000,000 characters**
+together (`PasswordEntry.MAX_ENCRYPTED_LENGTH`), about 1.5 MB of UTF-8 text.
+Android reads a row through a `CursorWindow` of 2 MB (2,097,152 bytes, the
+default of every version), which the row has to itself if it needs it. A
+larger row throws when it is loaded: from Android 9 on a
+`SQLiteBlobTooBigException`, before that an `IllegalStateException`, which
+isn't an `SQLException`. The vault could then no longer be opened, since the
+entries are loaded after every login. The other 5% of the window are for the
+pin, the window's own data and later columns: up to 2,096,939 characters in
+all columns together fit.
+
+`isTooLarge()` tells whether an entry is over the limit from its decrypted
+values, before anything is encrypted, since the length of an encrypted value
+follows from that of its text (`encryptedLength()`). Whatever stores new text
+checks it: the import of a file (see [Importing](#importing)),
+`PasswordModel` (see [Loading entries](#loading-entries)), and the add and
+edit screens with their draft (see [Screens and data
+flow](#screens-and-data-flow)). What encrypts loaded entries again, a copy to
+another vault or a master password change, doesn't: they get no longer than
+the 5% allow.
+
 `decrypt()` returns `null` when a value can't be decrypted: with the wrong
 key, or when the stored value is damaged, since one changed byte usually
 fails the padding check. An entry with such a field, a damaged pin too, is
@@ -1003,6 +1024,11 @@ the current vault has changed since the last one was made.
   the vault. The changed entries are encrypted again and written by their id
   in one transaction with the new ones; an update that doesn't change
   exactly one row rolls back everything.
+- `setPasswords()`, `addPasswords()` and `mergeTotp()` store nothing if one
+  of the entries is too large to be loaded again (`isTooLarge()`, see [Entry
+  encryption](#entry-encryption)). The import has refused a file with such
+  an entry before, but `mergeTotp()` can still make one, since it joins the
+  notes of two.
 - `clear()` drops everything, the model itself too, since it reads one
   vault's database and the next login may be into another; `Session` calls
   it at every logout.
@@ -1163,10 +1189,18 @@ by design: the login and password of the entry the user picked, in a
   the next login. With `EXTRA_DRAFT`, the screen fills its
   fields from the draft once it is set up, so they count as changes; the
   edit screen only from a draft of its entry.
-- A save on the add and edit screens counts only with the session key,
-  every field encrypted (`PasswordEntry.isEncrypted()`) and exactly one row
-  written; a delete on the entry screen only if exactly one row was
-  deleted, a pin or unpin only if exactly one row was written, and a copy
+
+  Values too large to be loaded again (`isTooLarge()`) aren't stored as a
+  draft, so a logout loses them. A draft is one value in a row of the
+  `system` table, which has to fit into the same window as an entry (see
+  [Entry encryption](#entry-encryption)), and the list loads it after every
+  login: from Android 9 on it would drop one it can't load, but before that
+  it would crash each time.
+- A save on the add and edit screens counts only with the session key, an
+  entry that isn't too large to be loaded again
+  (`PasswordEntry.isTooLarge()`), every field encrypted (`isEncrypted()`) and
+  exactly one row written; a delete on the entry screen only if exactly one
+  row was deleted, a pin or unpin only if exactly one row was written, and a copy
   to another vault only with every field decrypted and encrypted again
   with that vault's key (`isDecrypted()`, `isEncrypted()`) and the row
   inserted there. Otherwise the add and edit screens stay open with what
@@ -1174,7 +1208,7 @@ by design: the login and password of the entry the user picked, in a
   (`Utils.describeWriteError()`), and the entry screen says why it wasn't
   deleted, pinned, copied or moved. The list reloads only after a success. An import and a master
   password change check `isEncrypted()` too, inside their transaction, so a
-  failure rolls back.
+  failure rolls back. An import also checks `isTooLarge()` there.
 - `DateField` stores dates as local time without a time zone,
   `yyyy-MM-ddTHH:mm`, so they show the same time after the time zone changes,
   and formats them in the device's format, or as `yyyy-MM-dd HH:mm` with the
@@ -1697,7 +1731,8 @@ message then counts the entries that were exported incomplete.
    `FileImporterException.isWrongKey()` tells whether another password could
    help. An `sq2` file that decrypts is authenticated, so a later error, such
    as a newer format, is an error of the file and is shown as such. `sqt` is
-   not authenticated, so all its errors count as a wrong key. Another app's
+   not authenticated, so all errors while it is parsed count as a wrong key.
+   An entry that is too large (see below) never does. Another app's
    file has a password of its own, so the session key isn't tried: the screen
    names the format and says that the file is encrypted with a password, and
    `ImportPasswordActivity`, which gets the format in `EXTRA_FORMAT`, asks for
@@ -1768,6 +1803,13 @@ pick another encoding. It then rejects a document type declaration before the
 root element (`hasDoctype()`): Android's parser doesn't support turning off
 entity expansion, and a DTD could define entities that expand to gigabytes.
 Values inside the elements may contain the same text.
+
+A file of any format with an entry that is too large to be loaded again
+(`PasswordEntry.isTooLarge()`, see [Entry encryption](#entry-encryption)) is
+refused as a whole once it is parsed (`FileImporter.checkEntrySizes()`), so
+before Import is offered. An import may replace all entries of the vault, so
+one that was left out would be gone. The error doesn't name the entry, since
+errors are logged: it says that one has more than 1.5 MB of text.
 
 ### Importing from other password managers
 
@@ -2142,15 +2184,17 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    [Importing from other password
    managers](#importing-from-other-password-managers) and [Importing from
    authenticator apps](#importing-from-authenticator-apps)), which goes on as
-   a backup without settings. A file that can't be read or parsed shows the
-   `import_description_failure` text, and the screen stays as it was.
+   a backup without settings. A file that can't be read or parsed, or that
+   has an entry too large to be loaded again, which the import refuses too
+   (see [Importing](#importing)), shows the `import_description_failure`
+   text, and the screen stays as it was.
 2. **Encrypted**: a dialog asks for the password the file was exported with,
    in the field of `password_dialog.xml`, with `FLAG_SECURE` on its window.
    For another app's file it names the format and asks for the password of the
    file, after a wrong one also with the note about key files, as the import.
    `parseEncryptedWithPassword()` decrypts it in `Utils.runWithProgress()`. A
-   wrong password (`isWrongKey()`) asks again, another error shows the read
-   error.
+   wrong password (`isWrongKey()`) asks again, another error, also an entry
+   that is too large, shows the read error.
 3. **The app's settings**: once the file is parsed or decrypted, if its app
    settings would change any of the current ones
    (`SettingsBackup.findChanges()`), a dialog that can't be cancelled lists
@@ -2689,15 +2733,19 @@ passphrase is out of reach.
 - A file without entries isn't imported, so an import never empties a
   vault.
 - Exports replace an existing file only once the export is complete, and
-  leave out characters XML doesn't allow, so a backup can always be
-  imported again. Fields that can't be decrypted are never left out
-  without the user being told.
+  leave out characters XML doesn't allow, so a backup within the limits
+  below can always be imported again. Fields that can't be decrypted are
+  never left out without the user being told.
 - Imports read at most 10 MB, of a ZIP file unpacked, whatever size its
   headers give, and reject XML with a document type declaration, which could
   declare entities that expand to a lot of text. Only the part before the
   root element is checked, so values can contain the same text, and the file
   is always read as UTF-8, so the declaration can't be hidden in another
   encoding.
+- A file with an entry of more than 1.5 MB of text is refused before anything
+  is stored, since Android couldn't load that entry again, and with it none
+  of the vault (see [Entry encryption](#entry-encryption)). So a crafted file
+  can't lock the user out of the vault.
 - Another app's encrypted export is refused, before its password is asked for,
   if its key derivation would take more memory than half of the app's heap or
   very long, whatever its header asks for. Its content is parsed only after it
@@ -2838,8 +2886,10 @@ autofill service.
   the process too, and isn't kept once the file is decrypted.
 - The last generated password is forgotten once it has been used.
 - Unsaved changes of the add and edit screens are stored at a logout as a
-  draft encrypted with the vault key, like an entry, until the next login;
-  the screen then empties its fields. Nothing decrypted is stored.
+  draft encrypted with the vault key, like an entry, until the next login,
+  unless they are too large to be loaded again (see [Screens and data
+  flow](#screens-and-data-flow)); the screen then empties its fields either
+  way. Nothing decrypted is stored.
 - Closed password list screens are released, so their decrypted list fields
   don't stay in memory after a logout.
 - Limits: the key is in memory while the user is logged in, and decrypted
@@ -3083,7 +3133,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 
 | Class | Covers |
 |---|---|
-| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format; an export told apart from another password manager's, also after a byte order mark and whitespace, and the format and the skipped items of the latter; an authenticator app's export; another app's encrypted export, which has its format before it is opened (`getEncryptedFormat()`) and takes another password after a wrong one, told apart from other files |
+| `FileExportImportTest` | Cleartext, `sq2` and `sqt` round trips with awkward values (`]]>`, `<!DOCTYPE` in values, Unicode); cleartext in UTF-8; an entry without a system refused, a field that didn't decrypt left out; invalid characters; DTD rejection, also behind a comment and in UTF-16; files without some fields; pins carried by an export and an import, a file of an earlier format or with another value for the pin importing unpinned; settings; wrong key, modified file, unreasonable iteration count; a wrong key told apart from a file that can't be imported; format versions of older files, files of each older format, newer and invalid versions; the vault's settings in `<vault-settings>`, apart from the app's, in the clear and encrypted; elements a version doesn't know skipped; tags carried by an export and an import, normalized by the import, none from a file of an earlier format; an export told apart from another password manager's, also after a byte order mark and whitespace, and the format and the skipped items of the latter; an authenticator app's export; another app's encrypted export, which has its format before it is opened (`getEncryptedFormat()`) and takes another password after a wrong one, told apart from other files; a file with an entry too large to be loaded again refused, in the clear, `sq2`, `sqt` and another password manager's, not as a wrong key |
 | `ThirdPartyImporterTest` | The entry made of another password manager's item: every field set, the system without a name, the first URL with a host, or the first web address if none has one, not a login in a URL as the system, Android links, the first valid 2FA secret, the note with the other values, a passkey, folders and tags with commas, the vault as a tag only with several, the date in local time; ISO 8601 times; JSON nulls, lists and numbers; the entry of an authenticator app's account (`forTotp()`); the file with the entries in a ZIP file; a byte order mark; unknown headers, JSON objects and texts, damaged JSON, other encodings, encrypted files inside others, ZIP files without an export and files with nothing to import, or without a 2FA secret, refused, without text of the file or a cause in the error; the files `findEncrypted()` doesn't take for encrypted, and Bitwarden's export for one account refused |
 | `CsvImporterTest` | The CSV format of each password manager, also its older headers, with its own rules, e.g. Proton's types, LastPass's secure notes and KeePass's backslashes; columns in any order and case, unknown and repeated ones in the note; missing and empty values at the end; records with too many values and damaged quotes refused |
 | `BitwardenJsonImporterTest` | Bitwarden's JSON export: logins and notes with every field, folders, an organization's collections, nulls, other types counted, the trash left out |
@@ -3103,7 +3153,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | Round trips, empty and truncated input rejected |
-| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, except the pin and the tags, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; tags as a list field, damaged ones, always written, and `encryptNoTags()`, with its own IV for each value; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username, email or a tag in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
+| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; `encryptedLength()` against the encrypted values, with characters of 1 to 4 bytes in UTF-8 and `null` fields, and the largest entry (`isTooLarge()`); copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, except the pin and the tags, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; tags as a list field, damaged ones, always written, and `encryptNoTags()`, with its own IV for each value; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username, email or a tag in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
 | `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, equal secrets in any notation, what is stored for a scan, issuer and account, URIs for QR codes and with settings (`toUri()`), base32 encoded and decoded |
 | `TotpMergeTest` | What bringing in 2FA secrets changes: the entry with the same username or email gets the secret, ignoring case and spaces, also in a Turkish locale; a new entry for another account, several entries of the account, one with another or an invalid secret, and an account on one side only; a secret the vault has under another name or as a URI, and one that is twice in the export, left out; two secrets for one entry; the note below the entry's own, once; the other fields untouched; damaged entries |
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, an export code of ten accounts in a frame of the scanner's size, no code, encoder round trip |
@@ -3113,7 +3163,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `ShortPasswordReminderTest` | The reminder setting encrypted and decrypted, both values of the same length, a fresh nonce each time; not with another key or without one; modified, truncated and other text, other values and other associated data rejected |
 | `PasswordModelTest` | The entries an import adds (`findNew()`): not one with the same values, also when the pin, the tags or the date differ or a value is `null` instead of empty; one that differs in any other value, or whose equal in the vault is damaged, and equal ones of one file |
 | `TagsTest` | Tags trimmed, empty ones and repeats dropped, ignoring case and keeping the first spelling, also in a Turkish locale; no tags and `null`; Unicode; the tags of a text (`split()`) |
-| `EntryDraftTest` | Drafts encoded and decoded with empty fields and both kinds of entry id, other text and another number of fields rejected; a `v1` draft read without tags; encrypted and decrypted, not with another key or without one; editor values compared field by field |
+| `EntryDraftTest` | Drafts encoded and decoded with empty fields and both kinds of entry id, other text and another number of fields rejected; a `v1` draft read without tags; encrypted and decrypted, not with another key or without one; none of values too large to be loaded again; editor values compared field by field |
 | `DateFieldTest` | Dates with and without a time, invalid values, the year-month-day format |
 | `StatisticsTest` | Entries as the list has them: no entries; every field counted, but not one that is `null`, empty, only spaces or damaged, while any other character counts, as for `String.trim()`; the password, 2FA secret, note, URL and date not decrypted into the entry; different emails ignoring case and spaces, also in a Turkish locale, different usernames ignoring only spaces; entries with tags and the different tags, ignoring case, also in a Turkish locale, not empty or damaged tags; reused passwords and the entries using them, compared exactly; pinned entries, not an unpinned or damaged pin |
 | `DbMigrationTest` | Data versions of databases that stored the app version, invalid versions |
@@ -3289,6 +3339,23 @@ release:
     refused. One picked from a cloud storage app is imported too, or refused
     with a read error;
   - once with the release build, which R8 shrinks.
+- Import an entry that is too large to be loaded again, into a test vault you
+  delete afterwards. This makes a CSV file whose second line has a note of
+  1.6 million characters:
+
+  ```
+  python3 -c "print('name,url,username,password,note\nBig,https://big.example,u,p,' + 'x' * 1600000)" > big.csv
+  ```
+
+  - the import screen says that an entry has more than 1.5 MB of text, also
+    after a rotation, and Import is turned off. After a logout and a login the
+    list shows the entries the vault had;
+  - on the welcome screen of a fresh install, "Restore from a backup" shows
+    the same error, and the screen still works;
+  - with 1400000 in place of 1600000 the file is imported, and after a logout
+    and a login the list shows the entry;
+  - once on Android 7 or 8, where loading a row that is too large fails with
+    another exception.
 - Import another app's encrypted export: Bitwarden's JSON with the export type
   "Password protected", Proton Pass's export encrypted with PGP, as the ZIP
   file it is, and a KeePass database of KeePass or KeePassXC, with a tag, a
@@ -3818,7 +3885,8 @@ release:
    writes it into the old rows at the next login.
 4. `PasswordEntry.isDecrypted()`, `canDecrypt()` and `isEncrypted()`, so a
    password change, the entry screen, the export and saves check the field
-   too. For a field the list shows, also `listFieldsDecrypted()`, which the
+   too, and `encryptedLength()`, so that its text counts for the limit of an
+   entry. For a field the list shows, also `listFieldsDecrypted()`, which the
    tests check after `decryptListFields()`.
 5. `ThirdPartyEntry.toPasswordEntry()` sets every field, so also the new
    one, from what other password managers have for it. If it is a value of
@@ -4013,6 +4081,12 @@ Use the debug app for test vaults only.
 - A very deeply nested import file, XML or JSON, can crash the app
   (`StackOverflowError` is not caught). Only a file the user picks; nothing
   is lost.
+- The error for a file with an entry of more than 1.5 MB of text doesn't tell
+  which entry it is.
+- A vault in which an earlier version stored an entry too large to be loaded,
+  e.g. from a file changed by hand, still can't be opened. An entry it stored
+  over the limit that still fits loads, but an export with it can't be
+  imported, and a change to it is only saved with less text.
 - A carriage return in a value comes back as a line feed after export and
   import, since XML normalizes line ends. Fixing it needs an escape in the
   export format.
