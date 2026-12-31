@@ -110,11 +110,14 @@ public class Utils {
 
     /**
      * Show the name of the current vault as the subtitle of an activity's
-     * action bar when there is more than one vault, and no subtitle with
-     * one. Call it again whenever the name may have changed, e.g. after a
-     * rename in the settings.
+     * action bar when there is more than one vault. With one, only the 2FA
+     * codes have a subtitle. Call it again whenever the name may have
+     * changed, e.g. after a rename in the settings.
+     *
+     * @param codes true for the 2FA codes: the subtitle then says so, after
+     *              the name with more than one vault, and alone with one.
      */
-    public static void showVaultName(Activity activity) {
+    public static void showVaultName(Activity activity, boolean codes) {
         ActionBar actionBar = activity.getActionBar();
         if (actionBar == null) {
             return;
@@ -130,7 +133,13 @@ public class Utils {
                 }
             }
         }
-        actionBar.setSubtitle(name);
+
+        String subtitle = name;
+        if (codes) {
+            subtitle = name != null ? activity.getString(R.string.totp_list_vault, name)
+                                    : activity.getString(R.string.totp_list_title);
+        }
+        actionBar.setSubtitle(subtitle);
     }
 
     /**

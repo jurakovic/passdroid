@@ -291,7 +291,7 @@ prompt "Enter your master password". `onResume()` updates it, after
     new key is wiped in the background thread as soon as it is derived. The
     new vault doesn't become current, and the session, its key and the
     loaded entries stay as they are. The screen sets `needReload`, so that
-    the list shows the vault's name as its subtitle, which it does with
+    the list shows the vault's name in its subtitle, which it does with
     more than one vault, and returns to Settings with "Vault "<name>"
     added"; Back returns there too. It is a screen of the session, though
     it doesn't extend a timeout base class: it registers the timeout
@@ -401,7 +401,7 @@ is persisted.
 - **Renaming**: a dialog with the name (`vault_name_dialog.xml`), checked
   as when a vault is added, and stored with `Vaults.rename()`. The
   summary of "Vault name" and the title of the vault's group show the new
-  name at once. It sets `needReload`, so the list shows the new name as
+  name at once. It sets `needReload`, so the list shows the new name in
   its subtitle, which it shows with more than one vault. The label of the
   vault's shortcut on the home screen follows (`VaultShortcuts.rename()`).
 - **Screen after login**: whether the list opens with the vault's entries,
@@ -1064,9 +1064,9 @@ by design: the login and password of the entry the user picked, in a
   view (`Vaults.getStartView()`), so a login and a restore show the
   entries or the codes as the vault has it, and Back returns to that view
   from the other one. The action bar is the same in
-  both: the app's name, the search, the menu, and an item that switches to
-  the other view (`OPTION_MENU_VIEW`), with the clock icon
-  (`ic_menu_totp.xml`) in the entries and the list icon
+  both, except for its subtitle (see below): the app's name, the search, the
+  menu, and an item that switches to the other view (`OPTION_MENU_VIEW`),
+  with the clock icon (`ic_menu_totp.xml`) in the entries and the list icon
   (`ic_menu_entries.xml`) in the codes. `updateViewMenuItem()` sets them on
   the item, since `invalidateOptionsMenu()` would make the search's action
   view again and close it. `PasswordAdapter` filters by
@@ -1080,10 +1080,13 @@ by design: the login and password of the entry the user picked, in a
   whole width it is offered. A long press asks whether to copy the password,
   which is decrypted only on "Yes". The entry is taken from the adapter, not
   the model, so the right one is used while the list is filtered. With more
-  than one vault, the action bar has the vault's name as its subtitle in
-  both views (`Utils.showVaultName()`, which the autofill picker uses too),
-  updated whenever the list reloads: in `onResume()` with `needReload`, and
-  when the model has loaded the entries again, e.g. for an export.
+  than one vault, the action bar has the vault's name as its subtitle, in
+  the codes followed by "(2FA codes)". With one vault the entries have none,
+  and the codes have "2FA codes". `Utils.showVaultName()` sets it, also in
+  the autofill picker, which has the one of the entries. It is updated on a
+  switch between the views and whenever the list reloads: in `onResume()`
+  with `needReload`, and when the model has loaded the entries again, e.g.
+  for an export.
   After a login it shows, one after the other: the result of a restore on
   the welcome screen (see
   [Restoring on the welcome screen](#restoring-on-the-welcome-screen)); if
@@ -2325,15 +2328,15 @@ since a dialog has its own window, and is dismissed in `onPause()`.
 
 The 2FA codes are the second view of `PasswordListActivity` (see
 [Screens and data flow](#screens-and-data-flow)), with the action bar of
-the entries: the app's name, the vault's name as the subtitle with more
-than one vault, the search, which filters the codes as it filters the
-entries (`TotpCodeAdapter.setFilterString()`), the list icon, which returns
-to the entries, and the menu. After a login the list opens with them if
-they are the vault's start view. Back closes the search, else returns to
-the start view: to the entries, unless the codes are the start view, where
-it asks whether to log out. The view (`codes_view` in `password.xml`) has
-the time bar above
-the list of codes, or a text when no entry has a 2FA secret.
+the entries: the app's name, the search, which filters the codes as it
+filters the entries (`TotpCodeAdapter.setFilterString()`), the list icon,
+which returns to the entries, and the menu. Only the subtitle differs: it is
+"2FA codes", or with more than one vault the vault's name followed by "(2FA
+codes)". After a login the list opens with them if they are the vault's
+start view. Back closes the search, else returns to the start view: to the
+entries, unless the codes are the start view, where it asks whether to log
+out. The view (`codes_view` in `password.xml`) has the time bar above the
+list of codes, or a text when no entry has a 2FA secret.
 
 `loadCodes()` decrypts the secrets of all entries each time the codes are
 shown, on a switch to them and in every `onResume()` while they are shown,
@@ -2470,14 +2473,14 @@ when it comes back.
   device makers restyle `DeviceDefault`. Both set the action bar's style to
   `PassdroidActionBar`, Material's with a subtitle of 14sp instead of
   16dp, in its color and font (`PassdroidActionBarSubtitle`), for the
-  vault's name on the list of entries and in the autofill picker. On a
-  phone in landscape, where Material's is 12dp since the action bar is
-  lower, the subtitle keeps Material's size (`values-land/themes.xml`). A
-  tablet (smallest width 600dp or more), where Material's is 16dp in both
+  list of entries, the 2FA codes and the autofill picker. On a phone in
+  landscape, where Material's is 12dp since the action bar is lower, the
+  subtitle keeps Material's size (`values-land/themes.xml`). A tablet
+  (smallest width 600dp or more), where Material's is 16dp in both
   orientations, has 14sp in both (`values-sw600dp/themes.xml`, which takes
-  precedence over `values-land`). The autofill suggestion, which the
-  system inflates, follows the system dark theme alone, see
-  [The request](#the-request).
+  precedence over `values-land`). The autofill suggestion, which the system
+  inflates, follows the system dark theme alone, see [The
+  request](#the-request).
 - **Fonts**: `FontSetting` applies Roboto Mono (from `assets/fonts`) and a
   scale of 0.85, 1 or 1.2 to the values on the entry screens and in the
   lists. Labels keep their size. Sizes are in `sp`, so the system font size
@@ -3468,20 +3471,20 @@ release:
   the change. Enough tags for several lines wrap there. Back after changing
   only the tags asks to discard.
 - Open the 2FA codes screen with the clock icon in the list, with "Display
-  username" on and off: the action bar has "Passdroid++", the search, the
+  username" on and off: the action bar has "Passdroid++", below it "2FA
+  codes" (for more than one vault, see the vaults below), the search, the
   list icon and the menu (Add Password, Password Generator, Statistics,
   Settings, About, Logout), and the codes change when the bar runs out. A
   code with another period, e.g. an `otpauth://totp/` secret with
   `period=60`, counts its seconds down and changes when they run out. A
   rotation and a theme change keep the codes; Font size and "Display
-  username", changed from its menu, apply on return from Settings. With
-  more codes than fit, scroll down, open one by a long press and go back,
-  then open Settings and go back: the codes stay where they were. A vault
-  without 2FA secrets shows the text that there are none, and no bar. Back
-  closes the search, then returns to the entries, as does the list icon;
-  Back on the entries asks whether to log out. A logout by the timeout or
-  by turning the screen off while the codes are shown shows the login
-  screen.
+  username", changed from its menu, apply on return from Settings. With more
+  codes than fit, scroll down, open one by a long press and go back, then
+  open Settings and go back: the codes stay where they were. A vault without
+  2FA secrets shows the text that there are none, and no bar. Back closes the
+  search, then returns to the entries, as does the list icon; Back on the
+  entries asks whether to log out. A logout by the timeout or by turning the
+  screen off while the codes are shown shows the login screen.
 - Open Statistics from the list menu: the numbers match the entries. Add an
   entry with the password of another entry and go back to Statistics:
   Entries, Passwords and Reused passwords have changed, Tags has the entries
@@ -3669,18 +3672,22 @@ release:
     hidden with one vault. The picker lists the entries of the vault logged
     into, and has its name as its subtitle, at the size of the list's; with
     one vault it has none.
-  - With two vaults, the list has the vault's name as its subtitle, at
-    14sp in portrait, in the light and the dark theme alike, and with one
-    vault none; so has the 2FA codes screen. Rotated to landscape on a
-    phone, the subtitle gets smaller than in portrait, not bigger, also in
-    the autofill picker. On a tablet,
-    or an emulator with a smallest width of 600dp or more, it is 14sp in
-    both orientations, on the list and in the picker. Rename a vault in
+  - With two vaults, the list has the vault's name as its subtitle, e.g.
+    "Work", and the 2FA codes screen "Work (2FA codes)"; with one vault, the
+    list has none, and the codes have "2FA codes". The clock icon, the list
+    icon and Back change it at once; after a switch while searching, it is
+    the one of the new view once the search is closed. The codes also have it
+    right after a login into a vault set to "Screen after login: 2FA codes",
+    and both views after a rotation. It is 14sp in portrait, in the light and
+    the dark theme alike. Rotated to landscape on a phone, the subtitle gets
+    smaller than in portrait, not bigger, also in the autofill picker. On a
+    tablet, or an emulator with a smallest width of 600dp or more, it is 14sp
+    in both orientations, on the list and in the picker. Rename a vault in
     Settings → "Vault name": the summary and the title of the vault's group
-    at once, the subtitle and, after a logout, the login screen show the
-    new name. Rename it again, then
-    export from Settings before going back to the list: the subtitle shows
-    the new name. An empty name and the other vault's are refused.
+    at once, the subtitle, also that of the codes, and, after a logout, the
+    login screen show the new name. Rename it again, then export from
+    Settings before going back to the list: the subtitle shows the new name.
+    An empty name and the other vault's are refused.
   - Settings → "Screen after login" is below "Vault name", with "Entries"
     as its summary. Set it to "2FA codes": a logout and a login with the
     password and with the fingerprint open the 2FA codes, and the offer of
