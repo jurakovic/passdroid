@@ -2535,6 +2535,17 @@ Other settings:
   themselves, also if the user has logged in again since, so their text
   would be of no use, and the login and setup screens start with empty
   fields.
+- The manifest sets no `windowSoftInputMode`. Up to Android 14 the system then
+  makes a window smaller for the keyboard only if a view in it scrolls. Any
+  other window it moves up just far enough to show the text field, which
+  leaves what is below the field, such as the buttons, behind the keyboard.
+  So a screen with buttons below a text field has them in a `ScrollView`: the
+  add and edit, setup, password change and import password screens. The login
+  screen has none: its button is right below the field, so the keyboard can
+  cover it only where there is little space, e.g. on a small phone or with a
+  large display size. From Android 15 on, `Utils.applySystemBarInsets()` keeps
+  the content of every screen above the keyboard. A dialog needs neither,
+  since the system places its window above the keyboard.
 - Only `MainActivity` and the autofill service are exported, the service
   only with `android:permission="android.permission.BIND_AUTOFILL_SERVICE"`,
   which only the system holds, so no app can bind it. The autofill screens
@@ -3566,6 +3577,17 @@ release:
   field: every value stays, also the hidden password and 2FA secret. The
   same for the master password fields of the login, setup, change password
   and import password screens.
+- On Android 14 or earlier, and on 15 or later, pick an encrypted Aegis file
+  to import, "Enter password", and tap the field: the panel moves up into the
+  space above the keyboard, and OK and Cancel are visible and work while the
+  keyboard is open. The same with an `sq2` export made with an earlier master
+  password, whose text is longer. With the largest font and display size of
+  the system, the panel scrolls to the buttons.
+- With the keyboard open, both buttons are visible in the dialogs with a text
+  field: those of an unencrypted export, of deleting and renaming a vault, of
+  copying an entry to another vault, and of a restore on the welcome screen,
+  there also after a wrong password for a KeePass database, whose text is the
+  longest.
 - With the developer option "Don't keep activities" on, open the generator
   from the add screen with every field filled in and go back: the system,
   username, email, URL, date and tags are back, the password, 2FA secret and
