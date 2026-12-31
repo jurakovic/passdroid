@@ -520,9 +520,9 @@ implements PasswordModelListener {
     }
 
     /**
-     * Switch between the entries and their 2FA codes. The codes are loaded
-     * each time they are shown, and dropped with their decoded keys when the
-     * entries are shown again.
+     * Switch between the entries and their 2FA codes, and the subtitle with
+     * them. The codes are loaded each time they are shown, and dropped with
+     * their decoded keys when the entries are shown again.
      */
     private void showCodes(boolean show) {
         if (show == codesShown) {
@@ -532,6 +532,7 @@ implements PasswordModelListener {
         rememberListPosition();
         codesShown = show;
         applyView();
+        Utils.showVaultName(this, codesShown);
 
         if (show) {
             loadCodes();
@@ -863,9 +864,10 @@ implements PasswordModelListener {
         }
 
         // The name of the vault as the subtitle when there is more than one,
-        // also after it was renamed. Each reload of the list shows it, also
-        // one the model starts, e.g. after an export loaded the entries.
-        Utils.showVaultName(this);
+        // also after it was renamed, and "2FA codes" while they are shown.
+        // Each reload of the list shows it, also one the model starts, e.g.
+        // after an export loaded the entries.
+        Utils.showVaultName(this, codesShown);
     }
 
     /**

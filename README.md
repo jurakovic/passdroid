@@ -260,11 +260,11 @@ offered there.
   all entries, with a bar that shows how long they are valid. A tap copies a
   code, a long press opens the entry. Like the list, it shows the username
   or email next to the system unless "Display username" is off, and it lists
-  the pinned entries first. It has the list's search and menu, and with
-  more than one vault the vault's name at the top. The list icon returns
-  to the list. Back returns to the screen the vault opens with (see
-  "Screen after login" under [Vaults](#vaults)), and there asks whether to
-  log out.
+  the pinned entries first. It has the list's search and menu, and says
+  "2FA codes" at the top, with more than one vault after the vault's name.
+  The list icon returns to the list. Back returns to the screen the vault
+  opens with (see "Screen after login" under [Vaults](#vaults)), and there
+  asks whether to log out.
 - **Scan a setup QR code** with the camera, or read it from an image such as
   a screenshot. Empty system, email and username fields are filled in from
   the QR code. The camera permission is asked for when the scanner is first
