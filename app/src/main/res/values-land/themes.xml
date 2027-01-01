@@ -2,7 +2,7 @@
 <resources xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- On a phone in landscape the Material subtitle keeps its own size,
          12dp, smaller than the 14sp of values/themes.xml, since the action
-         bar is lower in landscape. A tablet keeps 14sp, see
+         bar is shorter in landscape (48dp instead of 56dp). A tablet keeps 14sp, see
          values-sw600dp/themes.xml. -->
     <style name="PassdroidActionBarSubtitle" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Subtitle">
     </style>

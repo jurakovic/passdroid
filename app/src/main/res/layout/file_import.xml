@@ -7,7 +7,7 @@
     android:orientation="vertical"
     android:padding="10dip" >
 
-    <!-- Scrolls, since the check box can list every app setting -->
+    <!-- Scrolls, since the check boxes can list every setting -->
     <ScrollView
         android:layout_width="fill_parent"
         android:layout_height="wrap_content" >
