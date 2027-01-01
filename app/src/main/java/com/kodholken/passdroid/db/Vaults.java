@@ -304,16 +304,29 @@ public class Vaults {
 
     /**
      * Create a vault, its database with the system table, the data version,
-     * the name and the master key record. The data table is created when
-     * PasswordModel is made for the vault, or when an entry is copied into
-     * it, see addEntry(). It doesn't become current.
+     * the name, the entries and the vault's settings of a backup if it is
+     * restored into the vault, and the master key record. Without a backup,
+     * the data table is created when PasswordModel is made for the vault, or
+     * when an entry is copied into it, see addEntry(). The vault doesn't
+     * become current.
      *
-     * @param keyRecord the record of the new master key, see MasterKey.
+     * The record comes last, since it makes the database a vault, see
+     * list(): so the vault appears with the backup's entries or not at all.
+     *
+     * @param keyRecord     the record of the new master key, see MasterKey.
+     * @param encrypted     the entries of the backup encrypted with the new
+     *                      key, see PasswordEntry.toEncrypted(), or null
+     *                      without a backup.
+     * @param vaultSettings the vault's settings in the backup by name, see
+     *                      storeSettings(), or null without a backup and for
+     *                      one that has none.
      * @return the id of the new vault.
      * @throws SQLException if the database can't be written. Nothing is
      *         left behind then.
      */
-    public static String create(Context context, String name, String keyRecord) {
+    public static String create(Context context, String name, String keyRecord,
+                                PasswordEntry [] encrypted,
+                                Map<String, String> vaultSettings) {
         String id;
         SecureRandom random = new SecureRandom();
         do {
@@ -325,6 +338,9 @@ public class Vaults {
             system.verifyTable();
             DbMigration.preLoginMigration(system);
             system.setAttribute(NAME_ATTRIBUTE, name);
+            if (encrypted != null) {
+                storeEntries(context, id, encrypted, vaultSettings);
+            }
             // Last, since it makes the database a vault, see list()
             system.setKey(keyRecord);
         } catch (SQLException ex) {
@@ -332,6 +348,34 @@ public class Vaults {
             throw ex;
         }
         return id;
+    }
+
+    /**
+     * Store the entries and the vault's settings of a backup in the database
+     * of a new vault, in one transaction.
+     *
+     * @throws SQLException if the database can't be written.
+     */
+    private static void storeEntries(Context context, String id, PasswordEntry [] encrypted,
+                                     Map<String, String> vaultSettings) {
+        PasswordData data = new PasswordData(context, fileName(id));
+        data.verifyTable();
+
+        SQLiteDatabase db = data.getWritableDatabase();
+        try {
+            db.beginTransaction();
+            try {
+                for (PasswordEntry entry : encrypted) {
+                    db.insertOrThrow("data", null, PasswordData.getValues(entry));
+                }
+                storeSettings(db, vaultSettings);
+                db.setTransactionSuccessful();
+            } finally {
+                db.endTransaction();
+            }
+        } finally {
+            db.close();
+        }
     }
 
     /**
@@ -405,12 +449,25 @@ public class Vaults {
      * @return the settings of a vault that an export of it carries, by name,
      *         every one of them, see FileExporter.setVaultSettings(). For now
      *         only the start view. A setting added here goes into
-     *         validSettings() too, and into describeChanges() with its title
-     *         and labels, so that an import stores it and shows it.
+     *         newSettings() and validSettings() too, and into
+     *         describeChanges() with its title and labels, so that an import
+     *         and a restore store it and show it.
      */
     public static Map<String, String> getSettings(Context context, String id) {
         Map<String, String> settings = new TreeMap<String, String>();
         settings.put(START_VIEW_ATTRIBUTE, getStartView(context, id));
+        return settings;
+    }
+
+    /**
+     * @return the settings of a new vault, which has stored none, as
+     *         getSettings() gives them: the start view with the entries. A
+     *         restore, always into a new vault, describes the changes of the
+     *         backup against them, see describeChanges().
+     */
+    public static Map<String, String> newSettings() {
+        Map<String, String> settings = new TreeMap<String, String>();
+        settings.put(START_VIEW_ATTRIBUTE, startView(null));
         return settings;
     }
 
@@ -436,7 +493,8 @@ public class Vaults {
     }
 
     /**
-     * @param current  a vault's settings, see getSettings().
+     * @param current  a vault's settings, see getSettings() and
+     *                 newSettings().
      * @param imported the settings of an imported file, null if it has
      *                 none or the user chose not to set them.
      * @return the settings an import would store, see validSettings(), whose
@@ -459,10 +517,12 @@ public class Vaults {
      * way SettingsBackup.describe() describes the app's, see
      * SettingsBackup.appendChange(). It writes nothing: the import screen
      * shows it before the import, and the messages after an import and
-     * after a restore on the welcome screen list it first, from the settings
-     * read before the file's were stored.
+     * after a restore list it first, the import's from the settings read
+     * before the file's were stored, and the restore's from those of a new
+     * vault.
      *
-     * @param current  the vault's settings, see getSettings().
+     * @param current  the vault's settings, see getSettings(), or for a
+     *                 restore newSettings().
      * @param imported the settings of the imported file, null if it has
      *                 none or the user chose not to set them.
      * @return styled text with the colors of the context's theme, empty if

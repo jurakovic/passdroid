@@ -117,10 +117,11 @@ vault has its own master password and its own entries, and fingerprint
 unlock is turned on for each vault on its own. One vault is open at a time.
 
 - **Add a vault** in Settings → "Add vault…": give it a name and a master
-  password. You stay logged into the vault you are in; log out to open the
-  new one. With more than one vault, the list of vaults on the login screen
-  has "Add vault…" too, which logs you into the new vault. Back leaves
-  nothing behind.
+  password. You stay logged into the vault you are in; log out to open the new
+  one. With more than one vault, the list of vaults on the login screen has
+  "Add vault…" too, which logs you into the new vault. There you can also fill
+  the new vault from a backup: give it a name and tap "Restore from a backup",
+  see [Import and export](#import-and-export). Back leaves nothing behind.
 - With more than one vault, the login screen shows the name of the vault it
   opens. Tap it to choose another one, or swipe it to the left for the next
   vault and to the right for the one before, in the order of the list.
@@ -143,7 +144,8 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   screen after login, while the entries of [another password
   manager](#moving-from-another-password-manager) and the 2FA secrets of [an
   authenticator app](#moving-from-an-authenticator-app) are added to its own.
-  To fill a new vault from a backup, import the backup in its Settings.
+  To fill a new vault from a backup, restore the backup while you add the
+  vault on the login screen, or import it in the new vault's Settings.
 - **Copy or move an entry** to another vault with "Copy to vault…" or
   "Move to vault…" in the menu of the entry screen, below "Pin to top":
   choose the vault and unlock it with its fingerprint, if it has
@@ -153,13 +155,13 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   no check for duplicates: copying an entry twice gives two entries. The
   menu has neither with one vault, nor for an entry that can't be
   decrypted.
-- The settings are the app's, the same in every vault, except "Screen
-  after login", which an import sets for that vault alone, if you choose
-  to. Importing a backup into one vault applies the backup's app settings
-  to all of them only if you choose to, and the import shows those that
-  would change. In
-  Settings, the group titled with the vault's name holds what belongs to
-  the vault you are logged into, and the groups below it are the app's.
+- The settings are the app's, the same in every vault, except "Screen after
+  login", which an import sets for that vault alone, if you choose to.
+  Importing a backup into one vault, or restoring one into a new vault,
+  applies the backup's app settings to all of them only if you choose to,
+  after showing those that would change. In Settings, the group titled with
+  the vault's name holds what belongs to the vault you are logged into, and
+  the groups below it are the app's.
 - **Rename** the vault you are logged into in Settings → "Vault name". With
   more than one vault, the list of entries and the 2FA codes screen show
   the vault's name at the top.
@@ -336,18 +338,19 @@ offered there.
   with a very long note, is refused, since Android couldn't load the entry
   again: shorten its text in the other app and export again.
 - After importing an unencrypted file, Passdroid++ offers to delete it.
-- **Restore a backup on the welcome screen**, before setting up a master
-  password: "Restore from a backup" picks the file. For an encrypted one,
-  enter the master password it was made with, or for another app's file the
-  password of the file. If the backup's app settings differ from the current
-  ones, Passdroid++ then asks whether to apply them; the entries and the
-  screen after login are always restored. Keep the backup's password as your
-  master password or choose a new one in the welcome screen's fields. A file
-  in the clear, and one of another app, always takes a new one. The vault then
-  opens with the backup's screen after login. The message after the restore
-  lists the backup's screen after login, unless it is the entries, before the
-  app's settings that changed. The export of another password manager and the
-  file of an authenticator app can be picked there too.
+- **Restore a backup** into a new vault, on the welcome screen before setting
+  up a master password, or when you [add a vault](#vaults) on the login
+  screen, after giving it a name: "Restore from a backup" picks the file. For
+  an encrypted one, enter the master password it was made with, or for another
+  app's file the password of the file. If the backup's app settings differ
+  from the current ones, Passdroid++ then asks whether to apply them; the
+  entries and the screen after login are always restored. Keep the backup's
+  password as the vault's master password or choose a new one in the screen's
+  fields. A file in the clear, and one of another app, always takes a new one.
+  The vault then opens with the backup's screen after login. The message after
+  the restore lists the backup's screen after login, unless it is the entries,
+  before the app's settings that changed. The export of another password
+  manager and the file of an authenticator app can be picked there too.
 
 ### Appearance
 

@@ -61,10 +61,11 @@ implements PasswordModelListener {
     // True if the user logged in with a master password that is shorter than
     // is required for new ones, see MasterKey.MIN_PASSWORD_LENGTH
     public static final String EXTRA_SHORT_PASSWORD = "short_password";
-    // After a backup was restored on the welcome screen: the number of
-    // entries, the settings it changed, the vault's first, as the import's
-    // message lists them (if any; styled text, a CharSequence, whose styles
-    // the intent keeps), and the file if it isn't encrypted
+    // After a backup was restored on the welcome screen, or into a vault
+    // added on the login screen: the number of entries, the settings it
+    // changed, the vault's first, as the import's message lists them (if
+    // any; styled text, a CharSequence, whose styles the intent keeps), and
+    // the file if it isn't encrypted
     public static final String EXTRA_RESTORED = "restored";
     public static final String EXTRA_RESTORED_SETTINGS = "restored_settings";
     public static final String EXTRA_RESTORED_FILE = "restored_file";
@@ -646,8 +647,9 @@ implements PasswordModelListener {
     }
 
     /**
-     * Report a backup restored on the welcome screen, and offer to delete
-     * it if it isn't encrypted, as the import does.
+     * Report a backup that the setup screen restored before it opened this
+     * list, see EXTRA_RESTORED, and offer to delete it if it isn't
+     * encrypted, as the import does.
      */
     private void showRestoreResult() {
         final Runnable next = new Runnable() {

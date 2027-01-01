@@ -59,13 +59,12 @@ import android.window.OnBackInvokedDispatcher;
  * The welcome screen: sets up the master password, or restores a backup
  * before there is one. It sets up the default vault, the first one.
  *
- * It can add a vault instead: with a name, and without the restore, since a
- * backup can be imported into the vault once it is there. The vault is only
- * created once the master key is, so back leaves nothing behind. There are
- * two ways to add one, which differ in the session and in what follows:
+ * It can add a vault instead, with a name. The vault is only created once
+ * the master key is, so back leaves nothing behind. There are two ways to
+ * add one, which differ in the session and in what follows:
  * - With EXTRA_ADD_VAULT, from the list of vaults of the login screen, while
  *   logged out: the new vault becomes current and the user is logged into
- *   it.
+ *   it. A backup can be restored into it, as on the welcome screen.
  * - With EXTRA_ADD_VAULT_IN_SESSION, from the settings, while logged in: the
  *   user stays logged into the vault they are in. The new vault doesn't
  *   become current, and the session, its key and the loaded entries stay as
@@ -73,7 +72,8 @@ import android.window.OnBackInvokedDispatcher;
  *   wiped right away. Here the screen is one of the session, as those that
  *   extend a timeout base class: a logout finishes it, and it creates
  *   nothing then, also when the logout delay has passed while the key was
- *   derived and the timeout broadcast hasn't come yet.
+ *   derived and the timeout broadcast hasn't come yet. It has no restore: a
+ *   backup can be imported into the vault once it is there.
  *
  * The backup may also be the export of another password manager or of an
  * authenticator app, whose entries then fill the new vault; the notice says
@@ -85,11 +85,14 @@ import android.window.OnBackInvokedDispatcher;
  * kept as the master password; otherwise, and for a file in the clear or of
  * another app, the backup waits for a master password in the screen's fields:
  * the password of another app, or one made for a file, is no good master
- * password. Either way the key record is created as in a setup, and after the
- * login the entries of the file and the vault's settings in it are stored,
- * then the app's settings in it applied if the user chose to. A waiting backup
- * is dropped when the screen leaves the foreground, so nobody can finish it
- * with a password of their own later.
+ * password. Either way the key record is created as in a setup. On the
+ * welcome screen the entries of the file and the vault's settings in it are
+ * stored after the login. A vault that is added is created with them, and
+ * its name is asked for before the file is picked, since keeping the
+ * backup's password creates it at once. Then the app's settings in the file
+ * are applied if the user chose to. A waiting backup is dropped when the
+ * screen leaves the foreground, so nobody can finish it with a password of
+ * their own later.
  */
 public class InitializeActivity extends Activity {
     // Add a vault from the login screen, while logged out, and log into it
@@ -266,7 +269,7 @@ public class InitializeActivity extends Activity {
             }
         });
         updateRestoreViews();
-        if (addVault) {
+        if (inSession) {
             restoreButton.setVisibility(View.GONE);
         }
 
@@ -391,16 +394,8 @@ public class InitializeActivity extends Activity {
 
         String name = null;
         if (addVault) {
-            name = Vaults.cleanName(
-                    ((EditText) findViewById(R.id.vault_name)).getText().toString());
+            name = checkVaultName();
             if (name == null) {
-                Utils.alertDialog(this, getString(R.string.failure),
-                                  getString(R.string.vault_name_required));
-                return;
-            }
-            if (Vaults.isNameTaken(this, Vaults.list(this), name, null)) {
-                Utils.alertDialog(this, getString(R.string.failure),
-                                  getString(R.string.vault_name_taken));
                 return;
             }
         }
@@ -417,10 +412,34 @@ public class InitializeActivity extends Activity {
     }
 
     /**
+     * Check the name typed for the vault to add: there must be one, and it
+     * must not be another vault's.
+     *
+     * @return the name as it is stored, or null after a message about it.
+     */
+    private String checkVaultName() {
+        String name = Vaults.cleanName(
+                ((EditText) findViewById(R.id.vault_name)).getText().toString());
+        if (name == null) {
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.vault_name_required));
+            return null;
+        }
+        if (Vaults.isNameTaken(this, Vaults.list(this), name, null)) {
+            Utils.alertDialog(this, getString(R.string.failure),
+                              getString(R.string.vault_name_taken));
+            return null;
+        }
+        return name;
+    }
+
+    /**
      * Create the master key and log in, and restore the waiting backup if
-     * there is one. A vault added from the settings is only created: the
-     * user stays logged into the vault they are in. It isn't created if a
-     * logout is due by the time the key is derived, see
+     * there is one. An added vault is created with the backup's entries,
+     * which are encrypted with its key before, so that the vault appears
+     * with them or not at all. A vault added from the settings is only
+     * created: the user stays logged into the vault they are in. It isn't
+     * created if a logout is due by the time the key is derived, see
      * Session.isTimeoutDue().
      *
      * @param shortPassword true if the password is shorter than is required
@@ -438,13 +457,23 @@ public class InitializeActivity extends Activity {
 
         final MasterKey [] masterKey = new MasterKey[1];
         final PendingRestore restore = pending;
+        // The backup's entries for the vault to add, null if there is none
+        // or one of them can't be encrypted
+        final PasswordEntry [] [] encrypted = new PasswordEntry[1] [];
 
         initializing = true;
         Utils.runWithProgress(this, "Creating key…", new Runnable() {
             @Override
             public void run() {
                 masterKey[0] = MasterKey.create(masterPassword);
-                if (inSession && masterKey[0] != null) {
+                if (masterKey[0] == null) {
+                    return;
+                }
+
+                if (vaultName != null && restore != null) {
+                    encrypted[0] = encryptEntries(restore.entries, masterKey[0].getKey());
+                }
+                if (inSession) {
                     // Added from the settings: creating the vault needs only
                     // its key record, since nobody logs into it here. Wiped
                     // here rather than once the vault is created, so that it
@@ -498,9 +527,15 @@ public class InitializeActivity extends Activity {
 
                     String id;
                     try {
+                        if (restore != null && encrypted[0] == null) {
+                            throw new SQLException("Encryption failed");
+                        }
                         id = Vaults.create(InitializeActivity.this, vaultName,
-                                           masterKey[0].getRecord());
+                                           masterKey[0].getRecord(), encrypted[0],
+                                           restore != null ? restore.vaultSettings : null);
                     } catch (SQLException ex) {
+                        // A backup still waits, e.g. for another try once
+                        // there is space on the storage
                         ex.printStackTrace();
                         Arrays.fill(masterKey[0].getKey(), (byte) 0);
                         Utils.alertDialog(InitializeActivity.this,
@@ -533,7 +568,11 @@ public class InitializeActivity extends Activity {
                 Session.getInstance().setKey(masterKey[0].getKey());
                 Session.getInstance().setLoggedIn();
                 if (restore != null) {
-                    finishRestore(restore, shortPassword);
+                    setRestore(null);
+                    // An added vault was created with the backup's entries
+                    if (vaultName != null || storeRestore(restore)) {
+                        openRestored(restore, shortPassword);
+                    }
                     return;
                 }
                 Utils.startPasswordActivity(InitializeActivity.this);
@@ -543,10 +582,31 @@ public class InitializeActivity extends Activity {
     }
 
     /**
+     * @return the entries of a backup encrypted with the key of a new vault,
+     *         see PasswordEntry.toEncrypted(), or null if one of them can't
+     *         be.
+     */
+    private static PasswordEntry [] encryptEntries(PasswordEntry [] entries, byte [] key) {
+        PasswordEntry [] encrypted = new PasswordEntry[entries.length];
+        for (int i = 0; i < entries.length; i++) {
+            encrypted[i] = entries[i].toEncrypted(key);
+            if (encrypted[i] == null) {
+                return null;
+            }
+        }
+        return encrypted;
+    }
+
+    /**
      * Let the user pick the backup with the system file picker. Nobody is
-     * logged in, so there is no timeout to extend.
+     * logged in, so there is no timeout to extend. A vault to add must have
+     * its name by then: keeping the backup's password creates it at once.
      */
     private void selectBackup() {
+        if (addVault && checkVaultName() == null) {
+            return;
+        }
+
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         // Encrypted files have no well-known MIME type
@@ -563,6 +623,12 @@ public class InitializeActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (addVault && !inSession && Session.getInstance().isLoggedIn()) {
+            // Logged in meanwhile, see onResume(), which runs after this
+            finish();
+            return;
+        }
 
         if (requestCode != SELECT_BACKUP_REQUEST || resultCode != RESULT_OK ||
             data == null || data.getData() == null) {
@@ -761,9 +827,19 @@ public class InitializeActivity extends Activity {
                         // up an empty vault
                         return;
                     }
+
+                    String name = null;
+                    if (addVault) {
+                        // Checked before the file was picked, but it may have
+                        // been taken since: the backup then waits
+                        name = checkVaultName();
+                        if (name == null) {
+                            return;
+                        }
+                    }
                     // A fresh key record, with a new salt and the current
                     // iteration count, also for a legacy "sqt" export
-                    initialize(password, MasterKey.isTooShort(password), null);
+                    initialize(password, MasterKey.isTooShort(password), name);
                 }
             })
             .setNegativeButton(R.string.restore_new, new DialogInterface.OnClickListener() {
@@ -776,33 +852,37 @@ public class InitializeActivity extends Activity {
     }
 
     /**
-     * Store the entries and the settings of the backup once the key record
-     * is stored and the user is logged in, and open the list: the entries
-     * and the vault's settings together, then the app's settings if the
-     * user chose to apply them (PendingRestore.settings). The list's
-     * message lists the vault's settings the backup set, then the app's
-     * settings that changed. If the entries can't be stored, the setup is
-     * undone, so there is never a vault without them.
+     * Store the entries and the vault's settings of the backup, together, in
+     * the vault that the welcome screen set up, once its key record is
+     * stored and the user is logged in. They replace the entries of the
+     * current vault, so this is never for an added vault, which gets them
+     * from Vaults.create(). If they can't be stored, the setup is undone, so
+     * there is never a vault without them.
+     *
+     * @return false if they weren't stored, after a message about it.
      */
-    private void finishRestore(PendingRestore restore, boolean shortPassword) {
-        pending = null;
-        updateRestoreViews();
-
-        // Read before the backup's replace them: the new vault has no start
-        // view yet, so only a backup with another one than the entries
-        // shows a change
-        Map<String, String> vaultSettings =
-                Vaults.getSettings(this, Vaults.getCurrentId(this));
-        // The list opens with the vault's start view, which it reads itself
-        if (!PasswordModel.getInstance(this).setPasswords(restore.entries,
-                                                          restore.vaultSettings)) {
-            new SystemData(this).removeAttribute("key");
-            Session.getInstance().setLoggedIn(false);
-            Utils.alertDialog(this, getString(R.string.failure),
-                              getString(R.string.restore_failed));
-            return;
+    private boolean storeRestore(PendingRestore restore) {
+        if (PasswordModel.getInstance(this).setPasswords(restore.entries,
+                                                         restore.vaultSettings)) {
+            return true;
         }
 
+        new SystemData(this).removeAttribute("key");
+        Session.getInstance().setLoggedIn(false);
+        Utils.alertDialog(this, getString(R.string.failure),
+                          getString(R.string.restore_failed));
+        return false;
+    }
+
+    /**
+     * Open the list of the vault the backup was restored into, once its
+     * entries are stored and the user is logged into it, and apply the app's
+     * settings in the backup if the user chose to (PendingRestore.settings).
+     * The list opens with the vault's start view, which it reads itself. Its
+     * message lists the vault's settings the backup set, then the app's
+     * settings that changed.
+     */
+    private void openRestored(PendingRestore restore, boolean shortPassword) {
         Intent intent = new Intent(this, PasswordListActivity.class);
         intent.putExtra(PasswordListActivity.EXTRA_SHORT_PASSWORD, shortPassword);
         // The list reports the restore, so that its timeouts already apply
@@ -814,8 +894,10 @@ public class InitializeActivity extends Activity {
         // In the colors of the list's theme, which the backup's settings may
         // have changed
         Context list = ThemeSetting.forNextActivity(this);
+        // The vault is new, so of its settings only a start view other than
+        // the entries shows as a change
         SpannableStringBuilder changes = new SpannableStringBuilder(
-                Vaults.describeChanges(list, vaultSettings, restore.vaultSettings));
+                Vaults.describeChanges(list, Vaults.newSettings(), restore.vaultSettings));
         if (!appChanges.isEmpty()) {
             if (changes.length() > 0) {
                 changes.append('\n');

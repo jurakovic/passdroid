@@ -244,18 +244,57 @@ public class PasswordEntry {
             encrypted = copy.isEncrypted();
         }
 
-        // Only the encrypted values are kept
-        copy.decSystem   = null;
-        copy.decUsername = null;
-        copy.decPassword = null;
-        copy.decNote     = null;
-        copy.decUrl      = null;
-        copy.decEmail    = null;
-        copy.decTotp     = null;
-        copy.decDate     = null;
-        copy.decPinned   = null;
-        copy.decTags     = null;
+        copy.dropDecrypted();
         return encrypted ? copy : null;
+    }
+
+    /**
+     * A new entry with the values of this decrypted one, encrypted with a
+     * key, e.g. to store it in a vault that is about to be created. It holds
+     * only the encrypted values, and no id. The entry itself is left as it
+     * is: it gets no encrypted values, so the entries of a backup can be
+     * encrypted for a second key while the first is still at work, e.g.
+     * after a rotation.
+     *
+     * @return the new entry, or null if it is too large to be loaded again,
+     *         see isTooLarge(), or a field can't be encrypted, see
+     *         isEncrypted(), e.g. without a key.
+     */
+    public PasswordEntry toEncrypted(byte [] key) {
+        if (isTooLarge()) {
+            return null;
+        }
+
+        PasswordEntry copy = new PasswordEntry();
+        copy.decSystem   = decSystem;
+        copy.decUsername = decUsername;
+        copy.decPassword = decPassword;
+        copy.decNote     = decNote;
+        copy.decUrl      = decUrl;
+        copy.decEmail    = decEmail;
+        copy.decTotp     = decTotp;
+        copy.decDate     = decDate;
+        copy.decPinned   = decPinned;
+        copy.decTags     = decTags;
+
+        copy.encryptAll(key);
+        boolean encrypted = copy.isEncrypted();
+        copy.dropDecrypted();
+        return encrypted ? copy : null;
+    }
+
+    /** Keep only the encrypted values. */
+    private void dropDecrypted() {
+        decSystem   = null;
+        decUsername = null;
+        decPassword = null;
+        decNote     = null;
+        decUrl      = null;
+        decEmail    = null;
+        decTotp     = null;
+        decDate     = null;
+        decPinned   = null;
+        decTags     = null;
     }
 
     public void encryptAll(byte [] key) {

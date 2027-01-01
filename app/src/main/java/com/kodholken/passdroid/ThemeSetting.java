@@ -28,8 +28,8 @@ public class ThemeSetting {
      *         started now, for what is prepared for the next screen, such as
      *         styled text, when the setting may have changed since the
      *         current activity was created: it keeps the theme it was
-     *         created with. E.g. a restore on the welcome screen may apply
-     *         the backup's theme before the list of entries opens.
+     *         created with. E.g. a restore may apply the backup's theme
+     *         before the list of entries opens.
      */
     public static Context forNextActivity(Context context) {
         ContextThemeWrapper next = new ContextThemeWrapper(context.getApplicationContext(),

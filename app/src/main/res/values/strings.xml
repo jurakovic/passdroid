@@ -288,7 +288,7 @@ They are added to the entries of their accounts, or as new entries.
 <string name="import_password_desc">The file could not be decrypted using the current master password. Please enter the master password that was in use when you exported the password database.</string>
 <!-- In its place for the encrypted export of another app: %1$s is its format, e.g. "Bitwarden JSON" -->
 <string name="import_file_password_desc">Enter the password of this file (%1$s), not your master password.</string>
-<!-- After a wrong password for a KeePass database, also on the welcome screen -->
+<!-- After a wrong password for a KeePass database, also when a backup is restored -->
 <string name="import_key_file">A database that also needs a key file or a hardware key can\'t be imported.</string>
 <string name="import_failed">Import failed.</string>
 <plurals name="import_done">
@@ -384,7 +384,7 @@ would like to transfer this entry to</string>
 <string name="error_not_encrypted">it could not be encrypted</string>
 <!-- See PasswordEntry.isTooLarge() -->
 <string name="error_entry_too_large">it has more than 1.5 MB of text</string>
-<!-- Restoring a backup on the welcome screen, see InitializeActivity -->
+<!-- Restoring a backup on the welcome screen or into a vault that is added, see InitializeActivity -->
 <string name="restore_backup">Restore from a backup</string>
 <string name="restore_cancel">Cancel restore</string>
 <!-- %1$s is the file name -->
@@ -404,8 +404,8 @@ would like to transfer this entry to</string>
 <string name="restore_settings_apply">Apply</string>
 <string name="restore_settings_keep">Keep current</string>
 <string name="restore_keep_title">Master password</string>
-<string name="restore_keep_message">Use the backup\'s password as your master password?</string>
-<string name="restore_keep_message_short">Use the backup\'s password as your master password? It has fewer than %d characters, so choosing a new one is recommended.</string>
+<string name="restore_keep_message">Use the backup\'s password as the master password?</string>
+<string name="restore_keep_message_short">Use the backup\'s password as the master password? It has fewer than %d characters, so choosing a new one is recommended.</string>
 <string name="restore_keep">Use it</string>
 <string name="restore_new">Choose a new one</string>
 <string name="restore_failed">The backup could not be restored.</string>
