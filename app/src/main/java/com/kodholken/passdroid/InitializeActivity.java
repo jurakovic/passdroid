@@ -974,6 +974,8 @@ public class InitializeActivity extends Activity {
             @Override
             public void afterTextChanged(Editable s) {
                 screenField.setText(s.toString());
+                // setText() puts the cursor at the start
+                screenField.setSelection(screenField.length());
             }
         });
     }

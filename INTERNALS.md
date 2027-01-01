@@ -3732,9 +3732,10 @@ release:
       the same messages, and below them the question stays open with the text
       typed. With a free name it adds the vault under that name, and it opens
       with the backup's password. "Choose a new one" leaves the name typed
-      there on the screen. A screenshot of the question is refused, and the
-      keyboard offers no suggestions. With a free name typed on the screen
-      first, the question has no field.
+      there on the screen, and so does Back, with the cursor at its end when
+      the screen's name field had it. A screenshot of the question is
+      refused, and the keyboard offers no suggestions. With a free name typed
+      on the screen first, the question has no field.
     - With that question open and a name typed there, a rotation closes it,
       and the backup waits for a new master password, with that name on the
       screen. Going home closes it too and drops the backup.
