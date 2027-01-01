@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The name field of the dialog that renames a vault, see SettingsActivity -->
+<!-- The name field of the dialog that renames a vault, see SettingsActivity,
+     and of the one that offers to keep a backup's password for a vault that is
+     added without a name that can be used, see InitializeActivity -->
 <LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
   xmlns:tools="http://schemas.android.com/tools"

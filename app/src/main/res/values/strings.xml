@@ -404,6 +404,7 @@ would like to transfer this entry to</string>
 <string name="restore_settings_apply">Apply</string>
 <string name="restore_settings_keep">Keep current</string>
 <string name="restore_keep_title">Master password</string>
+<!-- One of these two; for a vault that is added without a name or with a taken one, followed by vault_name_required or vault_name_taken and a field for the name -->
 <string name="restore_keep_message">Use the backup\'s password as the master password?</string>
 <string name="restore_keep_message_short">Use the backup\'s password as the master password? It has fewer than %d characters, so choosing a new one is recommended.</string>
 <string name="restore_keep">Use it</string>

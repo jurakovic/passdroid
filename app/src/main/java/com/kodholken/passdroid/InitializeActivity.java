@@ -41,9 +41,11 @@ import android.database.SQLException;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputFilter;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.WindowManager.LayoutParams;
@@ -90,11 +92,12 @@ import android.window.OnBackInvokedDispatcher;
  * password. Either way the key record is created as in a setup. On the
  * welcome screen the entries of the file and the vault's settings in it are
  * stored after the login. A vault that is added is created with them, and
- * its name is asked for before the file is picked, since keeping the
- * backup's password creates it at once. Then the app's settings in the file
- * are applied if the user chose to. A waiting backup is dropped when the
- * screen leaves the foreground, so nobody can finish it with a password of
- * their own later.
+ * needs its name only then, so the file can be picked before the name is
+ * typed. Keeping the backup's password creates the vault at once, so that
+ * question has a field for the name if there is none yet or it is taken. Last,
+ * the app's settings in the file are applied if the user chose to. A waiting
+ * backup is dropped when the screen leaves the foreground, so nobody can
+ * finish it with a password of their own later.
  */
 public class InitializeActivity extends Activity {
     // Add a vault from the login screen, while logged out, and log into it
@@ -135,7 +138,8 @@ public class InitializeActivity extends Activity {
     private boolean started = false;
     // A backup that waits for a master password, null if there is none
     private PendingRestore pending;
-    // Asks whether to keep the backup's password, while it is open
+    // Asks whether to keep the backup's password, and for the name of a vault
+    // to add if it needs one, while it is open
     private AlertDialog keepDialog;
     // Asks whether to apply the backup's app settings, while it is open
     private AlertDialog settingsDialog;
@@ -439,25 +443,40 @@ public class InitializeActivity extends Activity {
     }
 
     /**
-     * Check the name typed for the vault to add: there must be one, and it
-     * must not be another vault's.
+     * Check the name typed for the vault to add, see findNameProblem().
      *
      * @return the name as it is stored, or null after a message about it.
      */
     private String checkVaultName() {
-        String name = Vaults.cleanName(
+        int problem = findNameProblem();
+        if (problem != 0) {
+            Utils.alertDialog(this, getString(R.string.failure), getString(problem));
+            return null;
+        }
+        return getVaultName();
+    }
+
+    /**
+     * @return the name typed for the vault to add, as it is stored, or null
+     *         if there is none.
+     */
+    private String getVaultName() {
+        return Vaults.cleanName(
                 ((EditText) findViewById(R.id.vault_name)).getText().toString());
+    }
+
+    /**
+     * @return why the vault to add can't have the name typed for it, as the
+     *         id of a string: there is none, or it is another vault's. 0 if
+     *         it can.
+     */
+    private int findNameProblem() {
+        String name = getVaultName();
         if (name == null) {
-            Utils.alertDialog(this, getString(R.string.failure),
-                              getString(R.string.vault_name_required));
-            return null;
+            return R.string.vault_name_required;
         }
-        if (Vaults.isNameTaken(this, Vaults.list(this), name, null)) {
-            Utils.alertDialog(this, getString(R.string.failure),
-                              getString(R.string.vault_name_taken));
-            return null;
-        }
-        return name;
+        return Vaults.isNameTaken(this, Vaults.list(this), name, null) ?
+               R.string.vault_name_taken : 0;
     }
 
     /**
@@ -635,14 +654,9 @@ public class InitializeActivity extends Activity {
 
     /**
      * Let the user pick the backup with the system file picker. A vault to
-     * add must have its name by then: keeping the backup's password creates
-     * it at once.
+     * add needs no name yet: it is checked when the vault is created.
      */
     private void selectBackup() {
-        if (addVault && checkVaultName() == null) {
-            return;
-        }
-
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         // Encrypted files have no well-known MIME type
@@ -859,48 +873,109 @@ public class InitializeActivity extends Activity {
     /**
      * Offer to keep the backup's password as the master password. Otherwise
      * the backup waits for one in the screen's fields.
+     *
+     * Keeping it creates the vault at once. So if a vault is added whose name
+     * is still missing or taken, the question says so and has a field for the
+     * name, and it stays open until the name can be used. The field writes
+     * into the screen's own, so that the name typed isn't lost with the
+     * question, e.g. when the user chooses a new password or at a rotation.
      */
     private void askKeepPassword(final String password) {
-        boolean tooShort = MasterKey.isTooShort(password);
-        String message = tooShort ?
+        String message = MasterKey.isTooShort(password) ?
                 getString(R.string.restore_keep_message_short,
                           MasterKey.MIN_PASSWORD_LENGTH) :
                 getString(R.string.restore_keep_message);
+        int nameProblem = addVault ? findNameProblem() : 0;
+        final boolean asksName = nameProblem != 0;
+        View view = null;
+        if (asksName) {
+            message += "\n\n" + getString(nameProblem);
+            view = View.inflate(this, R.layout.vault_name_dialog, null);
+            linkNameField((EditText) view.findViewById(R.id.dialog_vault_name));
+        }
 
         final PendingRestore restore = pending;
-        keepDialog = new AlertDialog.Builder(this)
+        final AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(R.string.restore_keep_title)
             .setMessage(message)
-            .setPositiveButton(R.string.restore_keep, new DialogInterface.OnClickListener() {
-                @Override
-                public void onClick(DialogInterface dialog, int which) {
-                    if (restore != pending) {
-                        // Dropped meanwhile; without a backup this would set
-                        // up an empty vault
-                        return;
-                    }
-
-                    String name = null;
-                    if (addVault) {
-                        // Checked before the file was picked, but it may have
-                        // been taken since: the backup then waits
-                        name = checkVaultName();
-                        if (name == null) {
-                            return;
-                        }
-                    }
-                    // A fresh key record, with a new salt and the current
-                    // iteration count, also for a legacy "sqt" export
-                    initialize(password, MasterKey.isTooShort(password), name);
-                }
-            })
+            .setView(view)
+            // Its listener is set below: with one given here, the button
+            // always closes the question
+            .setPositiveButton(R.string.restore_keep, null)
             .setNegativeButton(R.string.restore_new, new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
                     findViewById(R.id.master_password_1).requestFocus();
                 }
             })
-            .show();
+            .create();
+        if (asksName) {
+            // A dialog has its own window, without the FLAG_SECURE of the
+            // activity that keeps it out of screenshots
+            dialog.getWindow().setFlags(LayoutParams.FLAG_SECURE, LayoutParams.FLAG_SECURE);
+            dialog.getWindow().setSoftInputMode(LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        }
+        keepDialog = dialog;
+        dialog.show();
+        if (asksName) {
+            view.findViewById(R.id.dialog_vault_name).requestFocus();
+        }
+
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(new OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (restore != pending) {
+                    // Dropped meanwhile; without a backup this would set up an
+                    // empty vault
+                    return;
+                }
+
+                String name = null;
+                if (addVault) {
+                    if (!asksName && findNameProblem() != 0) {
+                        // Taken since the question was opened: asked again,
+                        // with the field for another name
+                        dialog.dismiss();
+                        askKeepPassword(password);
+                        return;
+                    }
+                    name = checkVaultName();
+                    if (name == null) {
+                        return;
+                    }
+                }
+                dialog.dismiss();
+                // A fresh key record, with a new salt and the current
+                // iteration count, also for a legacy "sqt" export
+                initialize(password, MasterKey.isTooShort(password), name);
+            }
+        });
+    }
+
+    /**
+     * Link a dialog's field for the name of the vault to add to the screen's
+     * own: it starts with the name typed there, and every change goes there
+     * too.
+     */
+    private void linkNameField(EditText field) {
+        final EditText screenField = (EditText) findViewById(R.id.vault_name);
+        field.setFilters(screenField.getFilters());
+        field.setText(screenField.getText().toString());
+        field.setSelection(field.getText().length());
+        field.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                screenField.setText(s.toString());
+            }
+        });
     }
 
     /**

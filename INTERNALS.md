@@ -276,10 +276,10 @@ prompt "Enter your master password". `onResume()` updates it, after
   dialog with `EXTRA_ADD_VAULT`. Either way it asks for a name above the
   password fields: trimmed (`Vaults.cleanName()`), required, at most 50
   characters, and not the name of another vault, ignoring case
-  (`Vaults.isNameTaken()`). Continue derives the key as a setup does, and only
-  then `Vaults.create()` creates the database: the `system` table, the data
-  version, the name, if a backup is restored into the vault its entries, in
-  the `data` table, and its vault settings (see [Restoring a
+  (`Vaults.isNameTaken()`). Continue checks it, derives the key as a setup
+  does, and only then `Vaults.create()` creates the database: the `system`
+  table, the data version, the name, if a backup is restored into the vault
+  its entries, in the `data` table, and its vault settings (see [Restoring a
   backup](#restoring-a-backup)), and last the key record, which makes it a
   vault. Without a backup, the `data` table is created when `PasswordModel` is
   made for the vault, or when an entry is copied into it with `addEntry()`. If
@@ -2215,12 +2215,11 @@ the parsing.
 
 1. "Restore from a backup" picks a file with `ACTION_OPEN_DOCUMENT`, in
    Settings with the extended timeout (see [The timeout](#the-timeout)), and
-   otherwise without it, since nobody is logged in. For a vault that is added,
-   it first checks the name, with the messages Continue has
-   (`checkVaultName()`), and opens no picker without a valid one: keeping the
-   backup's password (see 3) creates the vault at once, so it must have its
-   name by then. The file may also be the export of another password manager
-   or the file of an authenticator app (see [Importing from other password
+   otherwise without it, since nobody is logged in. A vault that is added
+   needs no name yet: it is checked when the vault is created, by keeping the
+   backup's password (see 3) or by Continue (see 4). The file may also be the
+   export of another password manager or the file of an authenticator app (see
+   [Importing from other password
    managers](#importing-from-other-password-managers) and [Importing from
    authenticator apps](#importing-from-authenticator-apps)), which goes on as
    a backup without settings. A file that can't be read or parsed, or that has
@@ -2245,17 +2244,25 @@ the parsing.
    `MasterKey.MIN_PASSWORD_LENGTH`. Keeping it creates a fresh key record with
    `MasterKey.create()`, as a setup does: a new salt and the current iteration
    count, also for a legacy `sqt` export, at the cost of a second key
-   derivation. The name of a vault that is added is checked once more before,
-   and if it has been taken meanwhile, the backup stays pending (see 4). The
-   password of another app's file isn't offered: it is that of the other app
-   or was made for the file, and one that is used elsewhere is a bad master
-   password.
+   derivation. It also creates a vault that is added at once. So if the screen
+   has no name for it, or that of another vault (`findNameProblem()`), the
+   question says so and has a field for the name too (`askKeepPassword()`),
+   that of `vault_name_dialog.xml`, with `FLAG_SECURE` on its window. "Use it"
+   checks the name with the messages Continue has (`checkVaultName()`), and
+   the question stays open until the name can be used. Each change in the
+   field goes into the screen's own (`linkNameField()`), so the name stays
+   there when the question closes without creating the vault. If the name is
+   taken while the question is open without the field, "Use it" asks again
+   with it. The password of another app's file isn't offered: it is that of
+   the other app or was made for the file, and one that is used elsewhere is a
+   bad master password.
 4. **Cleartext**, another app's file, or "Choose a new one": the backup is
    **pending**. The notice above the fields names the file, the number of
    entries and, for another password manager's or an authenticator app's
    export, that of the items that can't be imported, the button reads "Cancel
    restore", and Continue sets up the master password from the fields as in a
-   setup, with the same checks.
+   setup, with the same checks. For a vault that is added, it checks the name
+   first.
 5. **Storing**, either way the entries with the vault's settings of the
    file, without the import's box, since the vault is new, and whatever the
    answer about the app's settings:
@@ -2326,6 +2333,9 @@ can pick up the phone later and finish a restore with a password of their
 own. The backup is pending only once the question about its app settings
 is answered, so a rotation while that question is open drops the file, as
 one while its password dialog is open does, and it is picked again.
+Closing the question whether to keep the backup's password without an
+answer, as Back and a rotation do, leaves the backup waiting for a new
+master password.
 
 ## 2FA codes
 
@@ -2583,7 +2593,8 @@ Other settings:
 - The text fields of the add and edit screen (`add.xml`), login, setup,
   password change and import password screens, the master password dialog
   of an export, of a restore and of deleting a vault (`password_dialog.xml`),
-  the name field of the dialog that renames a vault (`vault_name_dialog.xml`)
+  the name field of the dialog that renames a vault and of a restore's
+  question whether to keep the backup's password (`vault_name_dialog.xml`),
   and the search fields of the list and of the autofill picker
   (`autofill_picker.xml`) have `imeOptions="flagNoPersonalizedLearning"`,
   and these layouts have `importantForAutofill="noExcludeDescendants"`.
@@ -3006,13 +3017,15 @@ autofill service.
   decrypted entries of a backup
   being restored. The 2FA QR code dialog, the master password dialogs of an
   unencrypted export, of a restore, of deleting a vault and of copying or
-  moving an entry to another vault, and the confirmation of the autofill
-  picker set it too, since a dialog has its own window.
+  moving an entry to another vault, a restore's question whether to keep the
+  backup's password if it also asks for a vault's name, and the confirmation
+  of the autofill picker set it too, since a dialog has its own window.
 - On the entry, login, setup, password change, import password, search and
   autofill picker screens, in the master password dialogs of an
   unencrypted export, of a restore, of deleting a vault and of copying or
-  moving an entry to another vault, and in the dialog that renames a
-  vault, the keyboard is asked not to learn from the
+  moving an entry to another vault, and in the name field of the dialog
+  that renames a vault and of a restore's question whether to keep the
+  backup's password, the keyboard is asked not to learn from the
   text fields (`flagNoPersonalizedLearning`), and these screens are
   excluded from autofill.
 - On Android 14 and later the password, 2FA secret, 2FA code and generated
@@ -3659,7 +3672,9 @@ release:
   field: those of an unencrypted export, of deleting and renaming a vault, of
   copying an entry to another vault, and of a restore, on the welcome screen
   and into a vault that is added, there also after a wrong password for a
-  KeePass database, whose text is the longest.
+  KeePass database, whose text is the longest, and for a vault without a name
+  in "Use the backup's password?", with a backup password shorter than 15
+  characters.
 - With the developer option "Don't keep activities" on, open the generator
   from the add screen with every field filled in and go back: the system,
   username, email, URL, date and tags are back, the password, 2FA secret and
@@ -3705,8 +3720,24 @@ release:
     broadcast ("Timeout broadcast: logout" in `adb logcat -s Passdroid`) or
     the key ("Logout: the logout delay passed while the key was derived").
   - Restore a backup into a vault added in Settings → "Add vault…":
-    - Without a name, or with that of another vault, "Restore from a backup"
-      says so and opens no file picker.
+    - Without a name, "Restore from a backup" opens the file picker. With an
+      export in the clear, type only a master password and tap Continue: a
+      message asks for a name, with the name of another vault it says that
+      there is one already, and either way the backup still waits. With a free
+      name Continue adds the vault.
+    - An encrypted export, picked once without a name on the screen and once
+      with that of another vault: "Use the backup's password?" says so and has
+      a field for the name, with the name on the screen in it, and the
+      keyboard is open. "Use it" without a name, and with a taken one, shows
+      the same messages, and below them the question stays open with the text
+      typed. With a free name it adds the vault under that name, and it opens
+      with the backup's password. "Choose a new one" leaves the name typed
+      there on the screen. A screenshot of the question is refused, and the
+      keyboard offers no suggestions. With a free name typed on the screen
+      first, the question has no field.
+    - With that question open and a name typed there, a rotation closes it,
+      and the backup waits for a new master password, with that name on the
+      screen. Going home closes it too and drops the backup.
     - An encrypted export, keeping its password, and one in the clear of a
       vault set to "Screen after login: 2FA codes", with a new password: a
       dialog titled "Vault "<name>" added" says how many entries were
@@ -3758,8 +3789,11 @@ release:
     before, and they wrap around: from the last vault a swipe to the left
     leads to the first, and from the first one to the right to the last.
   - Restore a backup into a vault added in the login screen's dialog:
-    - Without a name, or with that of another vault, "Restore from a backup"
-      says so and opens no file picker.
+    - Without a name, "Restore from a backup" opens the file picker. For an
+      export in the clear, Continue asks for the name, and for an encrypted
+      one, "Use the backup's password?" has a field for it, with the same
+      checks as in Settings; the list of the new vault has the name typed
+      there as its subtitle.
     - An encrypted export, keeping its password, and one in the clear of a
       vault set to "Screen after login: 2FA codes", with a new password: the
       list of the new vault opens with the backup's entries, with its name as
