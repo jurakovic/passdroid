@@ -666,29 +666,17 @@ implements PasswordModelListener {
             }
         };
 
-        int count = getIntent().getIntExtra(EXTRA_RESTORED, 0);
-        CharSequence message = getResources().getQuantityString(R.plurals.restore_done,
-                                                                count, count);
-        // Joined with TextUtils.concat(), which keeps the styles of the
-        // settings, unlike joining strings
-        CharSequence settings = getIntent().getCharSequenceExtra(EXTRA_RESTORED_SETTINGS);
-        if (settings != null) {
-            message = TextUtils.concat(message, "\n\n",
-                                       getString(R.string.import_settings_changed), "\n",
-                                       settings);
-        }
-
         final Uri file = getIntent().getParcelableExtra(EXTRA_RESTORED_FILE);
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
-            .setTitle(R.string.success);
+            .setTitle(R.string.success)
+            .setMessage(describeRestore(this, getIntent().getIntExtra(EXTRA_RESTORED, 0),
+                                        getIntent().getCharSequenceExtra(EXTRA_RESTORED_SETTINGS),
+                                        file != null));
         if (file == null) {
-            builder.setMessage(message)
-                   .setPositiveButton(R.string.ok, null)
+            builder.setPositiveButton(R.string.ok, null)
                    .setOnDismissListener(nextOnDismiss);
         } else {
-            builder.setMessage(TextUtils.concat(message, "\n\n",
-                                                getString(R.string.restore_delete_question)))
-                   .setCancelable(false)
+            builder.setCancelable(false)
                    .setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
                        @Override
                        public void onClick(DialogInterface dialog, int which) {
@@ -717,6 +705,33 @@ implements PasswordModelListener {
                    });
         }
         builder.show();
+    }
+
+    /**
+     * @param count     the number of entries restored.
+     * @param settings  the settings the restore changed, see
+     *                  EXTRA_RESTORED_SETTINGS; null or empty if none did.
+     * @param askDelete whether to ask to delete the file, one in the clear.
+     * @return the message about a restored backup, styled text. A vault added
+     *         from the settings is reported with it too, by
+     *         InitializeActivity itself.
+     */
+    static CharSequence describeRestore(Context context, int count, CharSequence settings,
+                                        boolean askDelete) {
+        CharSequence message = context.getResources().getQuantityString(
+                R.plurals.restore_done, count, count);
+        // Joined with TextUtils.concat(), which keeps the styles of the
+        // settings, unlike joining strings
+        if (!TextUtils.isEmpty(settings)) {
+            message = TextUtils.concat(message, "\n\n",
+                                       context.getString(R.string.import_settings_changed),
+                                       "\n", settings);
+        }
+        if (askDelete) {
+            message = TextUtils.concat(message, "\n\n",
+                                       context.getString(R.string.restore_delete_question));
+        }
+        return message;
     }
 
     /**

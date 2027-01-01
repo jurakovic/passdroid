@@ -29,7 +29,8 @@ public class ThemeSetting {
      *         styled text, when the setting may have changed since the
      *         current activity was created: it keeps the theme it was
      *         created with. E.g. a restore may apply the backup's theme
-     *         before the list of entries opens.
+     *         before the list of entries opens, or before the screen that
+     *         adds a vault is created again to report it.
      */
     public static Context forNextActivity(Context context) {
         ContextThemeWrapper next = new ContextThemeWrapper(context.getApplicationContext(),

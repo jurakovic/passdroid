@@ -47,7 +47,7 @@ so they cannot be read without it.
 <!-- Adding a vault from the settings, which keeps the user logged into the vault they are in -->
 <string name="vault_add_setting">Add vault…</string>
 <string name="vault_add_summary">Creates another vault with its own master password</string>
-<!-- %1$s is the name of the new vault -->
+<!-- %1$s is the name of the new vault. Also the title of the message about a backup restored into it -->
 <string name="vault_added">Vault \"%1$s\" added</string>
 <string name="vault_rename_failed">The vault could not be renamed.</string>
 <!-- Whether the vault opens with its entries or its 2FA codes after a login -->

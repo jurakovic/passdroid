@@ -59,21 +59,23 @@ import android.window.OnBackInvokedDispatcher;
  * The welcome screen: sets up the master password, or restores a backup
  * before there is one. It sets up the default vault, the first one.
  *
- * It can add a vault instead, with a name. The vault is only created once
- * the master key is, so back leaves nothing behind. There are two ways to
- * add one, which differ in the session and in what follows:
+ * It can add a vault instead, with a name, and restore a backup into it as
+ * on the welcome screen. The vault is only created once the master key is, so
+ * back leaves nothing behind. There are two ways to add one, which differ in
+ * the session and in what follows:
  * - With EXTRA_ADD_VAULT, from the list of vaults of the login screen, while
  *   logged out: the new vault becomes current and the user is logged into
- *   it. A backup can be restored into it, as on the welcome screen.
+ *   it. The list reports a restore, as after one on the welcome screen.
  * - With EXTRA_ADD_VAULT_IN_SESSION, from the settings, while logged in: the
  *   user stays logged into the vault they are in. The new vault doesn't
  *   become current, and the session, its key and the loaded entries stay as
- *   they are; the new vault's key is only needed for its key record and is
- *   wiped right away. Here the screen is one of the session, as those that
- *   extend a timeout base class: a logout finishes it, and it creates
- *   nothing then, also when the logout delay has passed while the key was
- *   derived and the timeout broadcast hasn't come yet. It has no restore: a
- *   backup can be imported into the vault once it is there.
+ *   they are; the new vault's key is only needed for its key record and to
+ *   encrypt the entries of a backup, and is wiped right away. The screen
+ *   reports a restore itself before it closes, see showReport(). Here it is
+ *   one of the session, as those that extend a timeout base class: a logout
+ *   finishes it, and it creates nothing then, also when the logout delay has
+ *   passed while the key was derived and the timeout broadcast hasn't come
+ *   yet.
  *
  * The backup may also be the export of another password manager or of an
  * authenticator app, whose entries then fill the new vault; the notice says
@@ -109,6 +111,11 @@ public class InitializeActivity extends Activity {
     private static final int SELECT_BACKUP_REQUEST = 1;
 
     private static final String STATE_LOGIN = "session_login";
+    private static final String STATE_REPORT_TITLE = "report_title";
+    private static final String STATE_REPORT_MESSAGE = "report_message";
+    private static final String STATE_REPORT_FILE = "report_file";
+
+    private String theme;  // The theme setting the activity was created with
 
     Button okButton;
     private Button restoreButton;
@@ -132,6 +139,16 @@ public class InitializeActivity extends Activity {
     private AlertDialog keepDialog;
     // Asks whether to apply the backup's app settings, while it is open
     private AlertDialog settingsDialog;
+    // What a screen of the session reports once it has added a vault with a
+    // backup, see showReport(): the title, null if there is nothing to
+    // report, the styled text, and the backup's file if it is in the clear,
+    // which the report asks to delete. They hold no secret, so the saved state
+    // keeps them, and a rotation shows the report again.
+    private String reportTitle;
+    private CharSequence reportMessage;
+    private Uri reportFile;
+    // Shows the report, null before
+    private AlertDialog reportDialog;
 
     /**
      * The decrypted content of a backup to restore.
@@ -176,7 +193,7 @@ public class InitializeActivity extends Activity {
     @Override
     protected void attachBaseContext(Context newBase) {
         super.attachBaseContext(newBase);
-        ThemeSetting.apply(this);
+        theme = ThemeSetting.apply(this);
     }
 
     @Override
@@ -198,6 +215,12 @@ public class InitializeActivity extends Activity {
             sessionLoginId = savedInstanceState != null ?
                              savedInstanceState.getInt(STATE_LOGIN) :
                              Session.getInstance().getLoginId();
+            if (savedInstanceState != null) {
+                // Shown in onResume()
+                reportTitle = savedInstanceState.getString(STATE_REPORT_TITLE);
+                reportMessage = savedInstanceState.getCharSequence(STATE_REPORT_MESSAGE);
+                reportFile = savedInstanceState.getParcelable(STATE_REPORT_FILE);
+            }
 
             // A logout by the timeout or when the screen turns off finishes
             // this screen, as it does those
@@ -269,9 +292,6 @@ public class InitializeActivity extends Activity {
             }
         });
         updateRestoreViews();
-        if (inSession) {
-            restoreButton.setVisibility(View.GONE);
-        }
 
         Utils.applySystemBarInsets(this);
 
@@ -299,6 +319,9 @@ public class InitializeActivity extends Activity {
         super.onSaveInstanceState(outState);
         if (inSession) {
             outState.putInt(STATE_LOGIN, sessionLoginId);
+            outState.putString(STATE_REPORT_TITLE, reportTitle);
+            outState.putCharSequence(STATE_REPORT_MESSAGE, reportMessage);
+            outState.putParcelable(STATE_REPORT_FILE, reportFile);
         }
     }
 
@@ -322,6 +345,10 @@ public class InitializeActivity extends Activity {
             Session.clearTimeoutTimer(this);
             if (!Session.getInstance().isSameLogin(sessionLoginId)) {
                 finish();
+            } else {
+                // Again after a rotation, or after recreate() for the
+                // backup's theme
+                showReport();
             }
         } else if (addVault && Session.getInstance().isLoggedIn()) {
             // Added from the login screen, while logged out: the user has
@@ -470,16 +497,21 @@ public class InitializeActivity extends Activity {
                     return;
                 }
 
-                if (vaultName != null && restore != null) {
-                    encrypted[0] = encryptEntries(restore.entries, masterKey[0].getKey());
-                }
-                if (inSession) {
-                    // Added from the settings: creating the vault needs only
-                    // its key record, since nobody logs into it here. Wiped
-                    // here rather than once the vault is created, so that it
-                    // is wiped also when the screen has finished meanwhile,
-                    // e.g. at a logout, and the result is dropped.
-                    Arrays.fill(masterKey[0].getKey(), (byte) 0);
+                try {
+                    if (vaultName != null && restore != null) {
+                        encrypted[0] = encryptEntries(restore.entries,
+                                                      masterKey[0].getKey());
+                    }
+                } finally {
+                    if (inSession) {
+                        // Added from the settings: nobody logs into the
+                        // vault here, so creating it needs only its key
+                        // record and the encrypted entries. Wiped here rather
+                        // than once the vault is created, so that it is wiped
+                        // also when the screen has finished meanwhile, e.g.
+                        // at a logout, and the result is dropped.
+                        Arrays.fill(masterKey[0].getKey(), (byte) 0);
+                    }
                 }
             }
         }, new Runnable() {
@@ -550,6 +582,10 @@ public class InitializeActivity extends Activity {
                         // key and its entries. The list reloads, since it
                         // shows the vault's name once there are several.
                         Session.getInstance().setNeedReload(true);
+                        if (restore != null) {
+                            reportAdded(vaultName, restore);
+                            return;
+                        }
                         Toast.makeText(InitializeActivity.this,
                                        getString(R.string.vault_added, vaultName),
                                        Toast.LENGTH_SHORT).show();
@@ -598,9 +634,9 @@ public class InitializeActivity extends Activity {
     }
 
     /**
-     * Let the user pick the backup with the system file picker. Nobody is
-     * logged in, so there is no timeout to extend. A vault to add must have
-     * its name by then: keeping the backup's password creates it at once.
+     * Let the user pick the backup with the system file picker. A vault to
+     * add must have its name by then: keeping the backup's password creates
+     * it at once.
      */
     private void selectBackup() {
         if (addVault && checkVaultName() == null) {
@@ -612,9 +648,18 @@ public class InitializeActivity extends Activity {
         // Encrypted files have no well-known MIME type
         intent.setType("*/*");
 
+        if (inSession) {
+            // The file picker is another application, so the user gets more
+            // time than usual before being logged out. Otherwise nobody is
+            // logged in.
+            Session.getInstance().setExtendedTimeout(true);
+        }
         try {
             startActivityForResult(intent, SELECT_BACKUP_REQUEST);
         } catch (ActivityNotFoundException ex) {
+            if (inSession) {
+                Session.getInstance().setExtendedTimeout(false);
+            }
             Utils.alertDialog(this, getString(R.string.failure),
                               getString(R.string.no_file_app));
         }
@@ -624,8 +669,15 @@ public class InitializeActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (addVault && !inSession && Session.getInstance().isLoggedIn()) {
-            // Logged in meanwhile, see onResume(), which runs after this
+        // This is called before onResume(), so its checks are made here too:
+        // a file picked in another login must not be read
+        if (inSession) {
+            Session.clearTimeoutTimer(this);
+            if (!Session.getInstance().isSameLogin(sessionLoginId)) {
+                finish();
+                return;
+            }
+        } else if (addVault && Session.getInstance().isLoggedIn()) {
             finish();
             return;
         }
@@ -877,10 +929,8 @@ public class InitializeActivity extends Activity {
     /**
      * Open the list of the vault the backup was restored into, once its
      * entries are stored and the user is logged into it, and apply the app's
-     * settings in the backup if the user chose to (PendingRestore.settings).
-     * The list opens with the vault's start view, which it reads itself. Its
-     * message lists the vault's settings the backup set, then the app's
-     * settings that changed.
+     * settings in the backup, see applySettings(). The list opens with the
+     * vault's start view, which it reads itself.
      */
     private void openRestored(PendingRestore restore, boolean shortPassword) {
         Intent intent = new Intent(this, PasswordListActivity.class);
@@ -888,22 +938,7 @@ public class InitializeActivity extends Activity {
         // The list reports the restore, so that its timeouts already apply
         // while the message is open
         intent.putExtra(PasswordListActivity.EXTRA_RESTORED, restore.entries.length);
-        List<SettingsBackup.Change> appChanges = restore.settings == null ?
-                Collections.<SettingsBackup.Change>emptyList() :
-                SettingsBackup.apply(this, restore.settings);
-        // In the colors of the list's theme, which the backup's settings may
-        // have changed
-        Context list = ThemeSetting.forNextActivity(this);
-        // The vault is new, so of its settings only a start view other than
-        // the entries shows as a change
-        SpannableStringBuilder changes = new SpannableStringBuilder(
-                Vaults.describeChanges(list, Vaults.newSettings(), restore.vaultSettings));
-        if (!appChanges.isEmpty()) {
-            if (changes.length() > 0) {
-                changes.append('\n');
-            }
-            changes.append(SettingsBackup.describe(list, appChanges));
-        }
+        CharSequence changes = applySettings(restore);
         if (changes.length() > 0) {
             intent.putExtra(PasswordListActivity.EXTRA_RESTORED_SETTINGS, changes);
         }
@@ -915,6 +950,112 @@ public class InitializeActivity extends Activity {
         }
         startActivity(intent);
         finish();
+    }
+
+    /**
+     * Apply the app's settings in a restored backup if the user chose to
+     * (PendingRestore.settings).
+     *
+     * @return the settings the restore changed, the vault's first, then the
+     *         app's, as styled text for the message about it; empty if it
+     *         changed none. It is in the colors of the theme that the screen
+     *         with the message gets, which the backup may have changed.
+     */
+    private CharSequence applySettings(PendingRestore restore) {
+        List<SettingsBackup.Change> appChanges = restore.settings == null ?
+                Collections.<SettingsBackup.Change>emptyList() :
+                SettingsBackup.apply(this, restore.settings);
+        Context next = ThemeSetting.forNextActivity(this);
+        // The vault is new, so of its settings only a start view other than
+        // the entries shows as a change
+        SpannableStringBuilder changes = new SpannableStringBuilder(
+                Vaults.describeChanges(next, Vaults.newSettings(), restore.vaultSettings));
+        if (!appChanges.isEmpty()) {
+            if (changes.length() > 0) {
+                changes.append('\n');
+            }
+            changes.append(SettingsBackup.describe(next, appChanges));
+        }
+        return changes;
+    }
+
+    /**
+     * Report a vault added from the settings with a backup, once it is
+     * created, and apply the app's settings in the backup, see
+     * applySettings(). The user stays logged into another vault, so no list
+     * opens that could report it.
+     */
+    private void reportAdded(String vaultName, PendingRestore restore) {
+        setRestore(null);
+        // The screen stays open below the report, and is done with them
+        for (int field : SECRET_FIELDS) {
+            ((EditText) findViewById(field)).setText("");
+        }
+
+        reportTitle = getString(R.string.vault_added, vaultName);
+        reportMessage = PasswordListActivity.describeRestore(this, restore.entries.length,
+                                                             applySettings(restore),
+                                                             restore.cleartext);
+        reportFile = restore.cleartext ? restore.uri : null;
+
+        if (theme.equals(ThemeSetting.get(this))) {
+            showReport();
+        } else {
+            // onResume() of the new instance shows it, in the backup's theme
+            recreate();
+        }
+    }
+
+    /**
+     * Show the report of an added vault, if there is one and it isn't open
+     * already. For a file in the clear it asks whether to delete it, which
+     * needs no more than the access the file picker granted to this screen.
+     * Any answer closes the screen, back to the settings.
+     */
+    private void showReport() {
+        if (reportTitle == null || reportDialog != null) {
+            return;
+        }
+
+        DialogInterface.OnClickListener close = new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                finish();
+            }
+        };
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+            .setTitle(reportTitle)
+            .setMessage(reportMessage)
+            .setCancelable(false);
+        if (reportFile == null) {
+            builder.setPositiveButton(R.string.ok, close);
+        } else {
+            builder.setPositiveButton(R.string.yes, new DialogInterface.OnClickListener() {
+                       @Override
+                       public void onClick(DialogInterface dialog, int which) {
+                           deleteRestoredFile();
+                       }
+                   })
+                   .setNegativeButton(R.string.no, close);
+        }
+        reportDialog = builder.show();
+    }
+
+    /**
+     * Delete the file of the restored backup and close the screen. If it
+     * can't be deleted, the report says so first.
+     */
+    private void deleteRestoredFile() {
+        if (Utils.deleteDocument(this, reportFile)) {
+            finish();
+            return;
+        }
+
+        reportTitle = getString(R.string.failure);
+        reportMessage = getString(R.string.restore_delete_failed);
+        reportFile = null;
+        reportDialog = null;
+        showReport();
     }
 
     private void setRestore(PendingRestore restore) {
