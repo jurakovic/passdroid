@@ -570,6 +570,129 @@ public class PasswordEntryTest {
         assertNull(encryptedEntry(key).encryptedCopy(key, null));
     }
 
+    /**
+     * @return a decrypted entry without encrypted values, as read from a
+     *         backup.
+     */
+    private static PasswordEntry importedEntry(boolean pinned) {
+        PasswordEntry entry = new PasswordEntry();
+        entry.setDecSystem("Mail");
+        entry.setDecEmail("alice@example.com");
+        entry.setDecUsername("alice");
+        entry.setDecPassword("secret");
+        entry.setDecTotp("JBSWY3DPEHPK3PXP");
+        entry.setDecNote("note");
+        entry.setDecUrl("https://example.com");
+        entry.setDecDate("2026-10-25T14:30");
+        entry.setDecTags("Work, bank");
+        entry.setPinned(pinned);
+        return entry;
+    }
+
+    /**
+     * @return whether an entry holds no encrypted value.
+     */
+    private static boolean holdsNoEncryptedValue(PasswordEntry entry) {
+        return entry.getEncSystem() == null && entry.getEncUsername() == null &&
+               entry.getEncPassword() == null && entry.getEncNote() == null &&
+               entry.getEncUrl() == null && entry.getEncEmail() == null &&
+               entry.getEncTotp() == null && entry.getEncDate() == null &&
+               entry.getEncPinned() == null && entry.getEncTags() == null;
+    }
+
+    @Test
+    public void toEncryptedGivesEveryFieldEncryptedWithTheKey() {
+        // As for a backup restored into a vault that is created with it
+        byte [] key = randomBytes(32);
+
+        for (boolean pinned : new boolean [] { true, false }) {
+            PasswordEntry entry = importedEntry(pinned);
+            entry.setId(42);
+
+            PasswordEntry encrypted = entry.toEncrypted(key);
+
+            // A new entry, with only the encrypted values
+            assertEquals(0, encrypted.getId());
+            assertTrue(holdsNoDecryptedValue(encrypted));
+
+            PasswordEntry decrypted = encrypted.decryptedCopy(key);
+            assertTrue(decrypted.isDecrypted());
+            assertEquals("Mail", decrypted.getDecSystem());
+            assertEquals("alice@example.com", decrypted.getDecEmail());
+            assertEquals("alice", decrypted.getDecUsername());
+            assertEquals("secret", decrypted.getDecPassword());
+            assertEquals("JBSWY3DPEHPK3PXP", decrypted.getDecTotp());
+            assertEquals("note", decrypted.getDecNote());
+            assertEquals("https://example.com", decrypted.getDecUrl());
+            assertEquals("2026-10-25T14:30", decrypted.getDecDate());
+            assertEquals("Work, bank", decrypted.getDecTags());
+            assertEquals(pinned, decrypted.isPinned());
+        }
+    }
+
+    @Test
+    public void toEncryptedLeavesTheEntryAsItIs() {
+        PasswordEntry entry = importedEntry(true);
+        entry.setId(42);
+
+        byte [] key = randomBytes(32);
+        byte [] otherKey = randomBytes(32);
+        PasswordEntry first = entry.toEncrypted(key);
+        PasswordEntry second = entry.toEncrypted(otherKey);
+
+        // Encrypted for two keys, each entry with its own
+        assertTrue(first.canDecrypt(key));
+        assertTrue(second.canDecrypt(otherKey));
+        assertFalse(first.canDecrypt(otherKey));
+
+        assertEquals(42, entry.getId());
+        assertTrue(holdsNoEncryptedValue(entry));
+        assertEquals("Mail", entry.getDecSystem());
+        assertEquals("alice@example.com", entry.getDecEmail());
+        assertEquals("alice", entry.getDecUsername());
+        assertEquals("secret", entry.getDecPassword());
+        assertEquals("JBSWY3DPEHPK3PXP", entry.getDecTotp());
+        assertEquals("note", entry.getDecNote());
+        assertEquals("https://example.com", entry.getDecUrl());
+        assertEquals("2026-10-25T14:30", entry.getDecDate());
+        assertEquals("Work, bank", entry.getDecTags());
+        assertTrue(entry.isPinned());
+    }
+
+    @Test
+    public void toEncryptedWritesThePinAndTheTagsOfAnEntryWithoutThem() {
+        byte [] key = randomBytes(32);
+        PasswordEntry entry = new PasswordEntry();
+        entry.setDecSystem("Mail");
+        entry.setDecUsername("");
+        entry.setDecPassword("secret");
+
+        PasswordEntry encrypted = entry.toEncrypted(key);
+
+        assertNull(encrypted.getEncEmail());
+        assertNull(encrypted.getEncTotp());
+        assertNull(encrypted.getEncNote());
+        assertNull(encrypted.getEncUrl());
+        assertNull(encrypted.getEncDate());
+        PasswordEntry decrypted = encrypted.decryptedCopy(key);
+        assertEquals("", decrypted.getDecUsername());
+        assertEquals("0", decrypted.getDecPinned());
+        assertEquals("", decrypted.getDecTags());
+    }
+
+    @Test
+    public void toEncryptedGivesNoneWithoutAKeyOrForATooLargeEntry() {
+        // Without a key nothing is encrypted, and nothing throws
+        PasswordEntry entry = importedEntry(false);
+        assertNull(entry.toEncrypted(null));
+        assertTrue(holdsNoEncryptedValue(entry));
+
+        entry.setDecNote(repeat("x", 1500000));
+        assertTrue(entry.isTooLarge());
+        assertNull(entry.toEncrypted(randomBytes(32)));
+        assertTrue(holdsNoEncryptedValue(entry));
+    }
+
     @Test
     public void everyEntryStoresAPinOfTheSameLength() {
         byte [] key = randomBytes(32);

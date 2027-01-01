@@ -229,6 +229,18 @@ public class VaultsTest {
         assertTrue(Vaults.changes(entries, null).isEmpty());
     }
 
+    @Test
+    public void aRestoreShowsOnlyWhatDiffersFromANewVault() {
+        Map<String, String> codes = settings(Vaults.START_VIEW_ATTRIBUTE, "codes");
+        assertEquals(codes, Vaults.changes(Vaults.newSettings(), codes));
+
+        // A backup of a vault that opens with its entries, as a new one, and
+        // one without the vault's settings
+        assertTrue(Vaults.changes(Vaults.newSettings(),
+                                  settings(Vaults.START_VIEW_ATTRIBUTE, "entries")).isEmpty());
+        assertTrue(Vaults.changes(Vaults.newSettings(), null).isEmpty());
+    }
+
     private static Map<String, String> settings(String name, String value) {
         Map<String, String> settings = new HashMap<String, String>();
         settings.put(name, value);

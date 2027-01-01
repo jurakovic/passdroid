@@ -26,9 +26,9 @@ import android.text.style.StyleSpan;
  * such a file. These are the app's settings, the same in every vault; a
  * vault's own settings are exported apart, see Vaults.getSettings(). An
  * import applies them only if the user ticks them, after it has shown those
- * that would change (findChanges()), and a restore on the welcome screen
- * only if the user agrees. Fingerprint unlock is not included since it only
- * works on the device where it was turned on.
+ * that would change (findChanges()), and a restore into a new vault only if
+ * the user agrees. Fingerprint unlock is not included since it only works on
+ * the device where it was turned on.
  */
 public class SettingsBackup {
     static final String [] BOOLEANS = {

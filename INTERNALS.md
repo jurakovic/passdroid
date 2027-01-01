@@ -201,12 +201,12 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
 3. `InitializeActivity` creates the master key from the new password (at
    least 15 characters), stores the record in the default vault's database
    and logs in. Its two fields have eye buttons (`PasswordToggle`), as do
-   the three of `ChangePasswordActivity`. It can also restore a backup
-   before there is a master password, see
-   [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
-   With `EXTRA_ADD_VAULT`, from the login screen, or
-   `EXTRA_ADD_VAULT_IN_SESSION`, from Settings, it adds a vault instead, see
-   [Choosing and adding a vault](#choosing-and-adding-a-vault).
+   the three of `ChangePasswordActivity`. With `EXTRA_ADD_VAULT`, from the
+   login screen, or `EXTRA_ADD_VAULT_IN_SESSION`, from Settings, it adds a
+   vault instead, see
+   [Choosing and adding a vault](#choosing-and-adding-a-vault). It can also
+   restore a backup into the vault it sets up or adds, see
+   [Restoring a backup](#restoring-a-backup).
 4. `LoginActivity` logs into the current vault. It derives the key in a
    background thread, runs the data migrations and fills the empty pins and
    tags (`DbMigration.postLoginMigration()`, see [Database](#database)),
@@ -272,47 +272,51 @@ prompt "Enter your master password". `onResume()` updates it, after
   does nothing. A tap, a key and a click by an accessibility service such
   as TalkBack (`performClick()`) still open the dialog.
 - **Adding**: "Add vault…" starts `InitializeActivity`: in Settings
-  (`add_vault`) with `EXTRA_ADD_VAULT_IN_SESSION`, and in the login
-  screen's dialog with `EXTRA_ADD_VAULT`. Either way it asks for a name
-  above the password fields: trimmed (`Vaults.cleanName()`), required, at
-  most 50 characters, and not the name of another vault, ignoring case
-  (`Vaults.isNameTaken()`). It has no restore: a backup is imported into
-  the vault once it is there. Continue derives the key as a setup does, and
-  only then `Vaults.create()` creates the database: the `system` table, the
-  data version, the name, and last the key record, which makes it a vault
-  (the `data` table is created when `PasswordModel` is made for the vault,
-  or when an entry is copied into it with `addEntry()`); if a write fails,
-  the file is deleted again. `create()` doesn't make the vault current, and
-  the vault has no fingerprint unlock until it is turned on while logged
-  into it. So Back leaves nothing behind. The two ways differ in the
+  (`add_vault`) with `EXTRA_ADD_VAULT_IN_SESSION`, and in the login screen's
+  dialog with `EXTRA_ADD_VAULT`. Either way it asks for a name above the
+  password fields: trimmed (`Vaults.cleanName()`), required, at most 50
+  characters, and not the name of another vault, ignoring case
+  (`Vaults.isNameTaken()`). Continue checks it, derives the key as a setup
+  does, and only then `Vaults.create()` creates the database: the `system`
+  table, the data version, the name, if a backup is restored into the vault
+  its entries, in the `data` table, and its vault settings (see [Restoring a
+  backup](#restoring-a-backup)), and last the key record, which makes it a
+  vault. Without a backup, the `data` table is created when `PasswordModel` is
+  made for the vault, or when an entry is copied into it with `addEntry()`. If
+  a write fails, the file is deleted again. `create()` doesn't make the vault
+  current, and the vault has no fingerprint unlock until it is turned on while
+  logged into it. So Back leaves nothing behind. The two ways differ in the
   session, and in what follows:
-  - **From Settings**, while logged in, the user stays logged into the
-    vault they are in. Creating a vault needs only its key record, so the
-    new key is wiped in the background thread as soon as it is derived. The
-    new vault doesn't become current, and the session, its key and the
-    loaded entries stay as they are. The screen sets `needReload`, so that
-    the list shows the vault's name in its subtitle, which it does with
-    more than one vault, and returns to Settings with "Vault "<name>"
-    added"; Back returns there too. It is a screen of the session, though
-    it doesn't extend a timeout base class: it registers the timeout
-    receiver, counts its resumes and pauses in the session, and finishes
-    when it comes back after the login it was started in has ended, also if
-    the user has logged in again since, as those do (see
-    [Logging out](#logging-out)). So the logout timer starts only when the
-    app goes to the background, and a logout, by the timeout or when the
-    screen turns off, finishes it and creates nothing, also while the key
-    is being derived: the result is dropped, and the key is wiped already.
-    Once the key is derived, it also checks `Session.isTimeoutDue()`, as
-    the timeout receivers do: if the logout delay has passed in the
-    background meanwhile, it logs out and creates nothing, also when the
-    timeout broadcast hasn't come yet, since the alarm is inexact and
-    Android 14 and later hold broadcasts back while the app is cached (see
-    [The timeout](#the-timeout)).
-  - **From the login screen**, while logged out, the new vault becomes
-    current and the user is logged into it. Back returns to the login
-    screen, which stays below the list as after a login. If the user has
-    logged in meanwhile, e.g. to fill a login into another app, it creates
-    nothing and closes.
+  - **From Settings**, while logged in, the user stays logged into the vault
+    they are in. Creating a vault needs only its key record and, with a
+    backup, its entries encrypted with its key, so the new key is wiped in the
+    background thread as soon as it is derived and has encrypted them. The new
+    vault doesn't become current, and the session, its key and the loaded
+    entries stay as they are. The screen sets `needReload`, so that the list
+    shows the vault's name in its subtitle, which it does with more than one
+    vault, and returns to Settings with the toast "Vault "<name>" added", or
+    after a restore with a dialog of that title, which reports it
+    (`showReport()`, see [Restoring a backup](#restoring-a-backup)); Back
+    returns there too. It is a screen of the session, though it doesn't extend
+    a timeout base class: it registers the timeout receiver, counts its
+    resumes and pauses in the session, and finishes when it comes back after
+    the login it was started in has ended, also if the user has logged in
+    again since, as those do (see [Logging out](#logging-out)). So the logout
+    timer starts only when the app goes to the background, and a logout, by
+    the timeout or when the screen turns off, finishes it and creates nothing,
+    also while the key is being derived: the result is dropped, and the key is
+    wiped already. Once the key is derived, it also checks
+    `Session.isTimeoutDue()`, as the timeout receivers do: if the logout delay
+    has passed in the background meanwhile, it logs out and creates nothing,
+    also when the timeout broadcast hasn't come yet, since the alarm is
+    inexact and Android 14 and later hold broadcasts back while the app is
+    cached (see [The timeout](#the-timeout)).
+  - **From the login screen**, while logged out, the new vault becomes current
+    and the user is logged into it. After a restore, the list reports it. Back
+    returns to the login screen, which stays below the list as after a login.
+    If the user has logged in meanwhile, e.g. to fill a login into another
+    app, it creates nothing and closes, also when it comes back from the file
+    picker of a restore, whose file it then doesn't read.
 - **Started for autofill**, the login screen's dialog lists only the
   vaults, without "Add vault…": the setup would open the list instead of
   returning to the app that asked. A swipe switches the vault as on the
@@ -552,18 +556,19 @@ login, and so the screens, as they are. A subclass that loads, shows or
 deletes something in `onResume()` first checks `isFinishing()`, after
 `super.onResume()`.
 
-`LoginActivity` and `InitializeActivity` don't extend one of them, so they
-set `FLAG_SECURE` themselves, first thing in `onCreate()`, as does the
-autofill trampoline `AutofillActivity`, which shows nothing and runs
+`LoginActivity` and `InitializeActivity` don't extend one of them, so they set
+`FLAG_SECURE` themselves, first thing in `onCreate()`, as does the autofill
+trampoline `AutofillActivity`, which shows nothing and runs
 `Session.clearTimeoutTimer()` itself before it checks the login.
 `VaultShortcutActivity`, which a vault's shortcut starts, has no window, and
 runs `Session.logoutIfDue()` before it checks the login. The autofill picker
 is a `TimeoutListActivity` like the list, though it runs in the task of
-another app, see [Autofill](#autofill). `InitializeActivity`
-adding a vault from Settings is a screen of the session all the same, and
-does the rest itself: the timeout receiver, the resume counting, keeping the
-login it was started in, and finishing in `onResume()` when that login is
-over, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
+another app, see [Autofill](#autofill). `InitializeActivity` adding a vault
+from Settings is a screen of the session all the same, and does the rest
+itself: the timeout receiver, the resume counting, keeping the login it was
+started in, and finishing when that login is over, in `onResume()` and, after
+the file picker of a restore, in `onActivityResult()`, see [Choosing and
+adding a vault](#choosing-and-adding-a-vault).
 
 ### The timeout
 
@@ -583,18 +588,20 @@ over, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
   resumes and pauses again, which would set the timer again. The add and
   edit screens run it in `onCreate()`, before `onResume()` clears the timer.
 - While the system file or image picker, the camera permission dialog,
-  Android's dialog that sets the autofill service, or the home screen's
-  dialog that adds a vault's shortcut, is open for the app,
-  `setExtendedTimeout(true)` makes the delay at least 2 minutes. The
-  activity that started the picker calls `clearTimeoutTimer()`
-  itself in `onActivityResult()`, which runs before `onResume()`, and
-  finishes if the session ended. The export and the import screen finish
-  there also if the user has logged in again since (`isLoginOver()`):
-  otherwise the export would write the entries of the vault logged into now
-  to a file chosen for another one. The other screens at most fill their
-  own fields or lists from the result, and `onResume()` then finishes them.
-  The home screen's dialog gives no result, so there only the next
-  `onResume()` clears the timer.
+  Android's dialog that sets the autofill service, or the home screen's dialog
+  that adds a vault's shortcut, is open for the app,
+  `setExtendedTimeout(true)` makes the delay at least 2 minutes. The activity
+  that started the picker calls `clearTimeoutTimer()` itself in
+  `onActivityResult()`, which runs before `onResume()`, and finishes if the
+  session ended. The export and the import screen, and the one that adds a
+  vault from Settings, whose picker chooses a backup, finish there also if the
+  user has logged in again since (`isLoginOver()`, `Session.isSameLogin()`):
+  otherwise the export would write the entries of the vault logged into now to
+  a file chosen for another one, and the other two would read a file chosen in
+  the earlier login. The other screens at most fill their own fields or lists
+  from the result, and `onResume()` then finishes them. The home screen's
+  dialog gives no result, so there only the next `onResume()` clears the
+  timer.
 - **The alarm outlives the process** that set it, which an update or
   swiping the app away from the recent apps ends. So `setTimeoutTimer()`
   and `clearTimeoutTimer()` look its `PendingIntent` up (the same intent,
@@ -852,12 +859,13 @@ vault and don't know of the others. `db/Vaults`:
   default vault, whose database a setup creates. An id that isn't one, e.g.
   a setting changed by hand, counts as the default vault.
 - **Adding a vault**: `create()` creates `vault-<id>.db`, with a new random
-  id, and stores its name and master key record, see
-  [Choosing and adding a vault](#choosing-and-adding-a-vault). It doesn't
-  make the vault current: adding one on the login screen does that
-  afterwards, while logged out, and adding one in Settings leaves the
-  current vault as it is. The setup on the welcome screen, without a vault,
-  sets up the default vault.
+  id, and stores its name, if a backup is restored into it the backup's
+  entries, encrypted with its key beforehand, and vault settings, and its
+  master key record, see [Choosing and adding a
+  vault](#choosing-and-adding-a-vault). It doesn't make the vault current:
+  adding one on the login screen does that afterwards, while logged out, and
+  adding one in Settings leaves the current vault as it is. The setup on the
+  welcome screen, without a vault, sets up the default vault.
 - **Renaming and deleting**: `rename()` stores the name and renames the
   vault's shortcut on the home screen, and `delete()` deletes the database
   and the vault's Keystore key and disables the shortcut, see
@@ -868,8 +876,10 @@ vault and don't know of the others. `db/Vaults`:
   file into a database the caller has open, inside its transaction: only
   the known ones with allowed values (`validSettings()`), never another
   attribute, such as the key record. `describeChanges()` describes what a
-  file's settings would change in the settings `getSettings()` read, the
-  ones `changes()` gives, without writing anything.
+  file's settings would change, the ones `changes()` gives, without writing
+  anything: for an import in the settings `getSettings()` read, and for a
+  restore in those of a new vault (`newSettings()`), which has the entries
+  as its start view.
 - **Writing into another vault**: `addEntry()` inserts an entry encrypted
   with the key of a vault that isn't the current one, for a copy or a move
   (see [Copying and moving an entry](#copying-and-moving-an-entry)). It
@@ -928,12 +938,28 @@ all columns together fit.
 `isTooLarge()` tells whether an entry is over the limit from its decrypted
 values, before anything is encrypted, since the length of an encrypted value
 follows from that of its text (`encryptedLength()`). Whatever stores new text
-checks it: the import of a file (see [Importing](#importing)),
-`PasswordModel` (see [Loading entries](#loading-entries)), and the add and
-edit screens with their draft (see [Screens and data
+checks it: the import of a file (see [Importing](#importing)), `PasswordModel`
+(see [Loading entries](#loading-entries)), `toEncrypted()` (see below), and
+the add and edit screens with their draft (see [Screens and data
 flow](#screens-and-data-flow)). What encrypts loaded entries again, a copy to
 another vault or a master password change, doesn't: they get no longer than
 the 5% allow.
+
+Two methods give an entry encrypted for a vault that isn't the current one,
+as a new entry without an id that holds only the encrypted values:
+
+- `encryptedCopy()` makes it of an entry encrypted with the session key, for
+  a copy or a move (see [Copying and moving an
+  entry](#copying-and-moving-an-entry)), or none of a damaged one (see
+  below).
+- `toEncrypted()` makes it of a decrypted entry of a backup, for a vault
+  that is added with it (see [Restoring a backup](#restoring-a-backup)), or
+  none of one that is too large.
+
+Neither gives one if a value can't be encrypted, and both leave the entry as
+it is. So when a rotation drops the result of a key derivation that still
+runs and the user starts another, the two never write their values into the
+same object.
 
 `decrypt()` returns `null` when a value can't be decrypted: with the wrong
 key, or when the stored value is damaged, since one changed byte usually
@@ -985,13 +1011,15 @@ the current vault has changed since the last one was made.
 - `getById()` finds an entry by its database id. `getDecryptedPasswords()`
   returns fully decrypted copies, for an export and for `addPasswords()`,
   `planTotpMerge()` and `mergeTotp()`, which the caller drops afterwards.
-- `setPasswords()` replaces **all** rows in one transaction, for an import
-  of an export of Passdroid++ or Passdroid, and for a restore.
-  In the same transaction it stores the vault's settings of the file it is
-  given (`Vaults.storeSettings()`), none for a file without them or when
-  the user chose to keep the vault's, so an import never stores them
-  without the entries. It encrypts the entries with the session key, and
-  fails if the user has been logged out.
+- `setPasswords()` replaces **all** rows in one transaction, for an import of
+  an export of Passdroid++ or Passdroid, and for a restore on the welcome
+  screen. A restore into an added vault never uses it, since it writes into
+  the current vault: `Vaults.create()` stores those entries. In the same
+  transaction it stores the vault's settings of the file it is given
+  (`Vaults.storeSettings()`), none for a file without them or when the user
+  chose to keep the vault's, so an import never stores them without the
+  entries. It encrypts the entries with the session key, and fails if the user
+  has been logged out.
 - `addPasswords()` **adds** entries in one transaction, for an import of
   another password manager's export, except those the vault already has, and
   returns how many it added. `findNew()` tells them: the vault has an entry
@@ -1087,9 +1115,9 @@ by design: the login and password of the entry the user picked, in a
   switch between the views and whenever the list reloads: in `onResume()`
   with `needReload`, and when the model has loaded the entries again, e.g.
   for an export.
-  After a login it shows, one after the other: the result of a restore on
-  the welcome screen (see
-  [Restoring on the welcome screen](#restoring-on-the-welcome-screen)); if
+  After a login it shows, one after the other: the result of a restore into
+  the vault, which the setup screen made before it opened the list (see
+  [Restoring a backup](#restoring-a-backup)); if
   there is a draft of unsaved changes (see below), "You have an unsaved
   entry from <time> (<system>). Continue editing it?"; and the reminder
   about a short master password, unless it was turned off (see
@@ -1929,8 +1957,8 @@ Bitwarden's JSON the types 1 (login) and 2 (secure note), and in 1PUX the
 categories 001 login, 003 secure note, 005 password, 100 software license,
 102 database, 109 wireless router, 110 server, 111 email account, 112 API
 credential and 113 medical record. The others, such as cards, identities,
-email aliases and SSH keys, are counted (`FileImporter.getSkipped()`), and
-the import screen and the welcome screen say how many there are. LastPass has
+email aliases and SSH keys, are counted (`FileImporter.getSkipped()`), and the
+import screen and the notice of a restore say how many there are. LastPass has
 its cards and addresses as notes, and they are imported as such. Items in the
 trash (`deletedDate` in Bitwarden's JSON, `state` 2 in Proton's) are left out
 without counting. A file with nothing to import is refused.
@@ -2004,12 +2032,12 @@ The secrets mostly belong to accounts the vault has already, with their
 password, so the import screens don't just add the entries:
 `PasswordModel.mergeTotp()` gives a secret to the entry of its account if it
 finds exactly one without a secret, see [Loading
-entries](#loading-entries). A new vault has none, so on the welcome screen
-every secret of a file becomes an entry.
+entries](#loading-entries). A new vault has none, so in a restore every
+secret of a file becomes an entry.
 
 `MigrationImportActivity`, "Import from Google Authenticator", imports the QR
-codes. The welcome screen has nothing for them, since they can be scanned
-right after the setup.
+codes. A restore has nothing for them, since they can be scanned right after
+the setup.
 
 1. Its button reads a code with `QrScan`, with the camera or from an image,
    see [Scanning](#scanning). The screen collects the codes of an export
@@ -2174,24 +2202,30 @@ declaration:
 To add a format, extend `EncryptedExport`, let `findEncrypted()` return it,
 and check its settings in the constructor.
 
-### Restoring on the welcome screen
+### Restoring a backup
 
-`InitializeActivity` restores a backup before any master password exists,
-in the setup of the first vault; the setup of an added vault has no
-restore. It can't use `FileImportActivity`, which, like `ImportPasswordActivity`,
-extends a timeout base class and finishes when nobody is logged in; it
-shares the file reading (`FileImporter.read()`) and the parsing.
+`InitializeActivity` restores a backup into a new vault: on the welcome
+screen, in the setup of the first vault, before any master password exists, or
+into a vault that is added, on the login screen or in Settings, see [Choosing
+and adding a vault](#choosing-and-adding-a-vault). It can't use
+`FileImportActivity`, which imports into the current vault and, like
+`ImportPasswordActivity`, extends a timeout base class and finishes when
+nobody is logged in; it shares the file reading (`FileImporter.read()`) and
+the parsing.
 
-1. "Restore from a backup" picks a file with `ACTION_OPEN_DOCUMENT`, without
-   the extended timeout, since nobody is logged in. It may also be the export
-   of another password manager or the file of an authenticator app (see
+1. "Restore from a backup" picks a file with `ACTION_OPEN_DOCUMENT`, in
+   Settings with the extended timeout (see [The timeout](#the-timeout)), and
+   otherwise without it, since nobody is logged in. A vault that is added
+   needs no name yet: it is checked when the vault is created, by keeping the
+   backup's password (see 3) or by Continue (see 4). The file may also be the
+   export of another password manager or the file of an authenticator app (see
    [Importing from other password
    managers](#importing-from-other-password-managers) and [Importing from
    authenticator apps](#importing-from-authenticator-apps)), which goes on as
-   a backup without settings. A file that can't be read or parsed, or that
-   has an entry too large to be loaded again, which the import refuses too
-   (see [Importing](#importing)), shows the `import_description_failure`
-   text, and the screen stays as it was.
+   a backup without settings. A file that can't be read or parsed, or that has
+   an entry too large to be loaded again, which the import refuses too (see
+   [Importing](#importing)), shows the `import_description_failure` text, and
+   the screen stays as it was.
 2. **Encrypted**: a dialog asks for the password the file was exported with,
    in the field of `password_dialog.xml`, with `FLAG_SECURE` on its window.
    For another app's file it names the format and asks for the password of the
@@ -2210,7 +2244,16 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    `MasterKey.MIN_PASSWORD_LENGTH`. Keeping it creates a fresh key record with
    `MasterKey.create()`, as a setup does: a new salt and the current iteration
    count, also for a legacy `sqt` export, at the cost of a second key
-   derivation. The password of another app's file isn't offered: it is that of
+   derivation. It also creates a vault that is added at once. So if the screen
+   has no name for it, or that of another vault (`findNameProblem()`), the
+   question says so and has a field for the name too (`askKeepPassword()`),
+   that of `vault_name_dialog.xml`, with `FLAG_SECURE` on its window. "Use it"
+   checks the name with the messages Continue has (`checkVaultName()`), and
+   the question stays open until the name can be used. Each change in the
+   field goes into the screen's own (`linkNameField()`), so the name stays
+   there when the question closes without creating the vault. If the name is
+   taken while the question is open without the field, "Use it" asks again
+   with it. The password of another app's file isn't offered: it is that of
    the other app or was made for the file, and one that is used elsewhere is a
    bad master password.
 4. **Cleartext**, another app's file, or "Choose a new one": the backup is
@@ -2218,39 +2261,66 @@ shares the file reading (`FileImporter.read()`) and the parsing.
    entries and, for another password manager's or an authenticator app's
    export, that of the items that can't be imported, the button reads "Cancel
    restore", and Continue sets up the master password from the fields as in a
-   setup, with the same checks.
-5. **Finishing**, either way: the `key` record is stored and the user
-   logged in as in a setup, then `PasswordModel.setPasswords()` stores the
-   entries with the vault's settings of the file, without the import's
-   box, since the vault is new, and whatever the answer about the app's
-   settings, and `SettingsBackup.apply()` the app's only if the user
-   chose to apply them, and the list opens, with
-   `EXTRA_SHORT_PASSWORD` for a short kept password. It opens with the
-   restored start view, which it reads
-   itself. The list reports the restore, so that its timeouts already
+   setup, with the same checks. For a vault that is added, it checks the name
+   first.
+5. **Storing**, either way the entries with the vault's settings of the
+   file, without the import's box, since the vault is new, and whatever the
+   answer about the app's settings:
+   - **On the welcome screen**, the `key` record is stored and the user
+     logged in as in a setup, then `PasswordModel.setPasswords()` stores them
+     in that vault, the current one (`storeRestore()`). If they can't be
+     stored, the `key` attribute is removed again and the user logged out, so
+     there is never a vault without them; the screen says the backup could
+     not be restored. The rolled back transaction leaves no start view of the
+     file behind either.
+   - **For a vault that is added**, the background thread that derived the key
+     also encrypts the entries with it (`PasswordEntry.toEncrypted()`), and
+     `Vaults.create()` stores them in the new vault's file, in one transaction
+     and before the key record. So the vault appears with its entries or not
+     at all, and no other vault is touched, in Settings not even the one the
+     user is logged into, whose entries `setPasswords()` would replace. Added
+     on the login screen, it then becomes the current vault, and the user is
+     logged into it. If an entry can't be encrypted or a write fails, the key
+     is wiped and the screen says the vault could not be created; the backup
+     stays pending.
+6. **The app's settings** of the file are applied with
+   `SettingsBackup.apply()` only if the user chose to (`applySettings()`).
+7. **Reporting**, on the welcome screen and for a vault added on the login
+   screen (`openRestored()`): the list opens, with `EXTRA_SHORT_PASSWORD` for
+   a short kept password. It opens with the restored start view, which it
+   reads itself. The list reports the restore, so that its timeouts already
    apply while the message is open: `EXTRA_RESTORED` (the number of entries),
    `EXTRA_RESTORED_SETTINGS` (the settings that changed, as the import's
-   message lists them: the vault's first, from `Vaults.describeChanges()`
-   with the settings read before the entries were stored, for the new
-   vault a start view other than the entries, then the app's, from
-   `SettingsBackup.describe()`; but in the colors of the list's theme,
-   from `ThemeSetting.forNextActivity()`, since the backup's settings may
-   have changed it; styled text, which the intent keeps as a
-   `CharSequence`) and, for a file in
-   the clear, `EXTRA_RESTORED_FILE`, for which it asks whether to delete the
-   file (`Utils.deleteDocument()`). The access the file picker grants ends
-   with the activity that picked the file, so the welcome screen keeps it
-   for the list with a persistable grant (`Utils.keepDocumentAccess()`),
-   which the list gives up once the question is answered
-   (`releaseDocumentAccess()`). A question that is never answered, e.g.
-   because of a logout, leaves the grant behind; the list gives up every
+   message lists them: the vault's first, from `Vaults.describeChanges()` with
+   the settings of a new vault (`Vaults.newSettings()`), so only a start view
+   other than the entries, then the app's, from `SettingsBackup.describe()`;
+   but in the colors of the list's theme, from
+   `ThemeSetting.forNextActivity()`, since the backup's settings may have
+   changed it; styled text, which the intent keeps as a `CharSequence`) and,
+   for a file in the clear, `EXTRA_RESTORED_FILE`, for which it asks whether
+   to delete the file (`Utils.deleteDocument()`). The access the file picker
+   grants ends with the activity that picked the file, so the setup screen
+   keeps it for the list with a persistable grant
+   (`Utils.keepDocumentAccess()`), which the list gives up once the question
+   is answered (`releaseDocumentAccess()`). A question that is never answered,
+   e.g. because of a logout, leaves the grant behind; the list gives up every
    such grant when it opens after the next login
-   (`releaseDocumentAccessExcept()`). No other code keeps grants. The reminder about a short master
-   password follows once that dialog is closed. If the
-   entries can't be stored, the `key` attribute is removed again and the
-   user logged out, so there is never a vault without them; the screen says
-   the backup could not be restored. The rolled back transaction leaves no
-   start view of the file behind either.
+   (`releaseDocumentAccessExcept()`). No other code keeps grants. The reminder
+   about a short master password follows once that dialog is closed.
+8. **Reporting, for a vault added in Settings** (`reportAdded()`): no list
+   opens, since the user stays logged into another vault, so the screen shows
+   the same message itself (`PasswordListActivity.describeRestore()`), in a
+   dialog titled "Vault "<name>" added" that can't be cancelled
+   (`showReport()`). Any answer closes the screen, back to Settings. It
+   deletes the file with the access the file picker granted to this screen, so
+   it needs no persistable grant, and if that fails, the dialog says so before
+   the screen closes. By then the pending backup is dropped and the password
+   fields are empty. The title, the text and the file, no secrets, are in the
+   saved state, and `onResume()` shows the dialog again after a rotation, once
+   it has checked the login. If the backup changed the theme, the screen
+   recreates itself first, so that the dialog has the theme its text is styled
+   for. The reminder about a short master password comes after the first login
+   into the vault.
 
 The pending entries, the file's settings, the vault's and, only if they
 are to be applied, the app's, its `Uri` and whether it is cleartext are
@@ -2263,6 +2333,9 @@ can pick up the phone later and finish a restore with a password of their
 own. The backup is pending only once the question about its app settings
 is answered, so a rotation while that question is open drops the file, as
 one while its password dialog is open does, and it is picked again.
+Closing the question whether to keep the backup's password without an
+answer, as Back and a rotation do, leaves the backup waiting for a new
+master password.
 
 ## 2FA codes
 
@@ -2432,8 +2505,8 @@ are ignored and keep the current setting. It writes only the values that
 differ from the current ones, and returns those changes in the order of the
 settings screen (`SettingsBackup.ORDER`), with the old and the new value.
 `SettingsBackup.findChanges()` gives the same changes without writing
-them, which the import screen and the restore's question on the welcome
-screen show before the user chooses whether to apply them.
+them, which the import screen and the restore's question show before the
+user chooses whether to apply them.
 `SettingsBackup.describe()` describes changes as styled text (a
 `SpannableStringBuilder`), two lines each (`appendChange()`): the
 setting's title in bold, and under it, indented, the new value in bold in
@@ -2445,7 +2518,7 @@ color by default, so that the old values stand out; a plain `TextView`
 would need it set, since its default is the grey of the old values. The
 colors come from the theme of the context it is given, so they suit the
 light and the dark theme; text for another screen takes that screen's theme,
-see [Restoring on the welcome screen](#restoring-on-the-welcome-screen).
+see [Restoring a backup](#restoring-a-backup).
 The screens join it with other text with `TextUtils.concat()`, which keeps
 the styles, unlike joining strings.
 The vault's settings are checked the same way, by `Vaults.validSettings()`,
@@ -2454,9 +2527,10 @@ same form. The import screen lists them in a check box of their own,
 above the app's, and the messages after an import and after a restore
 list them before the app's settings.
 The check boxes and lists of `SettingsActivity` read their values only when
-they are created, and it stays below the import screen. So a setting that
-changes while it isn't in front marks it as stale, and it recreates itself
-when it comes back.
+they are created, and it stays below the import screen and the one that adds
+a vault, whose restore can change them too. So a setting that changes while
+it isn't in front marks it as stale, and it recreates itself when it comes
+back.
 
 - **Theme**: `ThemeSetting.apply()` runs in `attachBaseContext()` of every
   activity that shows something. For "light" or "dark" it overrides the
@@ -2469,9 +2543,10 @@ when it comes back.
   changed. `ThemeSetting.forNextActivity()` gives a context with the theme
   an activity started now gets, for text styled for the next screen while
   the current one keeps its theme: a restore can apply the backup's theme
-  before the list opens. The themes are based on `Theme.Material`, because
-  device makers restyle `DeviceDefault`. Both set the action bar's style to
-  `PassdroidActionBar`, Material's with a subtitle of 14sp instead of
+  before the list opens, or before the screen that adds a vault in Settings
+  recreates itself to report it. The themes are based on `Theme.Material`,
+  because device makers restyle `DeviceDefault`. Both set the action bar's
+  style to `PassdroidActionBar`, Material's with a subtitle of 14sp instead of
   16dp, in its color and font (`PassdroidActionBarSubtitle`), for the
   list of entries, the 2FA codes and the autofill picker. On a phone in
   landscape, where Material's is 12dp since the action bar is lower, the
@@ -2518,7 +2593,8 @@ Other settings:
 - The text fields of the add and edit screen (`add.xml`), login, setup,
   password change and import password screens, the master password dialog
   of an export, of a restore and of deleting a vault (`password_dialog.xml`),
-  the name field of the dialog that renames a vault (`vault_name_dialog.xml`)
+  the name field of the dialog that renames a vault and of a restore's
+  question whether to keep the backup's password (`vault_name_dialog.xml`),
   and the search fields of the list and of the autofill picker
   (`autofill_picker.xml`) have `imeOptions="flagNoPersonalizedLearning"`,
   and these layouts have `importantForAutofill="noExcludeDescendants"`.
@@ -2677,12 +2753,13 @@ passphrase is out of reach.
 - Only one vault is open at a time, so the session, the logouts and
   wiping the key work as with one vault. The current vault only changes
   while the user is logged out.
-- Adding a vault in Settings doesn't log into it: the session keeps the
-  key of the vault the user is in, and the new vault's key, of which only
-  the key record is needed, is wiped as soon as it is derived. A logout
-  while the screen is open finishes it, as any screen of the session, and
-  creates nothing, also one that is due once the key is derived but whose
-  timeout broadcast hasn't come yet.
+- Adding a vault in Settings doesn't log into it: the session keeps the key of
+  the vault the user is in, and the new vault's key, which is only needed for
+  the key record and to encrypt the entries of a backup restored into it, is
+  wiped as soon as it has done that. A logout while the screen is open
+  finishes it, as any screen of the session, and creates nothing, also one
+  that is due once the key is derived but whose timeout broadcast hasn't come
+  yet.
 - Copying or moving an entry to another vault unlocks that vault for one
   write, with its own master password or fingerprint unlock, without
   logging into it: it reads none of its entries, and its key is wiped
@@ -2724,12 +2801,15 @@ passphrase is out of reach.
 - The import of an authenticator app's export also changes entries of the
   vault, which get a 2FA secret. It never replaces one, shows beforehand how
   many entries get one, and stores everything or nothing.
-- A backup can be restored on the welcome screen, before the first login.
-  Its decrypted entries wait there only while the screen is in the
-  foreground (and across a rotation), in a window with `FLAG_SECURE`, and
-  are dropped when it leaves. Keeping the backup's password creates a new
-  key record, never the one of the file. Its app settings are applied only
-  if the user agrees, after they are listed.
+- A backup can be restored on the welcome screen, before the first login, or
+  into a vault that is added. An added vault is created with the backup's
+  entries, already encrypted with its key, and no other vault is touched. The
+  decrypted entries wait on that screen only while it is in the foreground
+  (and across a rotation), in a window with `FLAG_SECURE`, and are dropped
+  when it leaves. In Settings they are in memory while another vault is open,
+  and the end of its login drops them too, since it closes the screen. Keeping
+  the backup's password creates a new key record, never the one of the file.
+  Its app settings are applied only if the user agrees, after they are listed.
 - Exports have a file format version. A newer format is refused, so an older
   app doesn't import a file and leave out what it doesn't know of the
   entries. Settings it doesn't know, the app's or the vault's, it skips,
@@ -2937,13 +3017,15 @@ autofill service.
   decrypted entries of a backup
   being restored. The 2FA QR code dialog, the master password dialogs of an
   unencrypted export, of a restore, of deleting a vault and of copying or
-  moving an entry to another vault, and the confirmation of the autofill
-  picker set it too, since a dialog has its own window.
+  moving an entry to another vault, a restore's question whether to keep the
+  backup's password if it also asks for a vault's name, and the confirmation
+  of the autofill picker set it too, since a dialog has its own window.
 - On the entry, login, setup, password change, import password, search and
   autofill picker screens, in the master password dialogs of an
   unencrypted export, of a restore, of deleting a vault and of copying or
-  moving an entry to another vault, and in the dialog that renames a
-  vault, the keyboard is asked not to learn from the
+  moving an entry to another vault, and in the name field of the dialog
+  that renames a vault and of a restore's question whether to keep the
+  backup's password, the keyboard is asked not to learn from the
   text fields (`flagNoPersonalizedLearning`), and these screens are
   excluded from autofill.
 - On Android 14 and later the password, 2FA secret, 2FA code and generated
@@ -3168,7 +3250,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `CsvParserTest` | Records ended by any line break, also `\r\r\n`; quoted values with commas, doubled quotes and line breaks; a quote inside an unquoted value; empty records skipped; quotes escaped with backslashes; the line each record starts on; a quoted value that never ends or goes on after its closing quote refused, with its line; the first record read alone |
 | `MasterKeyTest` | PBKDF2 against the RFC 7914 vectors, empty and long passwords, UTF-8, create/unlock, random salts, legacy records, damaged legacy records, malformed records, iteration counts out of range, minimum length |
 | `Base64Test` | The vectors of RFC 4648, round trips, also of 1 MB in linear time, empty and truncated input rejected |
-| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; `encryptedLength()` against the encrypted values, with characters of 1 to 4 bytes in UTF-8 and `null` fields, and the largest entry (`isTooLarge()`); copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, except the pin and the tags, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; tags as a list field, damaged ones, always written, and `encryptNoTags()`, with its own IV for each value; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username, email or a tag in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
+| `PasswordEntryTest` | Reading and writing entries compatible with BouncyCastle, the zero IV and ECB conversions, on-demand decryption, decrypted copies, old entries without the newer fields; damaged fields (`canDecrypt()`, `isDecrypted()`), `isEncrypted()` with and without a key; `encryptedLength()` against the encrypted values, with characters of 1 to 4 bytes in UTF-8 and `null` fields, and the largest entry (`isTooLarge()`); copies encrypted with another key (`encryptedCopy()`): every field and the pin, pinned and not, decrypt with it and not with the old key, the newer fields of an old entry stay `null`, except the pin and the tags, none of a damaged entry or without a new key, the entry left as it is, and no decrypted value in the copy; decrypted entries encrypted with a key (`toEncrypted()`): every field, the pin and the tags decrypt with it, no id and no decrypted value in the new entry, the entry left as it is, without encrypted values, also for a second key, and none without a key or of an entry that is too large; tags as a list field, damaged ones, always written, and `encryptNoTags()`, with its own IV for each value; the pin through `encryptAll()` and `decryptListFields()`, always written with a length that doesn't tell, missing or damaged, and `encryptPinned()`, with its own IV for each value; the list order with damaged entries and no username, with pinned entries first, also one whose system didn't decrypt, the same order in a Turkish locale; the search match (`matchesSearch()`): part of the system, username, email or a tag in any case, every entry for an empty search, not a field that is `null` or didn't decrypt, the same in a Turkish locale |
 | `TotpTest` | RFC 6238 vectors, the period a time is in, key formats, URI parameters, invalid secrets, equal secrets in any notation, what is stored for a scan, issuer and account, URIs for QR codes and with settings (`toUri()`), base32 encoded and decoded |
 | `TotpMergeTest` | What bringing in 2FA secrets changes: the entry with the same username or email gets the secret, ignoring case and spaces, also in a Turkish locale; a new entry for another account, several entries of the account, one with another or an invalid secret, and an account on one side only; a secret the vault has under another name or as a URI, and one that is twice in the export, left out; two secrets for one entry; the note below the entry's own, once; the other fields untouched; damaged entries |
 | `QrDecoderTest` | Decoding images and luminance data, light on dark codes, an export code of ten accounts in a frame of the scanner's size, no code, encoder round trip |
@@ -3188,7 +3270,7 @@ Local JVM unit tests (`./gradlew testDebugUnitTest`):
 | `FieldClassifierTest` | The login fields of a native form and of a web form described by HTML info only, by hints, input types and `autocomplete`; email fields, and the value of a login field (`loginValue()`): an email field's email, else the username, any other's username, else the email, none without either; a password page alone and a login page alone; a new password skipped; the nearest login field before a password field, not a newsletter's email field above the form, else the text field before it, else a login field after it, and without a password field the first login field; ids and hints like a login; a search box alone and no fields give none; `search` only at the start of a word, so not in `researcher_id`, and outweighed by a login hint or `autocomplete` but not by HTML `type=search`; the web domain of the fields, and fields on two sites |
 | `UrlMatchTest` | Hosts with and without a scheme, `www.`, case, a port, a path and a trailing dot, also in a Turkish locale; subdomains match; `evilexample.com`, `example.com.evil.net` and a bare `com` don't; a host of one label matches only itself; no host |
 | `TrustedBrowsersTest` | Every fingerprint is 32 bytes of hex, no duplicate packages, the fingerprint of a package |
-| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one; the start view of a stored value, the entries for any but `codes`; the vault's settings an import takes (`validSettings()`): the start view with an allowed value, never another attribute of the vault, none without settings; the vault's settings an import would change (`changes()`): only an allowed value that differs, never another attribute, none without settings |
+| `VaultsTest` | The file of each vault and the vault of each file, `password.db` for the default vault; journals, the files of the write-ahead log and other names are no vaults; the Keystore key of each vault, the default vault's that of the versions with one vault; new ids random and of the right form; names without the spaces around them, and none left; the vault after and before another (`neighbor()`), wrapping around at the ends, with two vaults the other either way, none with one vault or for a vault not in the list; ids, and texts that aren't one; the start view of a stored value, the entries for any but `codes`; the vault's settings an import takes (`validSettings()`): the start view with an allowed value, never another attribute of the vault, none without settings; the vault's settings an import would change (`changes()`): only an allowed value that differs, never another attribute, none without settings; those a restore changes in a new vault (`newSettings()`): the start view of a backup with `codes`, none of one with `entries` or without settings |
 | `VaultShortcutsTest` | What a tap on a vault's shortcut does (`actionFor()`): the vault gone, logged into it, logged into another one, logged out with it current or not; the id of each vault's shortcut |
 
 org.json (`org.json:json`) is only a test dependency, in place of the
@@ -3588,9 +3670,11 @@ release:
   the system, the panel scrolls to the buttons.
 - With the keyboard open, both buttons are visible in the dialogs with a text
   field: those of an unencrypted export, of deleting and renaming a vault, of
-  copying an entry to another vault, and of a restore on the welcome screen,
-  there also after a wrong password for a KeePass database, whose text is the
-  longest.
+  copying an entry to another vault, and of a restore, on the welcome screen
+  and into a vault that is added, there also after a wrong password for a
+  KeePass database, whose text is the longest, and for a vault without a name
+  in "Use the backup's password?", with a backup password shorter than 15
+  characters.
 - With the developer option "Don't keep activities" on, open the generator
   from the add screen with every field filled in and go back: the system,
   username, email, URL, date and tags are back, the password, 2FA secret and
@@ -3635,6 +3719,53 @@ release:
     opened again once it is over, whichever came first: the timeout
     broadcast ("Timeout broadcast: logout" in `adb logcat -s Passdroid`) or
     the key ("Logout: the logout delay passed while the key was derived").
+  - Restore a backup into a vault added in Settings → "Add vault…":
+    - Without a name, "Restore from a backup" opens the file picker. With an
+      export in the clear, type only a master password and tap Continue: a
+      message asks for a name, with the name of another vault it says that
+      there is one already, and either way the backup still waits. With a free
+      name Continue adds the vault.
+    - An encrypted export, picked once without a name on the screen and once
+      with that of another vault: "Use the backup's password?" says so and has
+      a field for the name, with the name on the screen in it, and the
+      keyboard is open. "Use it" without a name, and with a taken one, shows
+      the same messages, and below them the question stays open with the text
+      typed. With a free name it adds the vault under that name, and it opens
+      with the backup's password. "Choose a new one" leaves the name typed
+      there on the screen, and so does Back, with the cursor at its end when
+      the screen's name field had it. A screenshot of the question is
+      refused, and the keyboard offers no suggestions. With a free name typed
+      on the screen first, the question has no field.
+    - With that question open and a name typed there, a rotation closes it,
+      and the backup waits for a new master password, with that name on the
+      screen. Going home closes it too and drops the backup.
+    - An encrypted export, keeping its password, and one in the clear of a
+      vault set to "Screen after login: 2FA codes", with a new password: a
+      dialog titled "Vault "<name>" added" says how many entries were
+      restored, and for the file in the clear lists "Screen after login" and
+      asks whether to delete it, and both answers work. Back doesn't close it,
+      and a rotation keeps it. Then Settings shows the same vault as before,
+      and the list has **that vault's own entries, unchanged**, with its name
+      as the subtitle, and opens them. After a logout the new vault opens only
+      with its own master password, with the backup's entries, and the one
+      from the file in the clear with its 2FA codes. A kept password shorter
+      than 15 characters brings the reminder after that login.
+    - A backup with other app settings and the other theme, with "Apply": the
+      dialog lists the settings in the new theme, also after a rotation, and
+      Settings has the new theme and values. With "Keep current" nothing
+      changes, and the dialog names no app setting.
+    - A KeePass database and an encrypted Aegis file, with their passwords:
+      there is no question whether to keep the password, and the vault opens
+      with a new master password only.
+    - With the default settings, staying in the file picker for 10 seconds
+      doesn't log out. After more than 2 minutes, picking a file leads to the
+      login screen, and no vault is added.
+    - Going home while the backup waits for a master password drops it, a
+      rotation keeps it and the name, and Back returns to Settings;
+      `ls databases` shows no new file. Turning the screen off while the
+      backup waits, and while "Creating key…" runs, closes the screens, and
+      there is no new file either.
+    - Once with the release build.
   - Log out: the login screen shows the name of the vault logged out of
     with ▾, with a gap of 24dp between the button and the prompt. Tapped
     at one end of the button, away from the text, it opens the dialog with
@@ -3658,6 +3789,35 @@ release:
     next vault in the order of the dialog, one to the right to the one
     before, and they wrap around: from the last vault a swipe to the left
     leads to the first, and from the first one to the right to the last.
+  - Restore a backup into a vault added in the login screen's dialog:
+    - Without a name, "Restore from a backup" opens the file picker. For an
+      export in the clear, Continue asks for the name, and for an encrypted
+      one, "Use the backup's password?" has a field for it, with the same
+      checks as in Settings; the list of the new vault has the name typed
+      there as its subtitle.
+    - An encrypted export, keeping its password, and one in the clear of a
+      vault set to "Screen after login: 2FA codes", with a new password: the
+      list of the new vault opens with the backup's entries, with its name as
+      the subtitle, says how many were restored, and for the file in the
+      clear opens with the 2FA codes, lists "Screen after login" and asks
+      whether to delete the file. After a logout the new vault opens only
+      with its own master password, and the other vaults have their own
+      entries, unchanged. A kept password shorter than 15 characters brings
+      the reminder after the list's message.
+    - A backup with other app settings asks whether to apply them, as on the
+      welcome screen, and the list's message names those it changed.
+    - A KeePass database and an encrypted Aegis file, with their passwords:
+      there is no question whether to keep the password, and the vault opens
+      with a new master password only.
+    - Going home while the backup waits for a master password drops it, a
+      rotation keeps it and the name, and Back returns to the login screen;
+      `ls databases` shows no new file. Nor does it after turning the screen
+      off while "Creating key…" runs.
+    - With autofill on and the logout delay at 30 seconds, leave the file
+      picker open, go to a browser, tap the suggestion on a login page, log in
+      and fill, then return to the picker and pick a file within 30 seconds:
+      the list of the vault logged into opens, and no vault is added.
+    - Once with the release build.
   - Turn fingerprint unlock on in both vaults: choosing a vault opens its
     prompt, and so does a swipe to it, and each fingerprint opens its own
     vault. Turn it off in one vault, or change that vault's master
@@ -3902,8 +4062,10 @@ release:
 ### Adding a field to entries
 
 1. `PasswordEntry`: the `enc`/`dec` fields with getters and setters,
-   `decryptAll()`, `encryptAll()`, `decryptedCopy()`, `encryptedCopy()`,
-   which drops the decrypted value, `decryptListFields()` if the list
+   `decryptAll()`, `encryptAll()`, `decryptedCopy()`, `toEncrypted()`, which
+   copies every decrypted field, so that a restore into an added vault
+   doesn't lose it, `dropDecrypted()`, which drops the decrypted value in
+   the entries encrypted for another vault, `decryptListFields()` if the list
    shows or searches it, and a `decryptX()` method if it is decrypted on
    demand.
 2. `PasswordData`: `COLUMNS`, `onCreate()`, `readEntry()`, `getValues()`.
@@ -3957,8 +4119,9 @@ A setting of one vault, like the screen after login, is not persisted in
 the preferences but stored in the vault's `system` table instead (see
 [Vaults](#vaults)), and goes into `Vaults.getSettings()` and
 `validSettings()` to be exported in `<vault-settings>` and imported again,
-and into `describeChanges()` with its title and labels, so that an import
-shows it.
+into `newSettings()` with the value of a new vault, which a restore shows
+its changes against, and into `describeChanges()` with its title and labels,
+so that an import and a restore show it.
 Neither kind needs a new format version, see
 [Changing a file format](#changing-a-file-format).
 
@@ -4147,7 +4310,7 @@ Use the debug app for test vaults only.
   second one, depending on the launcher.
 - The settings are the app's, the same for every vault, except the screen
   after login: applying the app's settings of a vault's export, which an
-  import offers, applies them to every vault.
+  import and a restore offer, applies them to every vault.
 - Only one vault is open at a time; there is no search across vaults.
 - Autofill has no compatibility mode, so browsers without native autofill
   support, and Chrome without "Autofill using another service", get no
