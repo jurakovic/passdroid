@@ -146,8 +146,8 @@ public class Session {
      * @return a number that is different for every login, also for one of a
      *         later process. The screens of the session keep it, also in
      *         their saved state, to close once their login is over, and a
-     *         screen keeps it when it starts slow work whose result changes
-     *         the current vault, see isSameLogin().
+     *         screen keeps it when it starts slow work whose result is written
+     *         to the current vault or deletes it, see isSameLogin().
      */
     public int getLoginId() {
         return loginId;

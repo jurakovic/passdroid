@@ -156,7 +156,8 @@ unlock is turned on for each vault on its own. One vault is open at a time.
   menu has neither with one vault, nor for an entry that can't be
   decrypted.
 - The settings are the app's, the same in every vault, except "Screen after
-  login", which an import sets for that vault alone, if you choose to.
+  login", which each vault has for itself, and which an import sets for the
+  vault imported into, if you choose to.
   Importing a backup into one vault, or restoring one into a new vault,
   applies the backup's app settings to all of them only if you choose to,
   after showing those that would change. In Settings, the group titled with

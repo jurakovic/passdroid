@@ -45,6 +45,8 @@ public class MainActivity extends Activity {
     	// differs from the one that started the task, e.g. the launcher's
     	// after an installer's "Open". Finishing here skips onResume(), so
     	// the task shows as it was, without a second login screen or list.
+    	// Another app that starts this activity in its own task, without
+    	// FLAG_ACTIVITY_NEW_TASK, is finished here too and gets nothing.
     	if (!isTaskRoot()) {
     		finish();
     	}

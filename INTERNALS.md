@@ -193,11 +193,13 @@ Unit tests are in `app/src/test/java/com/kodholken/passdroid/`, see
    installer's "Open", Android adds a second `MainActivity` on top of the
    task instead of only bringing it to the front. That one finishes in
    `onCreate()`, before `onResume()`, so the task shows as it was instead of
-   getting a second login screen or list.
+   getting a second login screen or list. The same goes for another app that
+   starts `MainActivity` in its own task, without `FLAG_ACTIVITY_NEW_TASK`:
+   it gets nothing.
 
    The shortcut of a vault on the home screen starts `VaultShortcutActivity`,
-   which starts `MainActivity`, see
-   [Opening a vault from the home screen](#opening-a-vault-from-the-home-screen).
+   which starts `MainActivity`, see [Opening a vault from the home
+   screen](#opening-a-vault-from-the-home-screen).
 3. `InitializeActivity` creates the master key from the new password (at
    least 15 characters), stores the record in the default vault's database
    and logs in. Its two fields have eye buttons (`PasswordToggle`), as do
@@ -378,29 +380,26 @@ the shortcut, and `VaultShortcutActivity` is the screen it starts.
   - **The vault no longer exists** (`GONE`): it says "This vault no longer
     exists." and brings the app to the front as it is. Launchers don't start
     a disabled shortcut, so this is only for one that couldn't be disabled.
-- A login under way, or a fingerprint prompt open, for another vault, e.g.
-  on the login screen that autofill opens in another app, doesn't log in, as
-  when another vault is chosen, see
-  [Choosing and adding a vault](#choosing-and-adding-a-vault). Nor does a
-  master password change or a deletion under way in the vault that was
-  logged out of touch the one now current, see
-  [Background work](#background-work).
+- A login under way, or a fingerprint prompt open, for another vault, e.g. on
+  the login screen that autofill opens in another app, doesn't log in, as when
+  another vault is chosen, see [Choosing and adding a
+  vault](#choosing-and-adding-a-vault). Nor does a master password change or a
+  deletion under way in the vault that was logged out of touch the one now
+  current, see [Background work](#background-work).
 
 ### Renaming and deleting a vault
 
 Settings starts with the group of the vault the user is logged into
-(`vault_group`), titled `Vault "<name>"`, see
-[Settings, theme and fonts](#settings-theme-and-fonts): "Vault name"
-(`vault_name`), whose summary is the vault's name, "Screen after login"
-(`start_view`), "Add to home screen" (`vault_shortcut`, from Android 8.0 on,
-see [Opening a vault from the home screen](#opening-a-vault-from-the-home-screen)),
-"Change master password", fingerprint unlock, "Import / Export" and "Delete
-this vault" (`delete_vault`). "Add vault…"
-(`add_vault`, see
-[Choosing and adding a vault](#choosing-and-adding-a-vault)) doesn't act
-on that vault, and is the first item of the App group below it. None of
-`vault_name`, `start_view`, `vault_shortcut`, `add_vault` and `delete_vault`
-is persisted.
+(`vault_group`), titled `Vault "<name>"`, see [Settings, theme and
+fonts](#settings-theme-and-fonts): "Vault name" (`vault_name`), whose summary
+is the vault's name, "Screen after login" (`start_view`), "Add to home screen"
+(`vault_shortcut`, from Android 8.0 on, see [Opening a vault from the home
+screen](#opening-a-vault-from-the-home-screen)), "Change master password",
+fingerprint unlock, "Import / Export" and "Delete this vault" (`delete_vault`).
+"Add vault…" (`add_vault`, see [Choosing and adding a
+vault](#choosing-and-adding-a-vault)) doesn't act on that vault, and is the
+first item of the App group below it. None of `vault_name`, `start_view`,
+`vault_shortcut`, `add_vault` and `delete_vault` is persisted.
 
 - **Renaming**: a dialog with the name (`vault_name_dialog.xml`), checked
   as when a vault is added, and stored with `Vaults.rename()`. The
@@ -650,9 +649,9 @@ A logout can come while the work runs, and then another login, into another
 vault, before the screen is destroyed: a vault's shortcut on the home screen
 changes the current vault right after its logout, while the logout's
 broadcast and the end of the screen come later. So a completion that
-changes the current vault, a master password change or the deletion of a
-vault, first checks `Session.isSameLogin()` with the `getLoginId()` of when
-the work was started, a number that is different for every login. If it isn't
+writes to the current vault or deletes it, a master password change or the
+deletion of a vault, first checks `Session.isSameLogin()` with the
+`getLoginId()` of when the work was started, a number that is different for every login. If it isn't
 the same login, the screen finishes and nothing is changed. The check of the
 master password before an unencrypted export does the same with the login of
 its screen (`isLoginOver()`). The login screen checks the vault instead, see
@@ -1127,11 +1126,11 @@ by design: the login and password of the entry the user picked, in a
   be restored isn't, since that draft is deleted when the note is shown. It
   offers a draft whenever one exists: a list only finds one until the offer
   is answered, since an editor deletes the draft it stored once it is back
-  in front. The offer can't be dismissed without an answer. Continue opens the edit screen of the draft's entry with `EXTRA_DRAFT`,
-  or the add screen if the draft is of a new entry or its entry is gone;
-  Discard deletes it. A draft that doesn't decrypt, e.g. one stored with a
-  legacy key that the login has replaced, is deleted, and the list says it
-  could not be restored.
+  in front. The offer can't be dismissed without an answer. Continue opens the
+  edit screen of the draft's entry with `EXTRA_DRAFT`, or the add screen if the
+  draft is of a new entry or its entry is gone; Discard deletes it. A draft
+  that doesn't decrypt, e.g. one stored with a legacy key that the login has
+  replaced, is deleted, and the list says it could not be restored.
 - **`StatisticsActivity`**, opened from the list menu: in `onResume()`, so
   the numbers are current after a change, it counts the entries of
   `getPasswords()` with `Statistics.count()` and the session key; only the
@@ -1524,7 +1523,8 @@ all of them.
 
 - **Logged out**, `AutofillActivity` starts the login screen on the
   current vault, the one chosen or added last on the login screen, or
-  opened last by a vault's shortcut on the home screen, see
+  opened last by a vault's shortcut on the home screen, and after the
+  current vault was deleted the first of the others by name, see
   [Vaults](#vaults). The user can choose another vault there, which then
   stays the current one, also for the app's own login screen, but can't
   add one, see [Choosing and adding a vault](#choosing-and-adding-a-vault).
@@ -2549,8 +2549,9 @@ back.
   style to `PassdroidActionBar`, Material's with a subtitle of 14sp instead of
   16dp, in its color and font (`PassdroidActionBarSubtitle`), for the
   list of entries, the 2FA codes and the autofill picker. On a phone in
-  landscape, where Material's is 12dp since the action bar is lower, the
-  subtitle keeps Material's size (`values-land/themes.xml`). A tablet
+  landscape, where Material's is 12dp since the action bar is shorter
+  (48dp instead of 56dp), the subtitle keeps Material's size
+  (`values-land/themes.xml`). A tablet
   (smallest width 600dp or more), where Material's is 16dp in both
   orientations, has 14sp in both (`values-sw600dp/themes.xml`, which takes
   precedence over `values-land`). The autofill suggestion, which the system
@@ -3389,7 +3390,8 @@ release:
   apply the app's settings" lists the four app settings. Each setting
   shows its title in bold and under it, indented, its new value in the
   accent color and "was" with its old value in grey, readable in the light
-  and the dark theme, and a long one wraps without breaking a change.
+  and the dark theme, and a long one wraps without breaking a change. The
+  check boxes' headings and the titles stand out from the grey old values.
   Untick either box: a rotation keeps both boxes and their ticks. Tick it
   again and import: the entries are those of the file, the message lists
   those five the same way, "Screen after login" first, and back on
@@ -3451,6 +3453,11 @@ release:
     the same error, and the screen still works;
   - with 1400000 in place of 1600000 the file is imported without a noticeable
     wait, and after a logout and a login the list shows the entry;
+  - with 1499000 in place of 1600000 the file is imported too. Edit that
+    entry, paste 1,000 more characters into its note and save: the screen says
+    that it has more than 1.5 MB of text and stays open. After a logout and a
+    login no draft is offered. Adding an entry with such a note is refused the
+    same way;
   - once on Android 7 or 8, where loading a row that is too large fails with
     another exception.
 - Import another app's encrypted export: Bitwarden's JSON with the export type
@@ -3781,7 +3788,9 @@ release:
     A tap, and a double tap with TalkBack on, still open the dialog. A
     short drag, and one mostly up or down, switch nothing and open no
     dialog. Nor does a swipe that ends while "Logging in…" is shown, begun
-    before the login with a second finger on Log in.
+    before the login with a second finger on Log in. With gesture navigation,
+    a swipe that starts at either end of the button, inside the system's back
+    gesture zone, is taken as Back.
   - Add a third vault with "Add vault…" in the login screen's dialog: the
     screen asks for a name, with the same checks as in Settings, Back
     returns to the login screen and leaves no new file, and Continue opens
@@ -3831,7 +3840,8 @@ release:
     without "Add vault…", a swipe on it switches the vault, and it is
     hidden with one vault. The picker lists the entries of the vault logged
     into, and has its name as its subtitle, at the size of the list's; with
-    one vault it has none.
+    one vault it has none. After a rename of the vault in Settings, the next
+    fill shows the new name there.
   - With two vaults, the list has the vault's name as its subtitle, e.g.
     "Work", and the 2FA codes screen "Work (2FA codes)"; with one vault, the
     list has none, and the codes have "2FA codes". The clock icon, the list
@@ -3934,6 +3944,12 @@ release:
     turning the screen off, while the master password dialog of a copy is
     open, and while "Checking…" runs: the entry screen closes, and the
     other vault has no new entry.
+  - Make the other vault's database read-only (`adb shell run-as
+    com.jurakovic.passdroid.debug chmod 400 databases/<vault file>`) and copy
+    an entry into it: "The entry was not copied: …", and neither vault
+    changes. Then make only the current vault's database read-only and move an
+    entry: "The entry was copied to …, but not deleted here: …", the screen
+    stays open and both vaults have the entry. `chmod 600` the files again.
   - With fingerprint unlock on in the other vault, a copy opens the
     prompt with "Unlock" and that vault's name: the fingerprint copies the
     entry, and "Use password" and Back open the master password dialog.

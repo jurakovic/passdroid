@@ -34,8 +34,7 @@ final class KdbxXmlImporter {
 
     // The secret of a 2FA code in KeePassXC and others, see takeOtp()
     private static final String OTP = "otp";
-    // The one in KeePass, by how it is written, and its
-    // settings
+    // The one in KeePass, by how it is written, and its settings
     private static final String SECRET_TEXT = "TimeOtp-Secret";
     private static final String SECRET_HEX = "TimeOtp-Secret-Hex";
     private static final String SECRET_BASE32 = "TimeOtp-Secret-Base32";
